@@ -74,6 +74,14 @@ type ListItemsOptions struct {
 	Search                string // trimmed free-text search, empty when absent
 	BasketOnly            bool
 	RequireDOIForArticles bool
+	// IncludeDeleted and TopLevelOnly are internal-API knobs. The open API
+	// always leaves IncludeDeleted false and sets TopLevelOnly true.
+	IncludeDeleted bool
+	TopLevelOnly   bool
+	// SortField/SortDir default to dateModified/desc on the internal API; the
+	// open API always asks for date/desc.
+	SortField string
+	SortDir   string
 }
 
 // rankSearchHitsCte is appendSearchHitsCte() from itemRepo.js: it needs per-item
@@ -121,6 +129,21 @@ func rankSearchHitsCte(search string, ids *SchemaIDs, p *queryParams) (cte, join
 
 // ListOpenArticles ports searchOpenArticles() -> Items.list() for the open API.
 func (s *Store) ListOpenArticles(ctx context.Context, opts ListItemsOptions) (*ArticlePage, error) {
+	opts.BasketOnly = true
+	opts.RequireDOIForArticles = true
+	opts.TopLevelOnly = true
+	// The open API always sorts by date desc (dateModified when searching).
+	if opts.SortField == "" {
+		opts.SortField = "date"
+	}
+	if opts.SortDir == "" {
+		opts.SortDir = "desc"
+	}
+	return s.listItemsCore(ctx, opts)
+}
+
+// listItemsCore is the shared implementation behind the open and internal APIs.
+func (s *Store) listItemsCore(ctx context.Context, opts ListItemsOptions) (*ArticlePage, error) {
 	ids, err := s.LoadSchemaIDs(ctx)
 	if err != nil {
 		return nil, err
@@ -144,8 +167,15 @@ func (s *Store) ListOpenArticles(ctx context.Context, opts ListItemsOptions) (*A
 	where := make([]string, 0, 8)
 	joins := make([]string, 0, 8)
 
-	// includeDeleted = false
-	where = append(where, "i.deleted = 0")
+	if !opts.IncludeDeleted {
+		where = append(where, "i.deleted = 0")
+	}
+	// TopLevelOnly is true for every open-API and internal-API request that
+	// does not pass ?topLevel=false. Not filtering here would leak attachment
+	// and note rows as if they were articles.
+	if opts.TopLevelOnly {
+		where = append(where, `i."parentItemID" IS NULL`)
+	}
 
 	// type filter (exact itemType match, unlike the open API's EXISTS form)
 	if f.Type != "" {
@@ -231,30 +261,101 @@ func (s *Store) ListOpenArticles(ctx context.Context, opts ListItemsOptions) (*A
 		}
 	}
 
-	// Sorting: search orders by relevance first, else by date descending.
-	// The open API only ever asks for sortField date|dateModified, dir desc.
+	// Sorting. Mirrors ITEM_SORT_FIELDS in itemRepo.js:
+	//   hydrate  → runs after fields_agg exists (outer ORDER BY)
+	//   prepage  → runs inside the CTE, using slim lateral joins (inner ORDER BY)
+	// The direction is applied to every column so a multi-column sort reverses
+	// consistently.
+	dir := "DESC"
+	if strings.EqualFold(opts.SortDir, "asc") {
+		dir = "ASC"
+	}
+	sortField := opts.SortField
+	if sortField == "" {
+		sortField = "dateModified"
+	}
+
+	// addSlimJoin registers a LEFT JOIN LATERAL on a field value and returns
+	// the alias, so the prepage ORDER BY can reference it.
+	addSlimJoin := func(alias, field string) string {
+		fid := 0
+		switch field {
+		case "title":
+			fid = ids.Title
+		case "date":
+			fid = ids.Date
+		case "volume":
+			fid = ids.Volume
+		case "issue":
+			fid = ids.Issue
+		case "pages":
+			fid = ids.Pages
+		}
+		if fid == 0 {
+			return ""
+		}
+		n := p.add(fid)
+		joins = append(joins, fmt.Sprintf(`LEFT JOIN LATERAL (
+      SELECT v.value
+      FROM "itemData" d
+      JOIN "itemDataValues" v ON v."valueID" = d."valueID"
+      WHERE d."itemID" = i."itemID" AND d."fieldID" = %s
+    ) %s ON true`, n, alias))
+		return alias
+	}
+
+	vip := func(a, b, c string) string {
+		return fmt.Sprintf(`COALESCE(NULLIF(SUBSTRING(%s.value FROM '^[0-9]+'),'')::INTEGER, 999999) %s, `+
+			`COALESCE(NULLIF(SUBSTRING(%s.value FROM '^[0-9]+'),'')::INTEGER, 999999) %s, `+
+			`COALESCE(NULLIF(SUBSTRING(%s.value FROM '^[0-9]+'),'')::INTEGER, 999999) %s`,
+			a, dir, b, dir, c, dir)
+	}
+	vipHydrate := func() string {
+		return fmt.Sprintf(`COALESCE(NULLIF(SUBSTRING(fields_agg.fields->>'volume' FROM '^[0-9]+'),'')::INTEGER, 999999) %s, `+
+			`COALESCE(NULLIF(SUBSTRING(fields_agg.fields->>'issue' FROM '^[0-9]+'),'')::INTEGER, 999999) %s, `+
+			`COALESCE(NULLIF(SUBSTRING(fields_agg.fields->>'pages' FROM '^[0-9]+'),'')::INTEGER, 999999) %s`,
+			dir, dir, dir)
+	}
+
 	var cte, searchJoin, orderSQL, prepageOrderSQL string
 	if search != "" {
 		cte, searchJoin = rankSearchHitsCte(search, ids, p)
-		orderSQL = `sh.rank DESC, i."dateModified" DESC, i."itemID" DESC`
-		prepageOrderSQL = `i.search_rank DESC, i."dateModified" DESC, i."itemID" DESC`
+		orderSQL = `sh.rank DESC, i."dateModified" ` + dir + `, i."itemID" ` + dir
+		prepageOrderSQL = `i.search_rank DESC, i."dateModified" ` + dir + `, i."itemID" ` + dir
 	} else {
-		// sortField=date → prepage needs a lateral join on the date field.
-		if ids.Date != 0 {
-			n := p.add(ids.Date)
-			joins = append(joins, fmt.Sprintf(`LEFT JOIN LATERAL (
-  SELECT v.value
-  FROM "itemData" d
-  JOIN "itemDataValues" v ON v."valueID" = d."valueID"
-  WHERE d."itemID" = i."itemID" AND d."fieldID" = %s
-) sort_date ON true`, n))
-			orderSQL = `SUBSTRING(sort_date.value, 1, 4) DESC, i."itemID" DESC`
-			// page_items cannot see sort_date (the LATERAL was consumed inside
-			// the CTE), so the hydrate ORDER BY sorts on the aggregated JSON.
-			prepageOrderSQL = `SUBSTRING(fields_agg.fields->>'date', 1, 4) DESC, i."itemID" DESC`
-		} else {
-			orderSQL = `i."itemID" DESC`
-			prepageOrderSQL = `i."itemID" DESC`
+		switch sortField {
+		case "title":
+			if a := addSlimJoin("sort_title", "title"); a != "" {
+				orderSQL = fmt.Sprintf(`LOWER(%s.value) %s, i."itemID" %s`, a, dir, dir)
+				prepageOrderSQL = fmt.Sprintf(`LOWER(fields_agg.fields->>'title') %s, i."itemID" %s`, dir, dir)
+			}
+		case "date":
+			if a := addSlimJoin("sort_date", "date"); a != "" {
+				orderSQL = fmt.Sprintf(`SUBSTRING(%s.value, 1, 4) %s, i."itemID" %s`, a, dir, dir)
+				prepageOrderSQL = fmt.Sprintf(`SUBSTRING(fields_agg.fields->>'date', 1, 4) %s, i."itemID" %s`, dir, dir)
+			}
+		case "vip":
+			v := addSlimJoin("sort_volume", "volume")
+			iAlias := addSlimJoin("sort_issue", "issue")
+			pAlias := addSlimJoin("sort_pages", "pages")
+			if v != "" && iAlias != "" && pAlias != "" {
+				orderSQL = vip(v, iAlias, pAlias) + fmt.Sprintf(`, i."itemID" %s`, dir)
+				prepageOrderSQL = vipHydrate() + fmt.Sprintf(`, i."itemID" %s`, dir)
+			}
+		case "itemType":
+			joins = append(joins, `JOIN "itemTypes" sort_it ON sort_it."itemTypeID" = i."itemTypeID"`)
+			orderSQL = fmt.Sprintf(`sort_it."typeName" %s, i."itemID" %s`, dir, dir)
+			prepageOrderSQL = fmt.Sprintf(`it."typeName" %s, i."itemID" %s`, dir, dir)
+		case "dateAdded":
+			orderSQL = fmt.Sprintf(`i."dateAdded" %s, i."itemID" %s`, dir, dir)
+			prepageOrderSQL = orderSQL
+		default: // dateModified
+			orderSQL = fmt.Sprintf(`i."dateModified" %s, i."itemID" %s`, dir, dir)
+			prepageOrderSQL = orderSQL
+		}
+		if orderSQL == "" {
+			orderSQL = fmt.Sprintf(`i."dateModified" %s, i."itemID" %s`, dir, dir)
+			prepageOrderSQL = orderSQL
 		}
 	}
 
@@ -598,4 +699,11 @@ func atoiDefault(s string, def int) int {
 		return n
 	}
 	return def
+}
+
+// ListInternalItems is the internal /api/items entry point. It shares the list
+// implementation with the open API; the only behavioural differences are the
+// IncludeDeleted / TopLevelOnly flags, which the caller sets.
+func (s *Store) ListInternalItems(ctx context.Context, opts ListItemsOptions) (*ArticlePage, error) {
+	return s.listItemsCore(ctx, opts)
 }

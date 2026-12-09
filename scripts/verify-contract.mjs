@@ -23,6 +23,9 @@ function arg(name, fallback) {
 
 const BASE = arg('base', 'http://127.0.0.1:8080').replace(/\/$/, '');
 const GOLDEN = path.resolve(arg('golden', 'contract/golden'));
+// Admin token: endpoints captured with auth need it, and without it the
+// comparison would fail for the wrong reason (401 instead of a real diff).
+const TOKEN = arg('token', process.env.OTERO_ADMIN_TOKEN || '');
 const VERBOSE = args.includes('--verbose');
 const MAX_DIFF_SHOWN = Number(arg('max-diff', '40'));
 
@@ -87,16 +90,26 @@ async function main() {
   }
 
   let pass = 0;
+  let skipped = 0;
   const failures = [];
 
   for (const file of files) {
     const golden = parseGolden(fs.readFileSync(path.join(GOLDEN, file), 'utf8'));
     const { meta } = golden;
     const url = `${BASE}${meta.path}`;
+    // Skip auth-only snapshots when no token was supplied, rather than
+    // reporting them as failures.
+    const needsAuth = (meta.id || '').startsWith('internal-') && !(meta.id || '').endsWith('-anon');
+    if (needsAuth && !TOKEN) {
+      skipped++;
+      continue;
+    }
+    const headers = {};
+    if (meta.path && needsAuth) headers.authorization = `Bearer ${TOKEN}`;
 
     let res, body;
     try {
-      res = await fetch(url, { method: meta.method || 'GET', redirect: 'manual' });
+      res = await fetch(url, { method: meta.method || 'GET', headers, redirect: 'manual' });
       body = await res.text();
     } catch (err) {
       failures.push({ file, reason: `请求失败: ${err.message}` });
@@ -163,7 +176,11 @@ async function main() {
   }
 
   console.log('');
-  console.log(`契约比对：${pass}/${files.length} 通过，${failures.length} 失败`);
+  const total = files.length - skipped;
+  console.log(
+    `契约比对：${pass}/${total} 通过，${failures.length} 失败` +
+      (skipped ? `，${skipped} 跳过（需要 --token）` : '')
+  );
   console.log(`目标: ${BASE}`);
 
   if (failures.length) {

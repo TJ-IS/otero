@@ -25,6 +25,9 @@ function arg(name, fallback) {
 
 const BASE = arg('base', 'http://127.0.0.1:3100').replace(/\/$/, '');
 const OUT = path.resolve(arg('out', 'contract/golden'));
+// Optional admin Bearer token: internal endpoints and editor-only fields (the
+// 待归档 bucket) only appear when authenticated.
+const TOKEN = arg('token', process.env.OTERO_ADMIN_TOKEN || '');
 
 /**
  * 参数矩阵。每一项必须覆盖：
@@ -110,6 +113,17 @@ const CASES = [
   { id: 'skill-md', path: '/api/open/v1/SKILL.md' },
   { id: 'wellknown-skills', path: '/.well-known/agent-skills/otero-open-api/SKILL.md' },
 
+  // ---- 内部只读 API（需要管理员 token）----
+  { id: 'internal-journals-admin', path: '/api/journals', auth: true },
+  { id: 'internal-journals-anon', path: '/api/journals' },
+  { id: 'internal-items-page2', path: '/api/items?pageSize=2', auth: true },
+  { id: 'internal-items-journal', path: '/api/items?journal=MIS%20Quarterly&pageSize=2', auth: true },
+  { id: 'internal-items-search', path: '/api/items?search=blockchain&pageSize=2', auth: true },
+  { id: 'internal-items-anon', path: '/api/items?pageSize=2' },
+  { id: 'internal-stats-overview', path: '/api/stats/overview', auth: true },
+  { id: 'internal-stats-overview-anon', path: '/api/stats/overview' },
+  { id: 'internal-stats-item-types', path: '/api/stats/item-types', auth: true },
+
   // ---- 错误处理 ----
   { id: 'error-unknown-path', path: '/api/open/v1/does-not-exist' },
   { id: 'error-method-not-allowed', path: '/api/open/v1/articles', method: 'POST' },
@@ -143,11 +157,14 @@ async function main() {
   let failures = 0;
 
   for (const c of CASES) {
+    if (c.auth && !TOKEN) continue;
     const url = `${BASE}${c.path}`;
     const method = c.method || 'GET';
+    const headers = {};
+    if (c.auth) headers.authorization = `Bearer ${TOKEN}`;
     let res, body;
     try {
-      res = await fetch(url, { method, redirect: 'manual' });
+      res = await fetch(url, { method, headers, redirect: 'manual' });
       body = await res.text();
     } catch (err) {
       console.error(`FAIL ${c.id}: ${err.message}`);

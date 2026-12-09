@@ -479,6 +479,87 @@
       "bodyBytes": 4220
     },
     {
+      "id": "internal-journals-admin",
+      "method": "GET",
+      "path": "/api/journals",
+      "status": 200,
+      "contentType": "application/json; charset=utf-8",
+      "bodySha256": "4542ea9e642153cfebc456ff1e79f55d06ca5194fd566097fe7d7c57a79acfc4",
+      "bodyBytes": 717
+    },
+    {
+      "id": "internal-journals-anon",
+      "method": "GET",
+      "path": "/api/journals",
+      "status": 200,
+      "contentType": "application/json; charset=utf-8",
+      "bodySha256": "6ae514fadd1f662a7b3f6549c35c802039eea9967f82459160dd1da081e7626a",
+      "bodyBytes": 678
+    },
+    {
+      "id": "internal-items-page2",
+      "method": "GET",
+      "path": "/api/items?pageSize=2",
+      "status": 200,
+      "contentType": "application/json; charset=utf-8",
+      "bodySha256": "055ca6781aa0dd27ce194ada548e13d862712110464005de58784e2a1a5b037c",
+      "bodyBytes": 5285
+    },
+    {
+      "id": "internal-items-journal",
+      "method": "GET",
+      "path": "/api/items?journal=MIS%20Quarterly&pageSize=2",
+      "status": 200,
+      "contentType": "application/json; charset=utf-8",
+      "bodySha256": "2b2e1ab071e02308a3d541c2acd623caf12a1c301996a9d4ca0ac5976e8bc70c",
+      "bodyBytes": 5424
+    },
+    {
+      "id": "internal-items-search",
+      "method": "GET",
+      "path": "/api/items?search=blockchain&pageSize=2",
+      "status": 200,
+      "contentType": "application/json; charset=utf-8",
+      "bodySha256": "09e245cef061a1c24bbbb643d41e3f4bc63120b6bbcbcd98fd7d8cc2c5a11def",
+      "bodyBytes": 4969
+    },
+    {
+      "id": "internal-items-anon",
+      "method": "GET",
+      "path": "/api/items?pageSize=2",
+      "status": 200,
+      "contentType": "application/json; charset=utf-8",
+      "bodySha256": "67931a1147622a95e55cd2144614e0ce6e5fbb560e77022646eb91626801f575",
+      "bodyBytes": 4117
+    },
+    {
+      "id": "internal-stats-overview",
+      "method": "GET",
+      "path": "/api/stats/overview",
+      "status": 200,
+      "contentType": "application/json; charset=utf-8",
+      "bodySha256": "ee3a2dbaa6cb390f8ee1b00c7b28427bd56e854c2ea2438c7197131cca55a330",
+      "bodyBytes": 99
+    },
+    {
+      "id": "internal-stats-overview-anon",
+      "method": "GET",
+      "path": "/api/stats/overview",
+      "status": 200,
+      "contentType": "application/json; charset=utf-8",
+      "bodySha256": "898e7cad07f3ed22bf6b7bd8e3450370e5f623e039be59a9cfd92256dbc48382",
+      "bodyBytes": 99
+    },
+    {
+      "id": "internal-stats-item-types",
+      "method": "GET",
+      "path": "/api/stats/item-types",
+      "status": 200,
+      "contentType": "application/json; charset=utf-8",
+      "bodySha256": "d7422de8a06d0269d430b96755b42b8f9fa34a6a487657df5a5990dc48872bc0",
+      "bodyBytes": 94
+    },
+    {
       "id": "error-unknown-path",
       "method": "GET",
       "path": "/api/open/v1/does-not-exist",

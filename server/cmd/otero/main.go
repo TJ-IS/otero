@@ -42,8 +42,15 @@ func run(log *slog.Logger) error {
 	defer st.Close()
 
 	srv := &http.Server{
-		Addr:              fmt.Sprintf("%s:%d", cfg.Host, cfg.Port),
-		Handler:           httpapi.New(st, log),
+		Addr: fmt.Sprintf("%s:%d", cfg.Host, cfg.Port),
+		Handler: httpapi.New(st, log, httpapi.Options{
+			AuthSecret:       cfg.AuthSecret,
+			AuthTTLSec:       cfg.AuthTTLSec,
+			NonceTTLSec:      cfg.NonceTTLSec,
+			PDFSigningSecret: cfg.PDFSigningSecret,
+			PDFURLTTLSec:     cfg.PDFURLTTLSec,
+			EditorWhitelist:  cfg.EditorWhitelist,
+		}),
 		ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout:       30 * time.Second,
 		WriteTimeout:      60 * time.Second,

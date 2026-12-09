@@ -10,26 +10,69 @@ import (
 	"github.com/go-chi/chi/v5"
 	"github.com/go-chi/chi/v5/middleware"
 
+	"github.com/TJ-IS/otero-go/internal/auth"
 	"github.com/TJ-IS/otero-go/internal/store"
 )
 
 // Server wires routes to the store.
 type Server struct {
-	store *store.Store
-	log   *slog.Logger
+	store           *store.Store
+	log             *slog.Logger
+	tokens          *auth.TokenService
+	nonces          *auth.NonceStore
+	pdfSigner       *auth.PDFSigner
+	editorWhitelist []string
+}
+
+// Options carries the runtime configuration the HTTP layer needs.
+type Options struct {
+	AuthSecret       string
+	AuthTTLSec       int64
+	NonceTTLSec      int64
+	PDFSigningSecret string
+	PDFURLTTLSec     int64
+	EditorWhitelist  []string
 }
 
 // New builds the HTTP handler.
-func New(st *store.Store, log *slog.Logger) http.Handler {
-	s := &Server{store: st, log: log}
+func New(st *store.Store, log *slog.Logger, opts Options) http.Handler {
+	pdfSecret := opts.PDFSigningSecret
+	if pdfSecret == "" {
+		// Matches pdfSecret(): fall back to the auth secret.
+		pdfSecret = opts.AuthSecret
+	}
+	s := &Server{
+		store:           st,
+		log:             log,
+		tokens:          auth.NewTokenService(opts.AuthSecret, opts.AuthTTLSec),
+		nonces:          auth.NewNonceStore(opts.NonceTTLSec),
+		pdfSigner:       auth.NewPDFSigner(pdfSecret, opts.PDFURLTTLSec),
+		editorWhitelist: opts.EditorWhitelist,
+	}
 
 	r := chi.NewRouter()
 	r.Use(middleware.Recoverer)
 	r.Use(middleware.RealIP)
 	r.Use(s.accessLog)
+	// optionalAuth never rejects; it only attaches an identity when a valid
+	// Bearer token is present, matching the Node middleware order.
+	r.Use(s.optionalAuth)
 
 	// Reject non-GET on mutating API paths with the same 401 the Node
 	// editorWriteGate produces, then render Express' default 404 for the rest.
+	// --- authentication ---
+	r.Route("/api/auth", func(r chi.Router) {
+		r.Get("/nonce", s.getNonce)
+		r.Post("/verify", s.postVerify)
+		r.Get("/me", s.getMe)
+	})
+
+	// --- internal read-only API (scope depends on the caller) ---
+	r.Get("/api/journals", s.getInternalJournals)
+	r.Get("/api/items", s.getInternalItems)
+	r.Get("/api/stats/overview", s.getInternalStatsOverview)
+	r.Get("/api/stats/item-types", s.getInternalStatsItemTypes)
+
 	r.Route("/api/open/v1", func(r chi.Router) {
 		r.Get("/journals", s.getJournals)
 		r.Get("/articles", s.getArticles)

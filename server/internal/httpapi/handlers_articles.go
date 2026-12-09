@@ -22,6 +22,7 @@ func (s *Server) getArticles(w http.ResponseWriter, r *http.Request) {
 		Search:                f.Q,
 		BasketOnly:            true,
 		RequireDOIForArticles: true,
+		TopLevelOnly:          true,
 	})
 	if err != nil {
 		s.writeInternal(w, err)

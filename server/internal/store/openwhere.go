@@ -25,6 +25,12 @@ type SchemaIDs struct {
 	DOI              int
 	JournalArticle   int
 	SearchFieldIDs   []int
+
+	// Sortable field IDs (ITEM_SORT_FIELDS.prepageFields).
+	Title  int
+	Volume int
+	Issue  int
+	Pages  int
 }
 
 // LoadSchemaIDs resolves the field/itemType IDs used by the open API.
@@ -56,6 +62,10 @@ func (s *Store) LoadSchemaIDs(ctx context.Context) (*SchemaIDs, error) {
 	ids.PublicationTitle = byName["publicationTitle"]
 	ids.Date = byName["date"]
 	ids.DOI = byName["DOI"]
+	ids.Title = byName["title"]
+	ids.Volume = byName["volume"]
+	ids.Issue = byName["issue"]
+	ids.Pages = byName["pages"]
 	for _, n := range []string{"title", "abstractNote", "publicationTitle", "DOI"} {
 		if id, ok := byName[n]; ok {
 			ids.SearchFieldIDs = append(ids.SearchFieldIDs, id)
