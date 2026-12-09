@@ -1,0 +1,8 @@
+# id: articles-page-beyond-end
+# method: GET
+# path: /api/open/v1/articles?page=99999&pageSize=20
+# status: 200
+# content-type: application/json; charset=utf-8
+# body-bytes: 70
+# --- body ---
+{"items":[],"total":14532,"page":99999,"pageSize":20,"totalPages":727}

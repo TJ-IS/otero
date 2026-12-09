@@ -1,0 +1,8 @@
+# id: articles-journal-unknown
+# method: GET
+# path: /api/open/v1/articles?journal=Not%20A%20Real%20Journal
+# status: 400
+# content-type: application/json; charset=utf-8
+# body-bytes: 47
+# --- body ---
+{"error":"unknown journal: Not A Real Journal"}

@@ -1,0 +1,8 @@
+# id: authors-q
+# method: GET
+# path: /api/open/v1/authors?q=smith
+# status: 200
+# content-type: application/json; charset=utf-8
+# body-bytes: 1148
+# --- body ---
+{"items":[{"id":1799,"name":"Smith, Michael D.","paperCount":13},{"id":17,"name":"Smith, H. Jeff","paperCount":11},{"id":6017,"name":"Chengalur-Smith, InduShobha","paperCount":6},{"id":12443,"name":"Smithson, Steve","paperCount":5},{"id":15318,"name":"Smith, Michael Alan","paperCount":4},{"id":3791,"name":"Chengalur-Smith, Indushobha","paperCount":3},{"id":14838,"name":"Smith, Gill","paperCount":3},{"id":17162,"name":"Smithson, S","paperCount":3},{"id":7017,"name":"Smith, Gary","paperCount":2},{"id":13538,"name":"Smith, Gerald F.","paperCount":2},{"id":14244,"name":"Smith, Jill Y.","paperCount":2},{"id":14124,"name":"Smith, L.Douglas","paperCount":2},{"id":6052,"name":"Smith, Matthew L","paperCount":2},{"id":18540,"name":"Smith, Natalie","paperCount":2},{"id":4451,"name":"Smith, Stephen","paperCount":2},{"id":663,"name":"Chengalur-Smith, InduShobha N.","paperCount":1},{"id":18826,"name":"Coopersmith, Jonathan","paperCount":1},{"id":16700,"name":"Douglas Smith, L.","paperCount":1},{"id":19029,"name":"Highsmith, Jim","paperCount":1},{"id":9377,"name":"Jeff Smith, H.","paperCount":1}],"total":45,"page":1,"pageSize":20,"totalPages":3}

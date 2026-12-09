@@ -1,0 +1,8 @@
+# id: stats-overview
+# method: GET
+# path: /api/open/v1/stats/overview
+# status: 200
+# content-type: application/json; charset=utf-8
+# body-bytes: 112
+# --- body ---
+{"totalItems":14532,"totalAuthors":18766,"withDoi":14532,"withPdf":14351,"withMarkdown":14351,"journalCount":11}

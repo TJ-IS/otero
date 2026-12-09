@@ -1,0 +1,500 @@
+{
+  "base": "http://127.0.0.1:3100",
+  "cases": [
+    {
+      "id": "journals",
+      "method": "GET",
+      "path": "/api/open/v1/journals",
+      "status": 200,
+      "contentType": "application/json; charset=utf-8",
+      "bodySha256": "6ae514fadd1f662a7b3f6549c35c802039eea9967f82459160dd1da081e7626a",
+      "bodyBytes": 678
+    },
+    {
+      "id": "articles-default",
+      "method": "GET",
+      "path": "/api/open/v1/articles",
+      "status": 200,
+      "contentType": "application/json; charset=utf-8",
+      "bodySha256": "0eecb057981c01018282e68af2cbd76edb26adeedc6fe980df95ee825c059058",
+      "bodyBytes": 52900
+    },
+    {
+      "id": "articles-page1-size20",
+      "method": "GET",
+      "path": "/api/open/v1/articles?page=1&pageSize=20",
+      "status": 200,
+      "contentType": "application/json; charset=utf-8",
+      "bodySha256": "0eecb057981c01018282e68af2cbd76edb26adeedc6fe980df95ee825c059058",
+      "bodyBytes": 52900
+    },
+    {
+      "id": "articles-page2-size20",
+      "method": "GET",
+      "path": "/api/open/v1/articles?page=2&pageSize=20",
+      "status": 200,
+      "contentType": "application/json; charset=utf-8",
+      "bodySha256": "37a77df739349d72bab28366bff046c21287b802e3e24d8be385d9fe811b950d",
+      "bodyBytes": 55649
+    },
+    {
+      "id": "articles-page1-size100",
+      "method": "GET",
+      "path": "/api/open/v1/articles?page=1&pageSize=100",
+      "status": 200,
+      "contentType": "application/json; charset=utf-8",
+      "bodySha256": "eb5b4c8b55a2e2afeb0458c17079fd962ab1bc3500640205d80c574fc878b826",
+      "bodyBytes": 252057
+    },
+    {
+      "id": "articles-size-over-cap",
+      "method": "GET",
+      "path": "/api/open/v1/articles?pageSize=500",
+      "status": 200,
+      "contentType": "application/json; charset=utf-8",
+      "bodySha256": "eb5b4c8b55a2e2afeb0458c17079fd962ab1bc3500640205d80c574fc878b826",
+      "bodyBytes": 252057
+    },
+    {
+      "id": "articles-page-beyond-end",
+      "method": "GET",
+      "path": "/api/open/v1/articles?page=99999&pageSize=20",
+      "status": 200,
+      "contentType": "application/json; charset=utf-8",
+      "bodySha256": "542fce86f55bac24a08875fc3fbe96ee0ab4de23333ffb3f0c4fb1b1222a9c65",
+      "bodyBytes": 70
+    },
+    {
+      "id": "articles-page-zero",
+      "method": "GET",
+      "path": "/api/open/v1/articles?page=0&pageSize=20",
+      "status": 200,
+      "contentType": "application/json; charset=utf-8",
+      "bodySha256": "0eecb057981c01018282e68af2cbd76edb26adeedc6fe980df95ee825c059058",
+      "bodyBytes": 52900
+    },
+    {
+      "id": "articles-page-negative",
+      "method": "GET",
+      "path": "/api/open/v1/articles?page=-1&pageSize=20",
+      "status": 200,
+      "contentType": "application/json; charset=utf-8",
+      "bodySha256": "0eecb057981c01018282e68af2cbd76edb26adeedc6fe980df95ee825c059058",
+      "bodyBytes": 52900
+    },
+    {
+      "id": "articles-size-zero",
+      "method": "GET",
+      "path": "/api/open/v1/articles?pageSize=0",
+      "status": 200,
+      "contentType": "application/json; charset=utf-8",
+      "bodySha256": "0eecb057981c01018282e68af2cbd76edb26adeedc6fe980df95ee825c059058",
+      "bodyBytes": 52900
+    },
+    {
+      "id": "articles-journal-misq",
+      "method": "GET",
+      "path": "/api/open/v1/articles?journal=MIS%20Quarterly",
+      "status": 200,
+      "contentType": "application/json; charset=utf-8",
+      "bodySha256": "790a71d7044ad9ac6e732dec92dbdc7289219c8c5cfe13c9ccf4b5b57e38c6d7",
+      "bodyBytes": 48575
+    },
+    {
+      "id": "articles-journal-isr",
+      "method": "GET",
+      "path": "/api/open/v1/articles?journal=Information%20Systems%20Research",
+      "status": 200,
+      "contentType": "application/json; charset=utf-8",
+      "bodySha256": "edbbc32217dfc806c5e57244b64396a2f1f0e3af2d00aca0da855c4bd8d28875",
+      "bodyBytes": 53779
+    },
+    {
+      "id": "articles-journal-unknown",
+      "method": "GET",
+      "path": "/api/open/v1/articles?journal=Not%20A%20Real%20Journal",
+      "status": 400,
+      "contentType": "application/json; charset=utf-8",
+      "bodySha256": "df117ff4ee5fa0564122dae5451e1239a3fa4e56d4e95b75ac3dce02eae21249",
+      "bodyBytes": 47
+    },
+    {
+      "id": "articles-journals-multi",
+      "method": "GET",
+      "path": "/api/open/v1/articles?journals=MIS%20Quarterly,Information%20Systems%20Research",
+      "status": 200,
+      "contentType": "application/json; charset=utf-8",
+      "bodySha256": "cd85f14ad8ffefd59d3ca5320b77636be6631bdb65ee79e578af5a550c48b411",
+      "bodyBytes": 53780
+    },
+    {
+      "id": "articles-year-2020",
+      "method": "GET",
+      "path": "/api/open/v1/articles?year=2020",
+      "status": 200,
+      "contentType": "application/json; charset=utf-8",
+      "bodySha256": "d3f762aa880e437fbcb6616613871147830cbd4b66deeb4c0c1afce19822c638",
+      "bodyBytes": 44486
+    },
+    {
+      "id": "articles-year-none",
+      "method": "GET",
+      "path": "/api/open/v1/articles?year=1901",
+      "status": 200,
+      "contentType": "application/json; charset=utf-8",
+      "bodySha256": "336306312a0008673b57368bceaa552c8d86b8ea4569d54a85e72da61cdef30c",
+      "bodyBytes": 60
+    },
+    {
+      "id": "articles-year-range",
+      "method": "GET",
+      "path": "/api/open/v1/articles?yearFrom=2015&yearTo=2018",
+      "status": 200,
+      "contentType": "application/json; charset=utf-8",
+      "bodySha256": "c0f10f156e5d3dc3d439d83fba36792bc99373df067648ebf7d7c0c3dcba2419",
+      "bodyBytes": 47980
+    },
+    {
+      "id": "articles-year-from-only",
+      "method": "GET",
+      "path": "/api/open/v1/articles?yearFrom=2022",
+      "status": 200,
+      "contentType": "application/json; charset=utf-8",
+      "bodySha256": "371988e0343b59f9f0bc1cf6e3c9bb9e84a9f8100800e9cf1c9f6a8999cc5ec7",
+      "bodyBytes": 53779
+    },
+    {
+      "id": "articles-year-to-only",
+      "method": "GET",
+      "path": "/api/open/v1/articles?yearTo=1995",
+      "status": 200,
+      "contentType": "application/json; charset=utf-8",
+      "bodySha256": "1c0f513ab04b6a4e41a9fe3fadef282f445be1960d351bc3f5097570b0b402b8",
+      "bodyBytes": 41486
+    },
+    {
+      "id": "articles-type-journalArticle",
+      "method": "GET",
+      "path": "/api/open/v1/articles?type=journalArticle",
+      "status": 200,
+      "contentType": "application/json; charset=utf-8",
+      "bodySha256": "1f636d795abb38c428e87694ca565a5865a49ed5f0c1d53d18191032be0644a5",
+      "bodyBytes": 53781
+    },
+    {
+      "id": "articles-journal-year",
+      "method": "GET",
+      "path": "/api/open/v1/articles?journal=MIS%20Quarterly&year=2019",
+      "status": 200,
+      "contentType": "application/json; charset=utf-8",
+      "bodySha256": "c498872d4e49da74369d72e2d8069fa896661a87dfec0a37edda7030598bb86d",
+      "bodyBytes": 48693
+    },
+    {
+      "id": "articles-journal-range-type",
+      "method": "GET",
+      "path": "/api/open/v1/articles?journal=MIS%20Quarterly&yearFrom=2010&yearTo=2015&type=journalArticle",
+      "status": 200,
+      "contentType": "application/json; charset=utf-8",
+      "bodySha256": "cc10e849981e01fbd29af37f7196467f689c497645d90e9a45eb64ec283248a4",
+      "bodyBytes": 46135
+    },
+    {
+      "id": "articles-journals-range-page",
+      "method": "GET",
+      "path": "/api/open/v1/articles?journals=Information%20Systems%20Research&yearFrom=2000&yearTo=2005&page=2&pageSize=10",
+      "status": 200,
+      "contentType": "application/json; charset=utf-8",
+      "bodySha256": "c5ed92a306f6f3336ee4bf0741b80c4e954081418df04757f1d60c6a623f48b7",
+      "bodyBytes": 23660
+    },
+    {
+      "id": "articles-q-blockchain",
+      "method": "GET",
+      "path": "/api/open/v1/articles?q=blockchain",
+      "status": 200,
+      "contentType": "application/json; charset=utf-8",
+      "bodySha256": "ed0b5ea2c06338815c503654f47f16415ff2bfc8730b4f05cce5cf2d936a97df",
+      "bodyBytes": 51272
+    },
+    {
+      "id": "articles-q-none",
+      "method": "GET",
+      "path": "/api/open/v1/articles?q=zzzznotfoundzzzz",
+      "status": 200,
+      "contentType": "application/json; charset=utf-8",
+      "bodySha256": "336306312a0008673b57368bceaa552c8d86b8ea4569d54a85e72da61cdef30c",
+      "bodyBytes": 60
+    },
+    {
+      "id": "articles-q-and-filter",
+      "method": "GET",
+      "path": "/api/open/v1/articles?q=algorithm&journal=MIS%20Quarterly",
+      "status": 200,
+      "contentType": "application/json; charset=utf-8",
+      "bodySha256": "5449ab9b2adc7f4080c32dcec995eae8d1367a1253cb28a7cb328a31e94be735",
+      "bodyBytes": 53887
+    },
+    {
+      "id": "articles-q-special-chars",
+      "method": "GET",
+      "path": "/api/open/v1/articles?q=%22exact%20phrase%22%20%26%20more",
+      "status": 200,
+      "contentType": "application/json; charset=utf-8",
+      "bodySha256": "ca9f6102893430deb235f645891b9a89885dd8627c9b44ac0d6ae202762c7ba8",
+      "bodyBytes": 51945
+    },
+    {
+      "id": "articles-export-bibtex",
+      "method": "GET",
+      "path": "/api/open/v1/articles/export?format=bibtex&pageSize=5",
+      "status": 200,
+      "contentType": "application/x-bibtex; charset=utf-8",
+      "bodySha256": "5fad71a813e41b40181d31cc34a67c29b998379865c40c9ac6182a9eacd56051",
+      "bodyBytes": 21703217
+    },
+    {
+      "id": "articles-export-ris",
+      "method": "GET",
+      "path": "/api/open/v1/articles/export?format=ris&pageSize=5",
+      "status": 200,
+      "contentType": "application/x-research-info-systems; charset=utf-8",
+      "bodySha256": "d0873f81cba96bfa3d34ac9823ad5ab3c87c7db5f35d3e9de6208e8779476135",
+      "bodyBytes": 20688962
+    },
+    {
+      "id": "articles-export-default",
+      "method": "GET",
+      "path": "/api/open/v1/articles/export?pageSize=5",
+      "status": 200,
+      "contentType": "application/x-bibtex; charset=utf-8",
+      "bodySha256": "5fad71a813e41b40181d31cc34a67c29b998379865c40c9ac6182a9eacd56051",
+      "bodyBytes": 21703217
+    },
+    {
+      "id": "articles-export-bad-format",
+      "method": "GET",
+      "path": "/api/open/v1/articles/export?format=docx",
+      "status": 400,
+      "contentType": "application/json; charset=utf-8",
+      "bodySha256": "f7ac1f2dbce3bdea8bb63ae96257f8e8029ea27bf984db1468f05effac732a20",
+      "bodyBytes": 40
+    },
+    {
+      "id": "facets-default",
+      "method": "GET",
+      "path": "/api/open/v1/facets",
+      "status": 200,
+      "contentType": "application/json; charset=utf-8",
+      "bodySha256": "013b155c67b31391512757839ed940fea68fc0818cc6bba6d74e42803081e12f",
+      "bodyBytes": 1806
+    },
+    {
+      "id": "facets-q",
+      "method": "GET",
+      "path": "/api/open/v1/facets?q=blockchain",
+      "status": 200,
+      "contentType": "application/json; charset=utf-8",
+      "bodySha256": "cc8d744c8273975fb603fba07269e031649e7a91a8249da3c79157aa4ca91ada",
+      "bodyBytes": 1036
+    },
+    {
+      "id": "facets-journal",
+      "method": "GET",
+      "path": "/api/open/v1/facets?journal=MIS%20Quarterly",
+      "status": 200,
+      "contentType": "application/json; charset=utf-8",
+      "bodySha256": "cb6915e2244af9912e18fe79cb4c5b3da7512a793e1e7d83d3f6a3200da0d904",
+      "bodyBytes": 1141
+    },
+    {
+      "id": "facets-range",
+      "method": "GET",
+      "path": "/api/open/v1/facets?yearFrom=2010&yearTo=2020",
+      "status": 200,
+      "contentType": "application/json; charset=utf-8",
+      "bodySha256": "ad6d3e1a55451e7b71ac43575a0ed0fad70d364a7875ce3e00bf6998bbf6816b",
+      "bodyBytes": 1065
+    },
+    {
+      "id": "stats-overview",
+      "method": "GET",
+      "path": "/api/open/v1/stats/overview",
+      "status": 200,
+      "contentType": "application/json; charset=utf-8",
+      "bodySha256": "eb33000248cc742cb8b36d06b489e8c58c28de1393cafb21aaa8b6bc319a4c57",
+      "bodyBytes": 112
+    },
+    {
+      "id": "stats-timeline",
+      "method": "GET",
+      "path": "/api/open/v1/stats/timeline",
+      "status": 200,
+      "contentType": "application/json; charset=utf-8",
+      "bodySha256": "b9d219ae53808a33bed80ac357725bc613817a0575e2b4d51af80d025e630d55",
+      "bodyBytes": 973
+    },
+    {
+      "id": "stats-timeline-journal",
+      "method": "GET",
+      "path": "/api/open/v1/stats/timeline?journal=MIS%20Quarterly",
+      "status": 200,
+      "contentType": "application/json; charset=utf-8",
+      "bodySha256": "da055100ac2156f8a5e2033ba2873ae5978a32c99f7fe7ccd14b5c8401125044",
+      "bodyBytes": 935
+    },
+    {
+      "id": "stats-timeline-range",
+      "method": "GET",
+      "path": "/api/open/v1/stats/timeline?yearFrom=2010&yearTo=2015",
+      "status": 200,
+      "contentType": "application/json; charset=utf-8",
+      "bodySha256": "2a4e21e90703a1a1c5fb5e561642a4ce6eb68007e037fde7742ef245ebb90743",
+      "bodyBytes": 167
+    },
+    {
+      "id": "authors-default",
+      "method": "GET",
+      "path": "/api/open/v1/authors",
+      "status": 400,
+      "contentType": "application/json; charset=utf-8",
+      "bodySha256": "e3ef1e6f3c5482dd3a7c35b3b569fbdca3e0bbe5994dfa79fc609985c245a887",
+      "bodyBytes": 25
+    },
+    {
+      "id": "authors-page2",
+      "method": "GET",
+      "path": "/api/open/v1/authors?page=2&pageSize=10",
+      "status": 400,
+      "contentType": "application/json; charset=utf-8",
+      "bodySha256": "e3ef1e6f3c5482dd3a7c35b3b569fbdca3e0bbe5994dfa79fc609985c245a887",
+      "bodyBytes": 25
+    },
+    {
+      "id": "authors-q",
+      "method": "GET",
+      "path": "/api/open/v1/authors?q=smith",
+      "status": 200,
+      "contentType": "application/json; charset=utf-8",
+      "bodySha256": "8096a7296ce92d8232e507e6e9fd540099690809264c61b5c104c7bafe3dcbd9",
+      "bodyBytes": 1148
+    },
+    {
+      "id": "search-q",
+      "method": "GET",
+      "path": "/api/open/v1/search?q=blockchain",
+      "status": 200,
+      "contentType": "application/json; charset=utf-8",
+      "bodySha256": "40942d137efb30b6e4b7972d877f3a025300d275dd95ab86156afb909fdf51cf",
+      "bodyBytes": 51373
+    },
+    {
+      "id": "search-q-none",
+      "method": "GET",
+      "path": "/api/open/v1/search?q=zzzznotfoundzzzz",
+      "status": 200,
+      "contentType": "application/json; charset=utf-8",
+      "bodySha256": "a38933f776ff7d2e47775030f990548efc105564563566dd650482ce2c13585b",
+      "bodyBytes": 167
+    },
+    {
+      "id": "search-empty-q",
+      "method": "GET",
+      "path": "/api/open/v1/search?q=",
+      "status": 400,
+      "contentType": "application/json; charset=utf-8",
+      "bodySha256": "e3ef1e6f3c5482dd3a7c35b3b569fbdca3e0bbe5994dfa79fc609985c245a887",
+      "bodyBytes": 25
+    },
+    {
+      "id": "item-by-key-known",
+      "method": "GET",
+      "path": "/api/open/v1/items/UNKNOWNKEY",
+      "status": 404,
+      "contentType": "application/json; charset=utf-8",
+      "bodySha256": "4c41093f6c6ae17533801bccb605e28d227a487113498b2fd37cc8cff5a8e090",
+      "bodyBytes": 26
+    },
+    {
+      "id": "item-by-doi-known",
+      "method": "GET",
+      "path": "/api/open/v1/items/by-doi?doi=10.1007/s11747-018-0617-2",
+      "status": 404,
+      "contentType": "application/json; charset=utf-8",
+      "bodySha256": "047549b64ccdb0fb97fcaeb3f008742becf53c3482eff2880cc198a43a3149e6",
+      "bodyBytes": 34
+    },
+    {
+      "id": "item-markdown-404",
+      "method": "GET",
+      "path": "/api/open/v1/items/UNKNOWNKEY/markdown",
+      "status": 404,
+      "contentType": "application/json; charset=utf-8",
+      "bodySha256": "4c41093f6c6ae17533801bccb605e28d227a487113498b2fd37cc8cff5a8e090",
+      "bodyBytes": 26
+    },
+    {
+      "id": "item-pdfurl-404",
+      "method": "GET",
+      "path": "/api/open/v1/items/UNKNOWNKEY/pdf-url",
+      "status": 404,
+      "contentType": "application/json; charset=utf-8",
+      "bodySha256": "4c41093f6c6ae17533801bccb605e28d227a487113498b2fd37cc8cff5a8e090",
+      "bodyBytes": 26
+    },
+    {
+      "id": "item-structure-404",
+      "method": "GET",
+      "path": "/api/open/v1/items/UNKNOWNKEY/structure",
+      "status": 404,
+      "contentType": "application/json; charset=utf-8",
+      "bodySha256": "4c41093f6c6ae17533801bccb605e28d227a487113498b2fd37cc8cff5a8e090",
+      "bodyBytes": 26
+    },
+    {
+      "id": "item-export-404",
+      "method": "GET",
+      "path": "/api/open/v1/items/UNKNOWNKEY/export",
+      "status": 404,
+      "contentType": "application/json; charset=utf-8",
+      "bodySha256": "4c41093f6c6ae17533801bccb605e28d227a487113498b2fd37cc8cff5a8e090",
+      "bodyBytes": 26
+    },
+    {
+      "id": "skill-md",
+      "method": "GET",
+      "path": "/api/open/v1/SKILL.md",
+      "status": 200,
+      "contentType": "text/markdown; charset=utf-8",
+      "bodySha256": "0efeb5c29afadba0f78431e85f3457cb160d81d946b9735eb4d85aa1c41f564c",
+      "bodyBytes": 4220
+    },
+    {
+      "id": "wellknown-skills",
+      "method": "GET",
+      "path": "/.well-known/agent-skills/otero-open-api/SKILL.md",
+      "status": 200,
+      "contentType": "text/markdown; charset=utf-8",
+      "bodySha256": "0efeb5c29afadba0f78431e85f3457cb160d81d946b9735eb4d85aa1c41f564c",
+      "bodyBytes": 4220
+    },
+    {
+      "id": "error-unknown-path",
+      "method": "GET",
+      "path": "/api/open/v1/does-not-exist",
+      "status": 404,
+      "contentType": "text/html; charset=utf-8",
+      "bodySha256": "7695620752d3b2808b7f080252aec6c4f20647546d57d97af7a99bb0840d98eb",
+      "bodyBytes": 165
+    },
+    {
+      "id": "error-method-not-allowed",
+      "method": "POST",
+      "path": "/api/open/v1/articles",
+      "status": 401,
+      "contentType": "application/json; charset=utf-8",
+      "bodySha256": "782eeaa7f1915f6783146f8180751785584f0f24bd4e503165c7fc4a597da600",
+      "bodyBytes": 24
+    }
+  ]
+}

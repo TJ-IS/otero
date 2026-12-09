@@ -1,0 +1,8 @@
+# id: facets-journal
+# method: GET
+# path: /api/open/v1/facets?journal=MIS%20Quarterly
+# status: 200
+# content-type: application/json; charset=utf-8
+# body-bytes: 1141
+# --- body ---
+{"journals":[{"value":"MIS Quarterly","count":1497}],"years":[{"value":1990,"count":26},{"value":1991,"count":23},{"value":1992,"count":19},{"value":1993,"count":15},{"value":1994,"count":19},{"value":1995,"count":20},{"value":1996,"count":11},{"value":1997,"count":17},{"value":1998,"count":15},{"value":1999,"count":17},{"value":2000,"count":24},{"value":2001,"count":16},{"value":2002,"count":8},{"value":2003,"count":15},{"value":2004,"count":14},{"value":2005,"count":23},{"value":2006,"count":40},{"value":2007,"count":23},{"value":2008,"count":34},{"value":2009,"count":36},{"value":2010,"count":30},{"value":2011,"count":39},{"value":2012,"count":48},{"value":2013,"count":46},{"value":2014,"count":46},{"value":2015,"count":35},{"value":2016,"count":40},{"value":2017,"count":49},{"value":2018,"count":56},{"value":2019,"count":54},{"value":2020,"count":59},{"value":2021,"count":62},{"value":2022,"count":77},{"value":2023,"count":60},{"value":2024,"count":64},{"value":2025,"count":55},{"value":2026,"count":26}],"types":[{"value":"journalArticle","count":1497}],"availability":{"withDoi":1497,"withPdf":1497,"withMarkdown":1497}}
