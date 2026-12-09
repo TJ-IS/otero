@@ -17,7 +17,8 @@
     "lint": "eslint .",
     "lint:fix": "eslint . --fix",
     "format": "prettier --write .",
-    "format:check": "prettier --check ."
+    "format:check": "prettier --check .",
+    "test:safe": "node --env-file-if-exists=.env.test --test --test-concurrency=1 --test-reporter=spec test/*.test.js"
   },
   "dependencies": {
     "@ai-sdk/openai-compatible": "^3.0.7",

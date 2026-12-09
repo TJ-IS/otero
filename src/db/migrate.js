@@ -36,6 +36,19 @@ const ADDITIVE_COLUMNS = [
     column: 'indexedAt',
     ddl: 'ALTER TABLE "itemFullText" ADD COLUMN IF NOT EXISTS "indexedAt" TEXT',
   },
+  // v7: item provenance. Both columns were added directly on production and
+  // applied here afterwards. Nullable and unused by application code today, so
+  // adding them is a metadata-only change for existing rows.
+  {
+    table: 'items',
+    column: 'journal_id',
+    ddl: 'ALTER TABLE items ADD COLUMN IF NOT EXISTS journal_id INTEGER',
+  },
+  {
+    table: 'items',
+    column: 'import_batch_id',
+    ddl: 'ALTER TABLE items ADD COLUMN IF NOT EXISTS import_batch_id INTEGER',
+  },
 ];
 
 const ADDITIVE_INDEXES = [
@@ -46,6 +59,42 @@ const ADDITIVE_INDEXES = [
   {
     name: 'itemCreators_creator_idx',
     ddl: 'CREATE INDEX IF NOT EXISTS "itemCreators_creator_idx" ON "itemCreators"("creatorID")',
+  },
+  // v7: item provenance indexes. Guarded because the columns are added by
+  // ADDITIVE_COLUMNS on the same boot; the loop runs after those.
+  {
+    name: 'items_journal_idx',
+    ddl: 'CREATE INDEX IF NOT EXISTS items_journal_idx ON items (journal_id)',
+  },
+  {
+    name: 'items_import_batch_idx',
+    ddl: 'CREATE INDEX IF NOT EXISTS items_import_batch_idx ON items (import_batch_id)',
+  },
+  // v7: provenance foreign keys. Added with DO blocks because PostgreSQL has
+  // no ADD CONSTRAINT IF NOT EXISTS; the column check above already ran.
+  {
+    name: 'items_journal_id_fkey',
+    ddl: `DO $$
+          BEGIN
+            IF NOT EXISTS (
+              SELECT 1 FROM pg_constraint WHERE conname = 'items_journal_id_fkey'
+            ) THEN
+              ALTER TABLE items ADD CONSTRAINT items_journal_id_fkey
+                FOREIGN KEY (journal_id) REFERENCES journals(journal_id);
+            END IF;
+          END $$`,
+  },
+  {
+    name: 'items_import_batch_id_fkey',
+    ddl: `DO $$
+          BEGIN
+            IF NOT EXISTS (
+              SELECT 1 FROM pg_constraint WHERE conname = 'items_import_batch_id_fkey'
+            ) THEN
+              ALTER TABLE items ADD CONSTRAINT items_import_batch_id_fkey
+                FOREIGN KEY (import_batch_id) REFERENCES import_batches(batch_id);
+            END IF;
+          END $$`,
   },
 ];
 

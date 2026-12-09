@@ -9,7 +9,7 @@
 
 ## 前置条件
 
-- **自备 PostgreSQL 18**：数据库与连接方式（`DATABASE_URL`）均由你提供，compose 不启动任何数据库容器。应用使用 **schema v6**，首次启动会自动建表并记录版本。
+- **自备 PostgreSQL 18**：数据库与连接方式（`DATABASE_URL`）均由你提供，compose 不启动任何数据库容器。应用使用 **schema v7**，首次启动会自动建表并记录版本。
 - 数据库、用户和库名需要**提前创建**好，并确保运行容器的服务器能通过网络访问它（防火墙、`listen_addresses`、`pg_hba.conf` 均已放行）。
 - 建议为应用用户预装 `pg_trgm` 扩展（`CREATE EXTENSION IF NOT EXISTS pg_trgm;`）。若没有权限，迁移会打印警告并跳过三元组索引，功能可用但模糊搜索会变慢。
 - 不需要在服务器上安装 Node.js，也不需要 `git clone` 源码或本地构建镜像。

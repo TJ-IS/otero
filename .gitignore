@@ -11,3 +11,4 @@ dist/
 transfer/
 1
 tmp/
+.env.test
