@@ -7,7 +7,7 @@
     "dev": "vite",
     "build": "vite build",
     "build:workbench": "vite build --mode workbench",
-    "build:workbench-css": "tailwindcss -i src/index.css -o ../web-mui/app/workbench.css --content './index.html,./src/**/*.{js,jsx,ts,tsx}' --minify",
+    "build:workbench-css": "tailwindcss -i src/index.css -o ../web-mui/app/workbench.css --content './index.html,./src/**/*.{js,jsx,ts,tsx},../web-mui/components/**/*.{js,jsx,ts,tsx}' --minify",
     "preview": "vite preview",
     "lint": "eslint src"
   },

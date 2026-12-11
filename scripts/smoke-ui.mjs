@@ -197,6 +197,47 @@ async function waitForText(cdp, predicate, timeout = timeoutMs) {
   return text;
 }
 
+async function waitForSelector(cdp, selector, timeout = timeoutMs) {
+  const deadline = Date.now() + timeout;
+  while (Date.now() < deadline) {
+    const found = await evaluate(
+      cdp,
+      `Boolean(document.querySelector(${JSON.stringify(selector)}))`,
+    );
+    if (found) return true;
+    await sleep(150);
+  }
+  return false;
+}
+
+async function waitForDialog(cdp, needle, timeout = 5_000) {
+  const expected = JSON.stringify(needle);
+  const deadline = Date.now() + timeout;
+  while (Date.now() < deadline) {
+    const found = await evaluate(
+      cdp,
+      `[...document.querySelectorAll('[role="dialog"], [role="alertdialog"]')].some(
+        (dialog) => (dialog.textContent || '').includes(${expected}),
+      )`,
+    );
+    if (found) return true;
+    await sleep(150);
+  }
+  return false;
+}
+
+async function clickSelector(cdp, selector) {
+  return evaluate(
+    cdp,
+    `(() => {
+      const element = document.querySelector(${JSON.stringify(selector)});
+      if (!element) return false;
+      element.click();
+      return true;
+    })()`,
+  );
+}
+
 async function typeInto(cdp, selector, text) {
   const focused = await evaluate(
     cdp,
@@ -440,11 +481,227 @@ async function main() {
       console.log(`  exception: ${error.replace(/\s+/g, ' ').slice(0, 900)}`);
     }
 
+    exceptions = [];
+    consoleErrors = [];
+    await viewport(1440, 1000);
+    await cdp.send('Page.navigate', { url: `${base}/workbench/library` });
+    await waitForUrl(cdp, `${base}/workbench/library`);
+    await waitForText(cdp, (value) => value.length > 1_200);
+    const selectedRowKey = await evaluate(
+      cdp,
+      `(() => {
+        const row = document.querySelector('[data-key]');
+        if (!row) return null;
+        row.click();
+        return row.getAttribute('data-key');
+      })()`,
+    );
+    const detailOpened = selectedRowKey ? await waitForSelector(cdp, '[role="dialog"]') : false;
+    const detailReady = detailOpened
+      ? await waitForSelector(cdp, '[role="dialog"] [role="tab"]', 10_000)
+      : false;
+    const detailTabs = await evaluate(
+      cdp,
+      `(() => {
+        const tabs = [...document.querySelectorAll('[role="dialog"] [role="tab"]')];
+        return {
+          count: tabs.length,
+          selected: tabs.filter((tab) => tab.getAttribute('aria-selected') === 'true').length,
+        };
+      })()`,
+    );
+    await sleep(300);
+    try {
+      const shot = await cdp.send('Page.captureScreenshot', { format: 'png' });
+      saveScreenshot(shot.data, 'workbench-detail');
+    } catch {}
+    const exportClicked = await clickSelector(cdp, 'button[title="Export BibTeX"]');
+    const exportOpened = exportClicked ? await waitForDialog(cdp, 'Export BibTeX') : false;
+    if (exportOpened) {
+      await sleep(300);
+      try {
+        const shot = await cdp.send('Page.captureScreenshot', { format: 'png' });
+        saveScreenshot(shot.data, 'workbench-export');
+      } catch {}
+    }
+    const exportCloseClicked = exportOpened
+      ? await evaluate(
+          cdp,
+          `(() => {
+            const dialog = [...document.querySelectorAll('[role="dialog"]')].find((entry) =>
+              (entry.textContent || '').includes('Export BibTeX'),
+            );
+            if (!dialog) return false;
+            const buttons = [...dialog.querySelectorAll('button')];
+            const close =
+              buttons.find((button) => button.textContent.trim() === 'Close') ||
+              buttons.find((button) => button.getAttribute('aria-label') === 'Close');
+            if (!close) return false;
+            close.click();
+            return true;
+          })()`,
+        )
+      : false;
+    if (exportCloseClicked) await sleep(400);
+    const exportGone = !(await evaluate(
+      cdp,
+      `[...document.querySelectorAll('[role="dialog"]')].some((dialog) =>
+        (dialog.textContent || '').includes('Export BibTeX'),
+      )`,
+    ));
+    const detailCloseClicked = await evaluate(
+      cdp,
+      `(() => {
+        const dialogs = [...document.querySelectorAll('[role="dialog"]')];
+        const dialog = dialogs[dialogs.length - 1];
+        if (!dialog) return false;
+        const buttons = [...dialog.querySelectorAll('button')];
+        const close =
+          buttons.find((button) => button.textContent.trim() === 'Close') ||
+          buttons.find((button) => button.getAttribute('aria-label') === 'Close');
+        if (!close) return false;
+        close.click();
+        return true;
+      })()`,
+    );
+    if (detailCloseClicked) await sleep(400);
+    const detailGone = !(await evaluate(cdp, `Boolean(document.querySelector('[role="dialog"]'))`));
+    const fatalDetailExceptions = exceptions.filter(
+      (error) => !/ResizeObserver loop|Failed to fetch|401|403/i.test(error),
+    );
+    const detailOk =
+      Boolean(selectedRowKey) &&
+      detailOpened &&
+      detailReady &&
+      detailTabs.count >= 1 &&
+      detailTabs.selected === 1 &&
+      exportOpened &&
+      exportCloseClicked &&
+      exportGone &&
+      detailCloseClicked &&
+      detailGone &&
+      fatalDetailExceptions.length === 0;
+    if (!detailOk) failed++;
+    console.log(
+      `${detailOk ? 'PASS' : 'FAIL'} workbench-detail-dialog row=${selectedRowKey} tabs=${detailTabs.count}/${detailTabs.selected} export=${exportOpened}`,
+    );
+    for (const error of fatalDetailExceptions.slice(0, 3)) {
+      console.log(`  exception: ${error.replace(/\s+/g, ' ').slice(0, 900)}`);
+    }
+
+    exceptions = [];
+    consoleErrors = [];
+    await cdp.send('Page.navigate', { url: `${base}/workbench/admin/duplicates` });
+    await waitForUrl(cdp, `${base}/workbench/admin/duplicates`);
+    await waitForText(
+      cdp,
+      (value) => /Full scan/.test(value) && /Query by fields/.test(value),
+      15_000,
+    );
+    const tabSwitch = await evaluate(
+      cdp,
+      `(() => {
+        const list = [...document.querySelectorAll('[role="tablist"]')].find(
+          (entry) =>
+            (entry.textContent || '').includes('Full scan') &&
+            (entry.textContent || '').includes('Query by fields'),
+        );
+        const tabs = list ? [...list.querySelectorAll('[role="tab"]')] : [];
+        if (tabs.length < 2) return { count: tabs.length, before: [] };
+        const before = tabs.map((tab) => tab.getAttribute('aria-selected'));
+        tabs[1].click();
+        return { count: tabs.length, before, labels: tabs.map((tab) => tab.textContent.trim()) };
+      })()`,
+    );
+    await sleep(400);
+    const tabAfter = await evaluate(
+      cdp,
+      `(() => {
+        const list = [...document.querySelectorAll('[role="tablist"]')].find(
+          (entry) =>
+            (entry.textContent || '').includes('Full scan') &&
+            (entry.textContent || '').includes('Query by fields'),
+        );
+        const tabs = list ? [...list.querySelectorAll('[role="tab"]')] : [];
+        return {
+          selected: tabs.map((tab) => tab.getAttribute('aria-selected')),
+          inputs: [...document.querySelectorAll('input[placeholder]')].map(
+            (input) => input.placeholder,
+          ),
+        };
+      })()`,
+    );
+    try {
+      const shot = await cdp.send('Page.captureScreenshot', { format: 'png' });
+      saveScreenshot(shot.data, 'workbench-duplicates-tabs');
+    } catch {}
+    await evaluate(
+      cdp,
+      `(() => {
+        const list = [...document.querySelectorAll('[role="tablist"]')].find(
+          (entry) =>
+            (entry.textContent || '').includes('Full scan') &&
+            (entry.textContent || '').includes('Query by fields'),
+        );
+        list?.querySelectorAll('[role="tab"]')[1]?.focus();
+        return Boolean(list);
+      })()`,
+    );
+    await cdp.send('Input.dispatchKeyEvent', {
+      type: 'keyDown',
+      key: 'ArrowLeft',
+      code: 'ArrowLeft',
+      windowsVirtualKeyCode: 37,
+      nativeVirtualKeyCode: 37,
+    });
+    await cdp.send('Input.dispatchKeyEvent', {
+      type: 'keyUp',
+      key: 'ArrowLeft',
+      code: 'ArrowLeft',
+      windowsVirtualKeyCode: 37,
+      nativeVirtualKeyCode: 37,
+    });
+    await sleep(300);
+    const tabAfterKey = await evaluate(
+      cdp,
+      `(() => {
+        const list = [...document.querySelectorAll('[role="tablist"]')].find(
+          (entry) =>
+            (entry.textContent || '').includes('Full scan') &&
+            (entry.textContent || '').includes('Query by fields'),
+        );
+        const tabs = list ? [...list.querySelectorAll('[role="tab"]')] : [];
+        return { selected: tabs.map((tab) => tab.getAttribute('aria-selected')) };
+      })()`,
+    );
+    const tabsOk =
+      tabSwitch.count >= 2 &&
+      tabSwitch.before[0] === 'true' &&
+      tabAfter.selected[0] === 'false' &&
+      tabAfter.selected[1] === 'true' &&
+      tabAfter.inputs.includes('Title') &&
+      tabAfter.inputs.includes('Author last name') &&
+      tabAfterKey.selected[0] === 'true' &&
+      tabAfterKey.selected[1] === 'false';
+    if (!tabsOk) failed++;
+    console.log(
+      `${tabsOk ? 'PASS' : 'FAIL'} workbench-tabs labels=${(tabSwitch.labels || []).join('|')} click=${tabAfter.selected.join(',')} arrows=${tabAfterKey.selected.join(',')}`,
+    );
+
     const fixture = await getFixtureItem();
     if (fixture?.key) {
       exceptions = [];
       consoleErrors = [];
       await viewport(1440, 1000);
+      await evaluate(
+        cdp,
+        `localStorage.setItem(
+          ${JSON.stringify(`otero.chat.${fixture.key}`)},
+          JSON.stringify([
+            { id: 'smoke-1', role: 'user', parts: [{ type: 'text', text: 'smoke test' }] },
+          ]),
+        ); true`,
+      );
       await cdp.send('Page.navigate', { url: `${base}/workbench/items/${fixture.key}` });
       await waitForUrl(cdp, `${base}/workbench/items/${fixture.key}`);
       const text = await waitForText(
@@ -463,6 +720,83 @@ async function main() {
       );
       for (const error of exceptions.slice(0, 2)) {
         console.log(`  exception: ${error.replace(/\s+/g, ' ').slice(0, 900)}`);
+      }
+
+      exceptions = [];
+      consoleErrors = [];
+      const chatClicked = await clickSelector(cdp, 'button[title="Chat with paper assistant"]');
+      const chatOpen = chatClicked && (await waitForSelector(cdp, '#item-assistant-panel'));
+      const clearClicked =
+        chatOpen && (await clickSelector(cdp, 'button[title="Clear conversation"]'));
+      const alertOpened = clearClicked && (await waitForDialog(cdp, 'Clear conversation?'));
+      if (alertOpened) {
+        await sleep(300);
+        try {
+          const shot = await cdp.send('Page.captureScreenshot', { format: 'png' });
+          saveScreenshot(shot.data, 'workbench-chat-confirm');
+        } catch {}
+      }
+      if (alertOpened) {
+        await cdp.send('Input.dispatchKeyEvent', {
+          type: 'keyDown',
+          key: 'Escape',
+          code: 'Escape',
+          windowsVirtualKeyCode: 27,
+          nativeVirtualKeyCode: 27,
+        });
+        await cdp.send('Input.dispatchKeyEvent', {
+          type: 'keyUp',
+          key: 'Escape',
+          code: 'Escape',
+          windowsVirtualKeyCode: 27,
+          nativeVirtualKeyCode: 27,
+        });
+        await sleep(350);
+      }
+      const alertPersisted =
+        alertOpened &&
+        (await evaluate(
+          cdp,
+          `[...document.querySelectorAll('[role="alertdialog"]')].some((dialog) =>
+            (dialog.textContent || '').includes('Clear conversation?'),
+          )`,
+        ));
+      const cancelClicked = alertPersisted
+        ? await evaluate(
+            cdp,
+            `(() => {
+              const dialog = [...document.querySelectorAll('[role="alertdialog"]')].find((entry) =>
+                (entry.textContent || '').includes('Clear conversation?'),
+              );
+              if (!dialog) return false;
+              const cancel = [...dialog.querySelectorAll('button')].find(
+                (button) => button.textContent.trim() === 'Cancel',
+              );
+              if (!cancel) return false;
+              cancel.click();
+              return true;
+            })()`,
+          )
+        : false;
+      if (cancelClicked) await sleep(400);
+      const alertGone = !(await evaluate(
+        cdp,
+        `[...document.querySelectorAll('[role="alertdialog"]')].some((dialog) =>
+          (dialog.textContent || '').includes('Clear conversation?'),
+        )`,
+      ));
+      const chatOk = chatOpen && alertOpened && alertPersisted && cancelClicked && alertGone;
+      if (!chatOk) failed++;
+      console.log(
+        `${chatOk ? 'PASS' : 'FAIL'} workbench-chat-confirm panel=${chatOpen} alert=${alertOpened} escape=${alertPersisted}`,
+      );
+      for (const error of exceptions.slice(0, 2)) {
+        console.log(`  exception: ${error.replace(/\s+/g, ' ').slice(0, 900)}`);
+      }
+
+      if (chatOk) {
+        await clickSelector(cdp, '#item-assistant-panel button[title="Close"]');
+        await sleep(350);
       }
       try {
         const shot = await cdp.send('Page.captureScreenshot', { format: 'png' });
