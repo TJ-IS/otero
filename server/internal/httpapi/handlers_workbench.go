@@ -57,7 +57,7 @@ func (s *Server) registerWorkbenchRoutes(r chi.Router) {
 	})
 
 	r.Route("/api/authors", func(r chi.Router) {
-		r.Get("/graph", s.proxyOperations)
+		r.Get("/graph", s.getAuthorGraph)
 		r.Get("/analytics", s.getAuthorAnalytics)
 		r.Get("/{id}", s.getInternalAuthor)
 	})
