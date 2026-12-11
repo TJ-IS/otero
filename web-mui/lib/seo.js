@@ -74,7 +74,13 @@ export function applyPageMeta({
 
   const pageTitle = title || SEO_DEFAULTS.title;
   const pageDesc = description || SEO_DEFAULTS.description;
-  const canonical = absoluteUrl(canonicalPath || window.location.pathname || '/');
+  const currentPath = window.location.pathname || '/';
+  const currentLocale = /^\/(en|zh-CN)(\/|$)/.exec(currentPath)?.[1] || 'en';
+  const requestedPath = canonicalPath || currentPath || '/';
+  const localizedPath = /^\/(en|zh-CN)(\/|$)/.test(requestedPath)
+    ? requestedPath
+    : `/${currentLocale}${requestedPath === '/' ? '' : requestedPath}`;
+  const canonical = absoluteUrl(localizedPath);
   const image = absoluteUrl(OG_IMAGE_PATH);
 
   document.title = pageTitle;
@@ -89,8 +95,8 @@ export function applyPageMeta({
   ensureMeta('property', 'og:image', image);
   ensureMeta('property', 'og:image:width', '1200');
   ensureMeta('property', 'og:image:height', '630');
-  ensureMeta('property', 'og:locale', 'en_US');
-  ensureMeta('property', 'og:locale:alternate', 'zh_CN');
+  ensureMeta('property', 'og:locale', currentLocale === 'zh-CN' ? 'zh_CN' : 'en_US');
+  ensureMeta('property', 'og:locale:alternate', currentLocale === 'zh-CN' ? 'en_US' : 'zh_CN');
   ensureMeta('name', 'twitter:card', 'summary_large_image');
   ensureMeta('name', 'twitter:title', pageTitle);
   ensureMeta('name', 'twitter:description', pageDesc);

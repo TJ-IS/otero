@@ -1,6 +1,5 @@
 import i18n from 'i18next';
 import { initReactI18next } from 'react-i18next';
-import LanguageDetector from 'i18next-browser-languagedetector';
 
 import commonZh from '../locales/zh-CN/common.json' with { type: 'json' };
 import libraryZh from '../locales/zh-CN/library.json' with { type: 'json' };
@@ -23,11 +22,11 @@ import journalsEn from '../locales/en/journals.json' with { type: 'json' };
 export const SUPPORTED_LANGS = ['zh-CN', 'en'];
 
 function normalizeLanguage(lng) {
-  if (!lng) return 'zh-CN';
+  if (!lng) return 'en';
   const lower = String(lng).toLowerCase();
   if (lower.startsWith('zh')) return 'zh-CN';
   if (lower.startsWith('en')) return 'en';
-  return SUPPORTED_LANGS.includes(lng) ? lng : 'zh-CN';
+  return SUPPORTED_LANGS.includes(lng) ? lng : 'en';
 }
 
 function syncDocumentLang(lng) {
@@ -36,50 +35,43 @@ function syncDocumentLang(lng) {
   }
 }
 
-void i18n
-  .use(LanguageDetector)
-  .use(initReactI18next)
-  .init({
-    resources: {
-      'zh-CN': {
-        common: commonZh,
-        library: libraryZh,
-        dashboard: dashboardZh,
-        admin: adminZh,
-        docs: docsZh,
-        item: itemZh,
-        home: homeZh,
-        journals: journalsZh,
-      },
-      en: {
-        common: commonEn,
-        library: libraryEn,
-        dashboard: dashboardEn,
-        admin: adminEn,
-        docs: docsEn,
-        item: itemEn,
-        home: homeEn,
-        journals: journalsEn,
-      },
+void i18n.use(initReactI18next).init({
+  resources: {
+    'zh-CN': {
+      common: commonZh,
+      library: libraryZh,
+      dashboard: dashboardZh,
+      admin: adminZh,
+      docs: docsZh,
+      item: itemZh,
+      home: homeZh,
+      journals: journalsZh,
     },
-    fallbackLng: 'zh-CN',
-    supportedLngs: SUPPORTED_LANGS,
-    // Do NOT enable nonExplicitSupportedLngs with hyphenated codes like zh-CN:
-    // it breaks resource lookup and leaves t() returning raw keys.
-    load: 'currentOnly',
-    defaultNS: 'common',
-    ns: ['common', 'library', 'dashboard', 'admin', 'docs', 'item', 'home', 'journals'],
-    interpolation: { escapeValue: false },
-    detection: {
-      order: ['localStorage', 'navigator'],
-      lookupLocalStorage: 'otero.lang',
-      caches: ['localStorage'],
-      convertDetectedLanguage: normalizeLanguage,
+    en: {
+      common: commonEn,
+      library: libraryEn,
+      dashboard: dashboardEn,
+      admin: adminEn,
+      docs: docsEn,
+      item: itemEn,
+      home: homeEn,
+      journals: journalsEn,
     },
-    react: {
-      useSuspense: false,
-    },
-  });
+  },
+  fallbackLng: 'en',
+  supportedLngs: SUPPORTED_LANGS,
+  // Do NOT enable nonExplicitSupportedLngs with hyphenated codes like zh-CN:
+  // it breaks resource lookup and leaves t() returning raw keys.
+  load: 'currentOnly',
+  defaultNS: 'common',
+  ns: ['common', 'library', 'dashboard', 'admin', 'docs', 'item', 'home', 'journals'],
+  interpolation: { escapeValue: false },
+  lng: 'en',
+  initImmediate: false,
+  react: {
+    useSuspense: false,
+  },
+});
 
 syncDocumentLang(i18n.language);
 i18n.on('languageChanged', syncDocumentLang);

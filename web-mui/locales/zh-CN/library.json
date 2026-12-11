@@ -1,4 +1,8 @@
 {
+  "view": {
+    "list": "阅读列表",
+    "table": "表格"
+  },
   "search": {
     "placeholder": "搜索标题、作者、DOI、全文...",
     "clear": "清除搜索",

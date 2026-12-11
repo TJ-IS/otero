@@ -14,7 +14,6 @@ WORKDIR /app/web-mui
 COPY --from=web-deps /app/web-mui/node_modules ./node_modules
 COPY web-mui/ ./
 ENV NEXT_TELEMETRY_DISABLED=1
-ENV OTERO_WORKBENCH_ENABLED=1
 RUN npm run build:workbench-css && npm run build
 
 FROM golang:1.26-alpine AS go-build
@@ -31,7 +30,6 @@ RUN apk add --no-cache ca-certificates
 WORKDIR /app
 ENV NODE_ENV=production
 ENV NEXT_TELEMETRY_DISABLED=1
-ENV OTERO_WORKBENCH_ENABLED=1
 COPY --from=node-deps /app/node_modules ./node_modules
 COPY package*.json ./
 COPY src/ src/

@@ -3,7 +3,7 @@ import animate from 'tailwindcss-animate';
 
 const config = {
   darkMode: ['class'],
-  content: ['./components/**/*.{js,jsx,ts,tsx}', './app/workbench/**/*.{js,jsx,ts,tsx}'],
+  content: ['./components/**/*.{js,jsx,ts,tsx}', './app/**/*.{js,jsx,ts,tsx}'],
   theme: {
     container: {
       center: true,
@@ -12,9 +12,9 @@ const config = {
     },
     extend: {
       fontFamily: {
-        sans: ['"IBM Plex Sans"', 'ui-sans-serif', 'system-ui', 'sans-serif'],
-        display: ['"IBM Plex Serif"', '"Noto Serif SC"', 'ui-serif', 'Georgia', 'serif'],
-        mono: ['"JetBrains Mono"', 'ui-monospace', 'SFMono-Regular', 'monospace'],
+        sans: ['"Geist Variable"', 'ui-sans-serif', 'system-ui', 'sans-serif'],
+        display: ['"Instrument Serif"', '"Noto Serif SC"', 'ui-serif', 'Georgia', 'serif'],
+        mono: ['ui-monospace', 'SFMono-Regular', 'Menlo', 'Consolas', 'monospace'],
       },
       colors: {
         brand: {
@@ -68,7 +68,7 @@ const config = {
         measure: '72ch',
       },
       borderRadius: {
-        lg: 'var(--radius)',
+        lg: 'calc(var(--radius) + 2px)',
         md: 'calc(var(--radius) - 2px)',
         sm: 'calc(var(--radius) - 4px)',
       },

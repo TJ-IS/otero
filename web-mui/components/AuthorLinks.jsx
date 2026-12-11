@@ -1,4 +1,4 @@
-import { Link } from 'react-router-dom';
+import { Link } from '@/lib/router';
 import { creatorDisplay } from '@/lib/items';
 import { highlight } from '@/lib/highlight';
 

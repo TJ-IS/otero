@@ -4,32 +4,32 @@
 
 @layer base {
   :root {
-    --background: 40 14% 97%;
-    --foreground: 0 0% 4%;
-    --card: 40 14% 97%;
-    --card-foreground: 0 0% 4%;
-    --popover: 40 14% 98%;
-    --popover-foreground: 0 0% 4%;
-    --primary: 19 92% 48%;
-    --primary-foreground: 0 0% 100%;
-    --secondary: 40 7% 94%;
-    --secondary-foreground: 0 0% 9%;
-    --muted: 40 7% 94%;
-    --muted-foreground: 0 0% 42%;
-    --accent: 40 13% 92%;
-    --accent-foreground: 0 0% 9%;
-    --destructive: 0 84.2% 60.2%;
-    --destructive-foreground: 0 0% 98%;
-    --success: 145 38% 32%;
-    --success-foreground: 0 0% 100%;
-    --warning: 36 70% 40%;
-    --warning-foreground: 0 0% 100%;
-    --border: 40 7% 88%;
-    --input: 40 7% 84%;
-    --ring: 19 92% 48%;
-    --brand: 19 92% 48%;
-    --brand-foreground: 0 0% 100%;
-    --radius: 0.25rem;
+    --background: 48 31% 95%;
+    --foreground: 149 21% 14%;
+    --card: 48 100% 98%;
+    --card-foreground: 149 21% 14%;
+    --popover: 48 100% 98%;
+    --popover-foreground: 149 21% 14%;
+    --primary: 159 35% 24%;
+    --primary-foreground: 48 100% 98%;
+    --secondary: 80 15% 90%;
+    --secondary-foreground: 149 21% 14%;
+    --muted: 48 16% 92%;
+    --muted-foreground: 140 8% 36%;
+    --accent: 90 18% 91%;
+    --accent-foreground: 149 21% 14%;
+    --destructive: 4 71% 41%;
+    --destructive-foreground: 48 100% 98%;
+    --success: 150 40% 30%;
+    --success-foreground: 48 100% 98%;
+    --warning: 38 80% 33%;
+    --warning-foreground: 48 100% 98%;
+    --border: 90 9% 85%;
+    --input: 99 9% 80%;
+    --ring: 159 35% 24%;
+    --brand: 159 35% 24%;
+    --brand-foreground: 48 100% 98%;
+    --radius: 0.5rem;
     --motion-ease-out: cubic-bezier(0.23, 1, 0.32, 1);
     --motion-ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
     --motion-duration-press: 120ms;
@@ -54,31 +54,31 @@
   }
 
   .dark {
-    --background: 30 8% 13%;
-    --foreground: 40 12% 94%;
-    --card: 30 8% 16%;
-    --card-foreground: 40 12% 94%;
-    --popover: 30 8% 16%;
-    --popover-foreground: 40 12% 94%;
-    --primary: 20 90% 54%;
-    --primary-foreground: 0 0% 100%;
-    --secondary: 30 7% 19%;
-    --secondary-foreground: 40 10% 92%;
-    --muted: 30 7% 19%;
-    --muted-foreground: 35 8% 72%;
-    --accent: 30 7% 21%;
-    --accent-foreground: 40 10% 92%;
-    --destructive: 0 72% 51%;
-    --destructive-foreground: 0 0% 98%;
-    --success: 145 32% 52%;
+    --background: 150 18% 13%;
+    --foreground: 84 29% 93%;
+    --card: 147 16% 18%;
+    --card-foreground: 84 29% 93%;
+    --popover: 147 16% 18%;
+    --popover-foreground: 84 29% 93%;
+    --primary: 150 27% 73%;
+    --primary-foreground: 150 21% 11%;
+    --secondary: 147 12% 23%;
+    --secondary-foreground: 84 20% 90%;
+    --muted: 147 13% 20%;
+    --muted-foreground: 120 8% 70%;
+    --accent: 147 14% 23%;
+    --accent-foreground: 84 20% 90%;
+    --destructive: 4 64% 57%;
+    --destructive-foreground: 84 20% 95%;
+    --success: 150 32% 55%;
     --success-foreground: 150 20% 10%;
-    --warning: 36 65% 56%;
-    --warning-foreground: 30 20% 10%;
-    --border: 30 6% 25%;
-    --input: 30 6% 29%;
-    --ring: 20 90% 54%;
-    --brand: 20 90% 54%;
-    --brand-foreground: 0 0% 100%;
+    --warning: 38 68% 60%;
+    --warning-foreground: 150 20% 10%;
+    --border: 145 12% 28%;
+    --input: 145 11% 32%;
+    --ring: 150 27% 73%;
+    --brand: 150 27% 73%;
+    --brand-foreground: 150 21% 11%;
 
     /* Same 8 hues, stepped for the dark surface (#09090b) — validated
        separately, not an automatic flip of the light values. */
@@ -94,36 +94,6 @@
     --chart-warning: 41 96% 54%;
     --chart-serious: 17 79% 64%;
     --chart-critical: 0 61% 52%;
-  }
-}
-
-@layer base {
-  :root[data-otero-workbench] {
-    --background: 53 31% 95%;
-    --foreground: 152 21% 14%;
-    --card: 45 100% 98%;
-    --popover: 45 100% 98%;
-    --popover-foreground: 152 21% 14%;
-    --primary: 159 35% 24%;
-    --brand: 159 35% 24%;
-    --ring: 159 35% 24%;
-    --border: 90 15% 84%;
-    --accent: 91 18% 90%;
-  }
-
-  :root[data-otero-workbench].dark {
-    --background: 150 18% 13%;
-    --foreground: 51 27% 94%;
-    --card: 149 17% 18%;
-    --popover: 149 17% 18%;
-    --popover-foreground: 51 27% 94%;
-    --primary: 154 24% 71%;
-    --primary-foreground: 150 18% 13%;
-    --brand: 154 24% 71%;
-    --brand-foreground: 150 18% 13%;
-    --ring: 154 24% 71%;
-    --border: 146 12% 26%;
-    --accent: 147 15% 22%;
   }
 }
 
@@ -415,7 +385,7 @@
   body {
     @apply bg-background text-foreground;
     min-width: 320px;
-    font-family: 'IBM Plex Sans', ui-sans-serif, system-ui, sans-serif;
+    font-family: 'Geist Variable', ui-sans-serif, system-ui, sans-serif;
     font-feature-settings:
       'rlig' 1,
       'calt' 1;

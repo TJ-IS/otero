@@ -1,6 +1,8 @@
+'use client';
+
 import { useState, useCallback, useRef, useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
-import { useSearchParams } from 'react-router-dom';
+import { useSearchParams } from '@/lib/router';
 import { usePageMeta } from '@/hooks/usePageMeta';
 import { websiteJsonLd } from '@/lib/seo';
 import {
@@ -15,13 +17,14 @@ import {
 } from '@/components/ui/alert-dialog';
 import { toast } from '@/components/ui/sonner';
 import { ItemTable } from '@/components/ItemTable';
+import { LibraryList } from '@/components/LibraryList';
 import { ItemDetail } from '@/components/ItemDetail';
 import { LibraryToolbar } from '@/components/LibraryToolbar';
 import { LibraryWorkbench } from '@/components/LibraryWorkbench';
 import { ItemDetailDialog } from '@/components/ItemDetailDialog';
 import { ITEM_TYPE_LABELS } from '@/lib/items';
 import { useAuth } from '@/contexts/AuthContext';
-import { SiteHeader } from '@/components/SiteHeader';
+import { useIsMobile } from '@/hooks/useMediaQuery';
 
 function parseYearParam(value) {
   if (value == null || value === '') return null;
@@ -34,7 +37,9 @@ function parseYearParam(value) {
 export function LibraryView() {
   const { t } = useTranslation(['library', 'common']);
   const { canEdit, ready: authReady } = useAuth();
+  const isMobile = useIsMobile();
   const [searchParams, setSearchParams] = useSearchParams();
+  const [viewMode, setViewMode] = useState('list');
 
   usePageMeta({
     title: t('common:seo.libraryTitle'),
@@ -59,6 +64,22 @@ export function LibraryView() {
   const [detailOpen, setDetailOpen] = useState(Boolean(requestedItemKey));
   const [detailDirty, setDetailDirty] = useState(false);
   const [confirmSwitchTarget, setConfirmSwitchTarget] = useState(null);
+
+  useEffect(() => {
+    try {
+      const stored = localStorage.getItem('otero:library-view');
+      if (stored === 'table' || stored === 'list') setViewMode(stored);
+    } catch {}
+  }, []);
+
+  const canUseTable = canEdit && !isMobile;
+  const effectiveView = canUseTable && viewMode === 'table' ? 'table' : 'list';
+  const changeView = useCallback((next) => {
+    setViewMode(next);
+    try {
+      localStorage.setItem('otero:library-view', next);
+    } catch {}
+  }, []);
 
   const refreshItems = useCallback(() => setItemsVersion((v) => v + 1), []);
   const refreshSidebar = useCallback(() => setJournalsVersion((v) => v + 1), []);
@@ -171,13 +192,8 @@ export function LibraryView() {
   }, [detailOpen, detailDirty, canEdit, t]);
 
   return (
-    <div className="relative flex h-[100dvh] w-full flex-col overflow-hidden bg-background">
-      <SiteHeader />
-      <main
-        id="main-content"
-        className="mx-auto flex min-h-0 w-full max-w-page flex-1 flex-col overflow-hidden px-4 sm:px-6 lg:px-8"
-        tabIndex={-1}
-      >
+    <div className="relative flex h-[calc(100dvh-58px)] w-full flex-col overflow-hidden bg-background md:h-[calc(100dvh-68px)]">
+      <div className="mx-auto flex min-h-0 w-full max-w-page flex-1 flex-col overflow-hidden px-4 sm:px-6 lg:px-8">
         <LibraryToolbar
           filter={filter}
           onImported={onImported}
@@ -189,6 +205,9 @@ export function LibraryView() {
           onSelectItem={onSelect}
           total={tableStatus.total}
           loading={tableStatus.loading}
+          viewMode={effectiveView}
+          onViewModeChange={changeView}
+          canUseTable={canUseTable}
           tools={
             <LibraryWorkbench
               filter={filter}
@@ -197,14 +216,24 @@ export function LibraryView() {
             />
           }
         />
-        <ItemTable
-          filter={filter}
-          version={itemsVersion}
-          selectedKey={selectedKey}
-          onSelect={onSelect}
-          onStatusChange={setTableStatus}
-        />
-      </main>
+        {effectiveView === 'table' ? (
+          <ItemTable
+            filter={filter}
+            version={itemsVersion}
+            selectedKey={selectedKey}
+            onSelect={onSelect}
+            onStatusChange={setTableStatus}
+          />
+        ) : (
+          <LibraryList
+            filter={filter}
+            version={itemsVersion}
+            selectedKey={selectedKey}
+            onSelect={onSelect}
+            onStatusChange={setTableStatus}
+          />
+        )}
+      </div>
 
       <ItemDetailDialog
         open={detailOpen && !!selectedKey}

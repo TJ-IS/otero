@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate } from '@/lib/router';
 import { useTranslation } from 'react-i18next';
 import { AlertTriangle, BarChart3, Scan, Search, SlidersHorizontal } from 'lucide-react';
 import { Button } from '@/components/ui/button';

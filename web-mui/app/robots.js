@@ -2,7 +2,14 @@ export const dynamic = 'force-dynamic';
 
 export default function robots() {
   const origin = process.env.PUBLIC_BASE_URL || 'https://ais-basket.xyz';
-  const disallow = ['/admin', '/api/admin', '/api/auth', '/api/import', '/workbench', '/search'];
+  const disallow = [
+    '/*/admin',
+    '/api/admin',
+    '/api/auth',
+    '/api/import',
+    '/workbench',
+    '/*/search',
+  ];
   const agents = [
     '*',
     'GPTBot',

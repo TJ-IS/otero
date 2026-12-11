@@ -1,7 +1,7 @@
 import { copyText } from '@/lib/clipboard';
 import { memo, Suspense, lazy, useEffect, useMemo, useState, useId } from 'react';
 import { CollectionAdder } from '@/components/LibraryWorkbench';
-import { Link } from 'react-router-dom';
+import { Link } from '@/lib/router';
 import { useTranslation } from 'react-i18next';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { Button } from '@/components/ui/button';

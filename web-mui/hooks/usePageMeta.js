@@ -13,7 +13,7 @@ export function usePageMeta(meta) {
       title,
       description,
       canonicalPath,
-      robots: 'noindex, follow',
+      robots,
       ogType,
       jsonLd: jsonLdKey ? JSON.parse(jsonLdKey) : null,
     });

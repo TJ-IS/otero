@@ -1,5 +1,7 @@
+'use client';
+
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { useSearchParams } from '@/lib/router';
 import { useTranslation } from 'react-i18next';
 import { Input } from '@/components/ui/input';
 import { Badge } from '@/components/ui/badge';
@@ -22,7 +24,6 @@ import { ItemDetail } from '@/components/ItemDetail';
 import { ItemDetailDialog } from '@/components/ItemDetailDialog';
 import { AuthorLinks } from '@/components/AuthorLinks';
 import { toast } from '@/components/ui/sonner';
-import { SiteHeader } from '@/components/SiteHeader';
 
 const BASKET_SET = new Set(AIS_BASKET_JOURNALS);
 
@@ -253,14 +254,8 @@ export const SearchPage = memo(function SearchPage() {
   );
 
   return (
-    <div className="relative flex h-[100dvh] w-full flex-col overflow-hidden bg-background">
-      <SiteHeader />
-
-      <main
-        id="main-content"
-        tabIndex={-1}
-        className="mx-auto flex min-h-0 w-full max-w-page flex-1 flex-col px-4 sm:px-6 lg:px-8"
-      >
+    <div className="relative flex h-[calc(100dvh-58px)] w-full flex-col overflow-hidden bg-background md:h-[calc(100dvh-68px)]">
+      <div className="mx-auto flex min-h-0 w-full max-w-page flex-1 flex-col px-4 sm:px-6 lg:px-8">
         <div className="shrink-0 pb-5 pt-6">
           <p className="text-[11px] font-medium uppercase tracking-[0.16em] text-brand">
             {t('common:nav.search')}
@@ -330,7 +325,7 @@ export const SearchPage = memo(function SearchPage() {
             </>
           )}
         </div>
-      </main>
+      </div>
 
       <ItemDetailDialog open={detailOpen && !!selectedKey} onClose={closeDetail}>
         <ItemDetail

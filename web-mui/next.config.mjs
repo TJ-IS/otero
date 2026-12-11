@@ -1,7 +1,6 @@
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 
-const workbench = process.env.OTERO_WORKBENCH_ENABLED === '1';
 const goOrigin = process.env.OTERO_GO_ORIGIN || 'http://127.0.0.1:8090';
 const appRoot = fileURLToPath(new URL('.', import.meta.url));
 const appModules = path.join(appRoot, 'node_modules');
@@ -11,7 +10,7 @@ const config = {
     ? [new URL(process.env.PUBLIC_BASE_URL).hostname]
     : [],
   output: 'standalone',
-  experimental: { ...(workbench ? { proxyTimeout: 180_000 } : {}) },
+  experimental: { proxyTimeout: 180_000 },
   distDir: process.env.OTERO_NEXT_DIST_DIR || '.next',
   outputFileTracingRoot: appRoot,
   webpack(config) {
@@ -19,8 +18,6 @@ const config = {
     config.resolve.alias = {
       ...config.resolve.alias,
       '@': appRoot,
-      'react-router': path.join(appModules, 'react-router'),
-      'react-router-dom': path.join(appModules, 'react-router-dom'),
     };
     return config;
   },
@@ -31,21 +28,6 @@ const config = {
     }));
     api.push({ source: '/health', destination: `${goOrigin}/health` });
     return api;
-  },
-  async redirects() {
-    return [
-      { source: '/docs', destination: '/docs/api', permanent: false },
-      ...(workbench
-        ? [
-            { source: '/admin/:path*', destination: '/workbench/admin/:path*', permanent: false },
-            {
-              source: '/dashboard/:path(journals|timeline|authors|merkle)/:rest*',
-              destination: '/workbench/dashboard/:path/:rest*',
-              permanent: false,
-            },
-          ]
-        : []),
-    ];
   },
 };
 

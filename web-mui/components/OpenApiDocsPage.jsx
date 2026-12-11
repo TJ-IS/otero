@@ -195,7 +195,7 @@ export function OpenApiDocsPage() {
   };
 
   return (
-    <main className="mx-auto w-full max-w-page space-y-10 px-4 py-8 sm:px-6 lg:px-8">
+    <div className="mx-auto w-full max-w-page space-y-10 px-4 py-8 sm:px-6 lg:px-8">
       <PageHeader
         eyebrow={t('common:nav.openApi')}
         title={t('api.answerHeading')}
@@ -280,6 +280,6 @@ export function OpenApiDocsPage() {
           ))}
         </div>
       </section>
-    </main>
+    </div>
   );
 }

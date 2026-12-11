@@ -1,5 +1,5 @@
 import { memo, useCallback, useEffect, useRef, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate } from '@/lib/router';
 import { useTranslation } from 'react-i18next';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -21,7 +21,11 @@ import {
   ListChecks,
   Sparkles,
   Loader2,
+  List as ListIcon,
+  Table2,
 } from 'lucide-react';
+import ToggleButton from '@mui/material/ToggleButton';
+import ToggleButtonGroup from '@mui/material/ToggleButtonGroup';
 import { api } from '@/api/client';
 import { toast } from '@/components/ui/sonner';
 import { ITEM_TYPE_LABELS, UNFILED, filterTitle } from '@/lib/items';
@@ -109,6 +113,9 @@ export const LibraryToolbar = memo(function LibraryToolbar({
   total,
   loading,
   tools,
+  viewMode,
+  onViewModeChange,
+  canUseTable,
 }) {
   const { t } = useTranslation(['library', 'common']);
   const internalRef = useRef(null);
@@ -251,6 +258,33 @@ export const LibraryToolbar = memo(function LibraryToolbar({
               )}
               {t('table.batchParse')}
             </button>
+          ) : null}
+          {canUseTable ? (
+            <ToggleButtonGroup
+              size="small"
+              exclusive
+              value={viewMode}
+              onChange={(_event, value) => {
+                if (value) onViewModeChange?.(value);
+              }}
+              aria-label={t('view.list')}
+              sx={{
+                '& .MuiToggleButton-root': {
+                  height: 30,
+                  width: 34,
+                  p: 0,
+                  borderColor: 'divider',
+                  color: 'text.secondary',
+                },
+              }}
+            >
+              <ToggleButton value="list" aria-label={t('view.list')} title={t('view.list')}>
+                <ListIcon className="size-3.5" />
+              </ToggleButton>
+              <ToggleButton value="table" aria-label={t('view.table')} title={t('view.table')}>
+                <Table2 className="size-3.5" />
+              </ToggleButton>
+            </ToggleButtonGroup>
           ) : null}
           <span className="text-xs tabular-nums text-muted-foreground">
             {loading ? t('common:loadingDots') : t('table.itemCount', { count: total })}

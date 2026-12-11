@@ -1,6 +1,8 @@
+'use client';
+
 import { copyText } from '@/lib/clipboard';
 import { memo, useCallback, useEffect, useMemo, useRef, useState, Suspense, lazy } from 'react';
-import { useParams, Link } from 'react-router-dom';
+import { useParams, Link } from '@/lib/router';
 import { useTranslation } from 'react-i18next';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
@@ -33,7 +35,7 @@ import { scholarlyArticleJsonLd, truncateMeta } from '@/lib/seo';
 import { AuthorLinks } from './AuthorLinks';
 import { headingId } from '@/lib/fulltext';
 import { ChatPanel } from './ChatPanel';
-import { SiteHeader } from './SiteHeader';
+import { PageActions } from '@/components/page-actions';
 import { useAuth } from '@/contexts/AuthContext';
 import { ReaderToc } from './ReaderToc';
 import { scrollToReference } from './CitationRef';
@@ -359,55 +361,42 @@ export const ItemPage = memo(function ItemPage() {
 
   if (itemLoading) {
     return (
-      <div className="flex min-h-[100dvh] flex-col bg-background">
-        <SiteHeader />
-        <main
-          id="main-content"
-          tabIndex={-1}
-          className="mx-auto w-full max-w-page px-4 py-8 sm:px-6 lg:px-8"
-        >
-          <LoadingSkeleton variant="lines" />
-        </main>
+      <div className="mx-auto w-full max-w-page px-4 py-8 sm:px-6 lg:px-8">
+        <LoadingSkeleton variant="lines" />
       </div>
     );
   }
 
   if (itemError) {
     return (
-      <div className="flex min-h-[100dvh] flex-col bg-background">
-        <SiteHeader />
-        <main id="main-content" tabIndex={-1}>
-          <ErrorState
-            message={t('common:loadFailed', { message: itemError.message })}
-            action={
-              <Button variant="outline" size="sm" asChild>
-                <Link to="/library">
-                  <ArrowLeft className="size-4" />
-                  {t('common:backToLibrary')}
-                </Link>
-              </Button>
-            }
-          />
-        </main>
+      <div className="mx-auto w-full max-w-page px-4 py-8 sm:px-6 lg:px-8">
+        <ErrorState
+          message={t('common:loadFailed', { message: itemError.message })}
+          action={
+            <Button variant="outline" size="sm" asChild>
+              <Link to="/library">
+                <ArrowLeft className="size-4" />
+                {t('common:backToLibrary')}
+              </Link>
+            </Button>
+          }
+        />
       </div>
     );
   }
 
   if (!item) {
     return (
-      <div className="flex min-h-[100dvh] flex-col bg-background">
-        <SiteHeader />
-        <main id="main-content" tabIndex={-1}>
-          <EmptyState
-            icon={FileText}
-            title={t('page.notFound')}
-            action={
-              <Button variant="outline" size="sm" asChild>
-                <Link to="/library">{t('common:backToLibrary')}</Link>
-              </Button>
-            }
-          />
-        </main>
+      <div className="mx-auto w-full max-w-page px-4 py-8 sm:px-6 lg:px-8">
+        <EmptyState
+          icon={FileText}
+          title={t('page.notFound')}
+          action={
+            <Button variant="outline" size="sm" asChild>
+              <Link to="/library">{t('common:backToLibrary')}</Link>
+            </Button>
+          }
+        />
       </div>
     );
   }
@@ -420,48 +409,40 @@ export const ItemPage = memo(function ItemPage() {
   const f = item.fields || {};
 
   return (
-    <div className="fixed inset-0 flex flex-col overflow-hidden bg-background">
-      {/* Reader controls live in the single global header — never a second bar. */}
-      <SiteHeader
-        className="shrink-0"
-        actions={
-          <>
-            {hasPdf ? (
-              <Button size="sm" variant="outline" onClick={openPdf} disabled={pdfOpening}>
-                <BookOpen className="size-3.5 sm:mr-1" />
-                <span className="hidden sm:inline">PDF</span>
-              </Button>
-            ) : null}
-            {doi && (
-              <Button
-                size="sm"
-                variant="outline"
-                className="hidden sm:inline-flex"
-                asChild
-                title={`DOI: ${doi}`}
-              >
-                <a href={`https://doi.org/${doi}`} target="_blank" rel="noreferrer">
-                  <ExternalLink className="size-3.5" />
-                </a>
-              </Button>
-            )}
-            <Button
-              size="sm"
-              variant="outline"
-              className="hidden sm:inline-flex"
-              onClick={copyLink}
-              title={t('page.copyLink')}
-            >
-              {copied ? <Check className="size-3.5" /> : <Copy className="size-3.5" />}
-            </Button>
-          </>
-        }
-      />
+    <div className="flex h-[calc(100dvh-58px)] flex-col overflow-hidden bg-background md:h-[calc(100dvh-68px)]">
+      <PageActions>
+        {hasPdf ? (
+          <Button size="sm" variant="outline" onClick={openPdf} disabled={pdfOpening}>
+            <BookOpen className="size-3.5 sm:mr-1" />
+            <span className="hidden sm:inline">PDF</span>
+          </Button>
+        ) : null}
+        {doi && (
+          <Button
+            size="sm"
+            variant="outline"
+            className="hidden sm:inline-flex"
+            asChild
+            title={`DOI: ${doi}`}
+          >
+            <a href={`https://doi.org/${doi}`} target="_blank" rel="noreferrer">
+              <ExternalLink className="size-3.5" />
+            </a>
+          </Button>
+        )}
+        <Button
+          size="sm"
+          variant="outline"
+          className="hidden sm:inline-flex"
+          onClick={copyLink}
+          title={t('page.copyLink')}
+        >
+          {copied ? <Check className="size-3.5" /> : <Copy className="size-3.5" />}
+        </Button>
+      </PageActions>
 
       <div className="relative min-h-0 w-full flex-1">
-        <main
-          id="main-content"
-          tabIndex={-1}
+        <div
           ref={readerScrollRef}
           data-reader-scroll
           className="absolute inset-0 overflow-y-auto overflow-x-hidden overscroll-contain"
@@ -788,7 +769,7 @@ export const ItemPage = memo(function ItemPage() {
               </section>
             </div>
           </div>
-        </main>
+        </div>
       </div>
 
       <Lightbox
