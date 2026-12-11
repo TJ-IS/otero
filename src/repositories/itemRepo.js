@@ -236,7 +236,7 @@ const ITEM_SORT_FIELDS = {
 const ITEM_HYDRATE_JOINS = `
        JOIN "itemTypes" it ON it."itemTypeID" = i."itemTypeID"
        LEFT JOIN LATERAL (
-         SELECT json_object_agg(f."fieldName", v.value) AS fields
+         SELECT json_object_agg(f."fieldName", v.value ORDER BY d."fieldID") AS fields
          FROM "itemData" d
          JOIN fields f ON f."fieldID" = d."fieldID"
          JOIN "itemDataValues" v ON v."valueID" = d."valueID"
@@ -964,6 +964,7 @@ export async function getItemFields(itemId) {
     JOIN fields f ON f."fieldID" = d."fieldID"
     JOIN "itemDataValues" v ON v."valueID" = d."valueID"
     WHERE d."itemID" = $1
+    ORDER BY d."fieldID"
   `,
     [itemId],
   );

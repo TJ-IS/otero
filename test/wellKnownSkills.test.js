@@ -11,8 +11,6 @@ import {
   buildSkillMarkdown,
   skillMarkdownDigest,
 } from '../src/services/openApiService.js';
-import { config } from '../src/config.js';
-import { buildLlmsTxt } from '../src/services/seoService.js';
 
 const app = buildApp();
 const prefixes = ['/.well-known/agent-skills', '/.well-known/skills'];
@@ -58,15 +56,3 @@ for (const prefix of prefixes) {
     assert.match(skillRes.text, new RegExp(`http://${host}/api/open/v1`));
   });
 }
-
-test('llms.txt advertises the skills CLI install command', () => {
-  const prev = config.publicBaseUrl;
-  config.publicBaseUrl = 'https://ais-basket.xyz';
-  try {
-    const txt = buildLlmsTxt();
-    assert.match(txt, /npx skills add https:\/\/ais-basket\.xyz/);
-    assert.match(txt, /\/\.well-known\/agent-skills\/index\.json/);
-  } finally {
-    config.publicBaseUrl = prev;
-  }
-});

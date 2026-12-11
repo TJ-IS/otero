@@ -1,25 +1,47 @@
-FROM node:20-alpine AS frontend-builder
-WORKDIR /app/web
-COPY web/package*.json web/.npmrc ./
-RUN npm ci
-COPY web/ .
-RUN npm run build
-
-FROM node:20-alpine
-RUN apk add --no-cache python3 make g++
+FROM node:22-alpine AS node-deps
 WORKDIR /app
+RUN apk add --no-cache python3 make g++
 COPY package*.json ./
 RUN npm ci --omit=dev
+
+FROM node:22-alpine AS web-deps
+WORKDIR /app/web-mui
+COPY web-mui/package*.json ./
+RUN npm ci
+
+FROM node:22-alpine AS web-build
+WORKDIR /app/web-mui
+COPY --from=web-deps /app/web-mui/node_modules ./node_modules
+COPY web-mui/ ./
+ENV NEXT_TELEMETRY_DISABLED=1
+RUN npm run build:workbench-css && npm run build
+
+FROM golang:1.26-alpine AS go-build
+ARG GOPROXY=https://proxy.golang.org,direct
+ENV GOPROXY=${GOPROXY}
+WORKDIR /src/server
+COPY server/go.mod server/go.sum ./
+RUN go mod download
+COPY server/ ./
+RUN CGO_ENABLED=0 go build -mod=readonly -trimpath -ldflags='-s -w' -o /out/otero ./cmd/otero
+
+FROM node:22-alpine
+RUN apk add --no-cache ca-certificates
+WORKDIR /app
+ENV NODE_ENV=production
+ENV NEXT_TELEMETRY_DISABLED=1
+COPY --from=node-deps /app/node_modules ./node_modules
+COPY package*.json ./
 COPY src/ src/
 COPY target_dois.txt target_dois.txt
-COPY --from=frontend-builder /app/web/dist web/dist/
+COPY --from=go-build /out/otero /app/otero-go
+COPY --from=web-build /app/web-mui/.next/standalone /app/web
+COPY --from=web-build /app/web-mui/.next/static /app/web/.next/static
+COPY --from=web-build /app/web-mui/public /app/web/public
 RUN mkdir -p data/storage
 COPY docker-entrypoint.sh /usr/local/bin/
 RUN chmod +x /usr/local/bin/docker-entrypoint.sh
 EXPOSE 3000
-ENV NODE_ENV=production
-ENV OTERO_PORT=3000
-ENV OTERO_HOST=0.0.0.0
 VOLUME ["/app/data"]
 ENTRYPOINT ["docker-entrypoint.sh"]
-CMD ["node", "src/cli/index.js", "serve", "--port", "3000", "--host", "0.0.0.0"]
+CMD []

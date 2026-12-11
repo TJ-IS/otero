@@ -5,9 +5,9 @@ import {
   AIS_BASKET_JOURNALS,
   UNFILED as WEB_UNFILED,
   ALLOWED_PUBLICATION_TITLES,
-} from '../web/src/lib/items.js';
+} from '../web-mui/lib/items.js';
 import { JOURNAL_META } from '../src/services/journalMeta.js';
-import { JOURNAL_META as WEB_JOURNAL_META } from '../web/src/lib/journal-meta.js';
+import { JOURNAL_META as WEB_JOURNAL_META } from '../web-mui/lib/journal-meta.js';
 import { normalizeCalibrationFields } from '../src/services/calibrateService.js';
 import { mapRecognized } from '../src/services/metadataMapper.js';
 

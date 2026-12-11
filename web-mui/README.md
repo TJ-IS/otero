@@ -1,0 +1,63 @@
+# Otero 文献站与管理台
+
+Next.js + MUI 提供统一的 locale-first 文献站与管理台。公共页面、读者列表、仪表盘和 Admin 共用同一个全局导航、主题、语言切换与响应式外壳；业务页面、hooks、API 客户端、SEO 路由和基础组件都位于本目录。Go 提供完整 API（Open API、读写接口、导入、LLM、全文、Admin、健康检查和签名 PDF 下载）；Node 只用于数据库迁移和 seed。
+
+| 入口                                          | 功能                                                         |
+| --------------------------------------------- | ------------------------------------------------------------ |
+| `/en`、`/zh-CN`                               | 双语首页；`/` 按 cookie 与 `Accept-Language` 协商语言        |
+| `/{locale}/library`、`/{locale}/journals`     | 阅读列表、期刊与年份筛选、公开检索                           |
+| `/{locale}/search`、`/{locale}/authors/:id`   | 全文检索与作者详情                                           |
+| `/{locale}/items/:key`                        | 摘要、全文、目录、图表、签名 PDF、BibTeX/RIS 与文献对话      |
+| `/{locale}/dashboard/*`                       | 覆盖率、入库统计、详细时间线、作者网络与统计、Merkle         |
+| `/{locale}/admin/*`                           | 登录钱包后按权限访问状态、账号、日志、查重、存储对账、回收站 |
+| `/{locale}/docs/api`、`/{locale}/docs/agents` | Open API 与 Agent skill 文档                                 |
+
+已移除独立的 `/workbench` SPA。旧地址会以 `308` 重定向到对应 locale 路由，查询参数保持不变。
+
+## 启动
+
+需要 Go 1.26、Node.js 22 或更高版本，以及 PostgreSQL 18。两个常驻进程（Go 与 Next.js）使用同一开发库。使用下面的命令前，在各终端设置所需环境变量。
+
+```sh
+# 在仓库根目录安装依赖并生成 Tailwind 基础样式
+npm ci
+npm --prefix web-mui ci
+npm --prefix web-mui run build:workbench-css
+
+# 终端一。Node 只运行一次迁移和 seed，随后可退出。
+npm run migrate
+npm run seed
+
+# 终端二。Go 提供完整 API。
+(cd server && OTERO_PORT=8090 go run ./cmd/otero)
+
+# 终端三。默认 Go 地址为 127.0.0.1:8090。
+npm --prefix web-mui run dev
+```
+
+MUI 地址默认是 `http://localhost:3100`。可以用 `OTERO_GO_ORIGIN` 自定义 Go 地址，用 `PUBLIC_BASE_URL` 设置显示在站点元数据和 Agent 文档里的外部地址。
+
+本地文件存储由 Go 使用绝对 `OTERO_STORAGE_DIR`。S3/R2 沿用 `STORAGE_TYPE=s3` 和 `S3_*`。开发场景可以设置 `OTERO_STORAGE_OVERLAY_DIR`，读取从本地覆盖层回退到源桶，上传、删除和任务产物只保存在覆盖层中。存储对账比较工作台当前可见的对象列表。
+
+账户权限沿用当前数据库中的角色与 `OTERO_EDITOR_WHITELIST`。PDF 解析需要 `OTERO_MINERU_TOKEN`，校准、抽取和对话需要 `OPENAI_API_KEY` 以及对应的模型设置。
+
+## 验证
+
+```sh
+(cd server && go test -mod=readonly ./... && go vet -mod=readonly ./...)
+npm --prefix web-mui run lint
+npm --prefix web-mui run build:workbench-css
+git diff --exit-code -- web-mui/app/workbench.css
+npm --prefix web-mui run build
+```
+
+交互控件、对话框、菜单、表单和反馈组件由 MUI 实现，业务组件继续复用 `app/workbench.source.css` 生成的 Tailwind 基础样式。该文件名是历史约定，不代表存在独立工作台。
+
+Go 与 Next.js 启动后，也可以从仓库根目录执行：
+
+```sh
+npm run smoke -- --base http://127.0.0.1:3100 --timeout 90000
+npm run smoke:ui -- --base http://127.0.0.1:3100
+```
+
+冒烟链路会检查 `/health`、`/api/open/v1/journals`、`/en`、`/zh-CN/library`、缺失条目的真实 `404`、旧 `/workbench/*` 的 `308`、`/en/docs` 重定向和 SEO 端点。

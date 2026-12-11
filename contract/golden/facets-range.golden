@@ -1,0 +1,8 @@
+# id: facets-range
+# method: GET
+# path: /api/open/v1/facets?yearFrom=2010&yearTo=2020
+# status: 200
+# content-type: application/json; charset=utf-8
+# body-bytes: 1065
+# --- body ---
+{"journals":[{"value":"MIS Quarterly","count":502},{"value":"Information Systems Research","count":616},{"value":"Journal of Management Information Systems","count":408},{"value":"Journal of the Association for Information Systems","count":396},{"value":"European Journal of Information Systems","count":356},{"value":"Information Systems Journal","count":270},{"value":"Information and Organization","count":153},{"value":"Decision Support Systems","count":1488},{"value":"Journal of Information Technology","count":199},{"value":"The Journal of Strategic Information Systems","count":210},{"value":"Information & Management","count":776}],"years":[{"value":2010,"count":417},{"value":2011,"count":457},{"value":2012,"count":512},{"value":2013,"count":522},{"value":2014,"count":533},{"value":2015,"count":446},{"value":2016,"count":435},{"value":2017,"count":469},{"value":2018,"count":490},{"value":2019,"count":530},{"value":2020,"count":563}],"types":[{"value":"journalArticle","count":5374}],"availability":{"withDoi":5374,"withPdf":5365,"withMarkdown":5365}}

@@ -1,0 +1,8 @@
+# id: search-empty-q
+# method: GET
+# path: /api/open/v1/search?q=
+# status: 400
+# content-type: application/json; charset=utf-8
+# body-bytes: 25
+# --- body ---
+{"error":"q is required"}

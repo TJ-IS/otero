@@ -1,8 +1,5 @@
 import express from 'express';
 import { json } from 'express';
-import path from 'node:path';
-import fs from 'node:fs';
-import { fileURLToPath } from 'node:url';
 import { itemsRouter } from './routes/items.js';
 import { collectionsRouter } from './routes/collections.js';
 import { journalsRouter } from './routes/journals.js';
@@ -19,7 +16,6 @@ import { statsRouter } from './routes/stats.js';
 import { authRouter } from './routes/auth.js';
 import { openRouter } from './routes/open.js';
 import { adminRouter } from './routes/admin.js';
-import { seoRouter, spaSeoFallback } from './routes/seo.js';
 import { wellKnownSkillsRouter } from './routes/wellKnownSkills.js';
 import { canonicalHostRedirect } from './middleware/canonicalHost.js';
 import { errorHandler } from './middleware/errorHandler.js';
@@ -29,9 +25,6 @@ import { activityRouter } from './routes/activity.js';
 import { startFullTextWorker } from '../services/fulltextWorker.js';
 import { recoverSubmittingOnStartup } from '../services/fulltextService.js';
 import { config } from '../config.js';
-
-const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const WEB_DIST = path.resolve(__dirname, '..', '..', 'web', 'dist');
 
 /**
  * Build the Express app. Exported for testing.
@@ -44,8 +37,8 @@ export function buildApp() {
 
   app.use(canonicalHostRedirect);
 
-  // Machine-readable SEO files (always available, even without a web build).
-  app.use(seoRouter);
+  // Agent discovery is API infrastructure; the Next.js app owns robots,
+  // sitemap and llms.txt.
   app.use('/.well-known', wellKnownSkillsRouter);
 
   app.use('/api/auth', authRouter);
@@ -72,13 +65,6 @@ export function buildApp() {
   app.use('/api', merkleRouter);
   app.use('/api', chatRouter);
 
-  // Serve built Vite assets when present. Disable the automatic index.html so
-  // HTML navigations go through spaSeoFallback (meta + crawlable body inject).
-  if (fs.existsSync(WEB_DIST)) {
-    app.use(express.static(WEB_DIST, { index: false }));
-  }
-  app.get(/^\/(?!api|health).*/, spaSeoFallback);
-
   app.use(errorHandler);
 
   return app;
@@ -95,6 +81,6 @@ export async function startServer({ port, host } = {}) {
     console.log(`Otero API listening on http://${listenHost}:${listenPort}`);
   });
   startFullTextWorker();
-  await recoverSubmittingOnStartup();
+  if (config.mineru.tokens.length) await recoverSubmittingOnStartup();
   return server;
 }

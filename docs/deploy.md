@@ -2,7 +2,7 @@
 
 本文介绍如何在一台干净的服务器上用 **Docker Hub 上的预构建镜像** 部署 Otero。服务器只需要 Docker Engine 和 Docker Compose 插件，**不需要安装 Node.js，也不需要 `git clone` 源码或在本地构建镜像**。
 
-镜像由 GitHub Actions 在每次推送到 `main` 或打 `v*` 标签时自动构建，并同时发布 `linux/amd64` 与 `linux/arm64` 两个架构；服务器是 x86 还是 ARM（如 Oracle Cloud aarch64）都会自动拉取匹配的版本。
+镜像由 GitHub Actions 在每次推送到 `main` 或打 `v*` 标签时自动构建，并同时发布 `linux/amd64` 与 `linux/arm64` 两个架构；服务器是 x86 还是 ARM（如 Oracle Cloud aarch64）都会自动拉取匹配的版本。镜像内置 Next.js 前端与完整 Go API；Node 只在容器启动时执行迁移和 seed，容器外只需要访问 Next 的 `3000` 端口。
 
 - 镜像：`sitdownkevin/otero`
 - 标签：`latest`、`main`、`sha-<短 SHA>`，以及 `1.2.3` / `1.2` / `1` 等语义化版本（由 git tag `v1.2.3` 生成，镜像标签会去掉 `v`）
@@ -52,9 +52,14 @@ cd /opt/otero
 docker compose -f docker-compose.prod.yml up -d
 ```
 
-Compose 只会拉取并启动 `otero` 镜像（端口 `4321` → 容器 `3000`，数据落在 `./data`），不再启动任何数据库容器。请先确认 `.env` 中的 `DATABASE_URL` 可以连通。
+Compose 只会拉取并启动 `otero` 容器（端口 `4321` → 容器 `3000`，数据落在 `./data`），不再启动任何数据库容器。容器内由入口脚本启动两个常驻进程：
 
-**数据库迁移是自动的。** 容器入口脚本 `docker-entrypoint.sh` 会在启动服务前依次执行 `node src/db/migrate.js` 和 `node src/db/seed.js`，因此首次部署不需要手动建表或跑迁移；这两个命令都是幂等的。若数据库不可达，容器会启动失败并按 `restart: unless-stopped` 反复重启，此时先看日志排查连接问题。
+- Next.js：唯一对外 Web 入口，监听 `0.0.0.0:3000`；
+- Go API：监听 `127.0.0.1:8090`，提供 Open API、工作台、导入、LLM、全文与 Admin 全部接口。
+
+请先确认 `.env` 中的 `DATABASE_URL` 可以连通。
+
+**数据库迁移是自动的。** 容器入口脚本 `docker-entrypoint.sh` 会在启动服务前依次执行 `node src/db/migrate.js` 和 `node src/db/seed.js`，因此首次部署不需要手动建表或跑迁移；这两个命令都是幂等的。入口脚本随后启动 Go，等待 `/health` 通过后再启动 Next；任一进程退出时容器会整体退出，并按 `restart: unless-stopped` 重启。若数据库不可达，先看日志排查连接问题。
 
 检查状态与日志：
 

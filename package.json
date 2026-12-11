@@ -5,7 +5,7 @@
   "type": "module",
   "description": "A Zotero-like literature management system in pure JS with PostgreSQL storage.",
   "engines": {
-    "node": ">=20"
+    "node": ">=22"
   },
   "scripts": {
     "start": "node src/index.js",
@@ -13,11 +13,17 @@
     "serve": "node src/index.js --serve",
     "migrate": "node src/db/migrate.js",
     "seed": "node src/db/seed.js",
+    "seed:parity": "node scripts/seed-parity-fixture.mjs",
     "test": "node --test --test-concurrency=1 --test-reporter=spec test/*.test.js",
+    "smoke": "node scripts/smoke-refactor.mjs",
+    "smoke:ui": "node scripts/smoke-ui.mjs",
+    "test:parity": "node scripts/verify-parity.mjs",
+    "test:auth-contract": "node scripts/verify-auth-contract.mjs",
     "lint": "eslint .",
     "lint:fix": "eslint . --fix",
     "format": "prettier --write .",
-    "format:check": "prettier --check ."
+    "format:check": "prettier --check .",
+    "test:safe": "node --env-file-if-exists=.env.test --test --test-concurrency=1 --test-reporter=spec test/*.test.js"
   },
   "dependencies": {
     "@ai-sdk/openai-compatible": "^3.0.7",

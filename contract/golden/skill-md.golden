@@ -1,0 +1,139 @@
+# id: skill-md
+# method: GET
+# path: /api/open/v1/SKILL.md
+# status: 200
+# content-type: text/markdown; charset=utf-8
+# body-bytes: 4220
+# --- body ---
+---
+name: otero-open-api
+description: Read-only access to the Otero AIS Senior Scholars' Basket literature library via HTTP APIs. Use when searching papers or authors, resolving DOI or item keys, fetching structured full text, exporting citations, or querying corpus statistics.
+---
+
+# Otero Open API
+
+Read-only HTTP API for the Otero literature corpus (AIS Senior Scholars' Basket of Journals).
+
+## When to use
+
+- Search papers by keyword (title, abstract, DOI, authors, full text)
+- Search authors by name
+- List an author's papers
+- List Basket journals and filter by journal / year range
+- Resolve a DOI to metadata, MinerU markdown, or a PDF download URL
+- Follow an item key to metadata, structured full text, BibTeX, or RIS
+- Query facets, corpus coverage, and the publication timeline
+
+## Base URL
+
+`<ORIGIN>/api/open/v1`
+
+All endpoints are **GET** and **read-only**. Do not attempt POST/PATCH/DELETE against this namespace.
+
+## Visibility
+
+- Only non-deleted top-level items in the 11 Basket journals
+- The internal "待归档" (unfiled) bucket is never exposed
+
+## Pagination
+
+- `page` (default 1)
+- `pageSize` (default 20, max 100)
+- List responses: `{ items, total, page, pageSize, totalPages }`
+
+## Shared filters
+
+Use on `/articles`, `/authors`, `/authors/:id/items`, `/search`, `/facets`, and `/stats/timeline`:
+
+| Param | Description |
+|-------|-------------|
+| `journal` | Exact Basket journal name |
+| `journals` | Comma-separated journal names (mutually exclusive with `journal`) |
+| `year` | Exact publication year |
+| `yearFrom` / `yearTo` | Inclusive year range |
+| `type` | Item type, e.g. `journalArticle` |
+
+## Endpoints
+
+### Journals
+
+`GET <ORIGIN>/api/open/v1/journals`
+
+### Search articles
+
+`GET <ORIGIN>/api/open/v1/articles?q=blockchain&yearFrom=2018&yearTo=2022&journal=MIS%20Quarterly&page=1&pageSize=20`
+
+`q` is optional (filter-only browsing is allowed).
+
+### Export filtered articles
+
+`GET <ORIGIN>/api/open/v1/articles/export?q=platform&format=bibtex`
+
+`format` is `bibtex` (default) or `ris`.
+
+### Facets
+
+`GET <ORIGIN>/api/open/v1/facets?q=platform&yearFrom=2020`
+
+Returns journal, year, item-type, DOI, PDF, and markdown availability counts for the filtered result set.
+
+### Search authors
+
+`GET <ORIGIN>/api/open/v1/authors?q=Smith&page=1&pageSize=20`
+
+`q` is required.
+
+### Author items
+
+`GET <ORIGIN>/api/open/v1/authors/{id}/items?page=1&pageSize=20`
+
+### Unified search
+
+`GET <ORIGIN>/api/open/v1/search?q=platform&page=1&pageSize=10`
+
+Returns `{ q, articles, authors }` (each bucket paginated).
+
+### By DOI
+
+`GET <ORIGIN>/api/open/v1/items/by-doi?doi=10.1234/example`
+
+`GET <ORIGIN>/api/open/v1/items/by-doi/markdown?doi=10.1234/example`
+
+`GET <ORIGIN>/api/open/v1/items/by-doi/pdf-url?doi=10.1234/example`
+
+DOI may include an `https://doi.org/` prefix. `pdf-url` returns a short-lived signed URL (`expiresAt`, typically 10 minutes). Fetch `pdf-url` immediately before downloading; do not cache the file URL.
+
+### By item key
+
+Use the `key` returned by article and search results:
+
+`GET <ORIGIN>/api/open/v1/items/{key}`
+
+`GET <ORIGIN>/api/open/v1/items/{key}/markdown`
+
+`GET <ORIGIN>/api/open/v1/items/{key}/pdf-url`
+
+`GET <ORIGIN>/api/open/v1/items/{key}/structure`
+
+`GET <ORIGIN>/api/open/v1/items/{key}/export?format=bibtex`
+
+The structure response can include outline, figures, tables, equations, charts, references, footnotes, and publisher stamp.
+
+### Statistics
+
+`GET <ORIGIN>/api/open/v1/stats/overview`
+
+`GET <ORIGIN>/api/open/v1/stats/timeline?journal=MIS%20Quarterly`
+
+## Errors
+
+- `400` invalid parameters
+- `404` not found / markdown or PDF unavailable
+
+## Agent tips
+
+1. Call `/journals` first if you need exact journal names for filters.
+2. Prefer `/search` when the user query could match either papers or people.
+3. When a search result already provides `key`, prefer key-based endpoints and avoid resolving the DOI again.
+4. Fetch `/items/{key}/structure` when only references, tables, figures, or the outline are needed.
+
