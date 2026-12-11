@@ -4,46 +4,51 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"net/http"
+	"strconv"
+	"strings"
 
 	"github.com/TJ-IS/otero-go/internal/store"
 )
 
-// The following handlers all begin by resolving the item and returning
-// "item not found" when it is absent or not public. Resource-specific work
-// (full text, PDF URL, structure, export) is added in Phase 2; until then the
-// 404 path is exactly what the contract expects.
-
-func (s *Server) getItemMarkdown(w http.ResponseWriter, r *http.Request) {
-	if _, err := s.store.GetItemByKey(r.Context(), chiURLParam(r, "key")); err != nil {
-		s.writeItemError(w, err, "item not found")
-		return
-	}
-	// Full text lookup arrives in Phase 2.
-	writeJSON(w, http.StatusNotFound, map[string]string{"error": "markdown not available"})
-}
-
-func (s *Server) getItemPdfURL(w http.ResponseWriter, r *http.Request) {
-	if _, err := s.store.GetItemByKey(r.Context(), chiURLParam(r, "key")); err != nil {
-		s.writeItemError(w, err, "item not found")
-		return
-	}
-	writeJSON(w, http.StatusNotFound, map[string]string{"error": "pdf not available"})
-}
-
-func (s *Server) getItemStructure(w http.ResponseWriter, r *http.Request) {
-	if _, err := s.store.GetItemByKey(r.Context(), chiURLParam(r, "key")); err != nil {
-		s.writeItemError(w, err, "item not found")
-		return
-	}
-	writeJSON(w, http.StatusNotFound, map[string]string{"error": "structure not available"})
-}
-
 func (s *Server) getItemExport(w http.ResponseWriter, r *http.Request) {
-	if _, err := s.store.GetItemByKey(r.Context(), chiURLParam(r, "key")); err != nil {
+	item, err := s.store.GetItemByKey(r.Context(), chiURLParam(r, "key"))
+	if err != nil {
 		s.writeItemError(w, err, "item not found")
 		return
 	}
-	writeJSON(w, http.StatusNotFound, map[string]string{"error": "export not available"})
+	var contentType, content string
+	switch strings.ToLower(r.URL.Query().Get("format")) {
+	case "", "bibtex":
+		contentType, content = "application/x-bibtex", store.ToBibtex(*item)
+	case "ris":
+		contentType, content = "application/x-research-info-systems", store.ToRis(*item)
+	default:
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "format must be bibtex or ris"})
+		return
+	}
+	w.Header().Set("Content-Type", contentType+"; charset=utf-8")
+	_, _ = w.Write([]byte(content))
+}
+
+func (s *Server) getAuthorItems(w http.ResponseWriter, r *http.Request) {
+	id, err := strconv.Atoi(chiURLParam(r, "id"))
+	if err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid author id"})
+		return
+	}
+	filters, err := store.ParseFilters(queryMap(r))
+	if err != nil {
+		if !s.writeStoreError(w, err) {
+			s.writeInternal(w, err)
+		}
+		return
+	}
+	page, err := s.store.ListAuthorItems(r.Context(), id, filters)
+	if err != nil {
+		s.writeItemError(w, err, "author not found")
+		return
+	}
+	writeJSON(w, http.StatusOK, page)
 }
 
 func isBlank(s string) bool {

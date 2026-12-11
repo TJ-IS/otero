@@ -14,6 +14,7 @@ import (
 
 	"github.com/TJ-IS/otero-go/internal/config"
 	"github.com/TJ-IS/otero-go/internal/httpapi"
+	"github.com/TJ-IS/otero-go/internal/storage"
 	"github.com/TJ-IS/otero-go/internal/store"
 )
 
@@ -41,6 +42,22 @@ func run(log *slog.Logger) error {
 	}
 	defer st.Close()
 
+	objects, err := storage.New(storage.Config{
+		Type:      cfg.StorageType,
+		Root:      cfg.StorageRoot,
+		Overlay:   cfg.StorageOverlay,
+		Endpoint:  cfg.S3Endpoint,
+		AccessKey: cfg.S3AccessKey,
+		SecretKey: cfg.S3SecretKey,
+		Bucket:    cfg.S3Bucket,
+		Region:    cfg.S3Region,
+		UseSSL:    cfg.S3UseSSL,
+	})
+	if err != nil {
+		return fmt.Errorf("init storage: %w", err)
+	}
+	log.Info("storage ready", "kind", objects.Kind())
+
 	srv := &http.Server{
 		Addr: fmt.Sprintf("%s:%d", cfg.Host, cfg.Port),
 		Handler: httpapi.New(st, log, httpapi.Options{
@@ -50,6 +67,8 @@ func run(log *slog.Logger) error {
 			PDFSigningSecret: cfg.PDFSigningSecret,
 			PDFURLTTLSec:     cfg.PDFURLTTLSec,
 			EditorWhitelist:  cfg.EditorWhitelist,
+			Objects:          objects,
+			OperationsOrigin: cfg.OperationsOrigin,
 		}),
 		ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout:       30 * time.Second,

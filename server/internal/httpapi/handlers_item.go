@@ -15,11 +15,13 @@ func (s *Server) getItemByKey(w http.ResponseWriter, r *http.Request) {
 		s.writeItemError(w, err, "item not found")
 		return
 	}
-	writeJSON(w, http.StatusOK, item)
+	writeJSON(w, http.StatusOK, struct {
+		Item *store.ItemJSON `json:"item"`
+	}{item})
 }
 
 func (s *Server) getItemByDoi(w http.ResponseWriter, r *http.Request) {
-	doi := r.URL.Query().Get("doi")
+	doi := store.NormalizeDOI(r.URL.Query().Get("doi"))
 	item, err := s.store.GetItemByDoi(r.Context(), doi)
 	if err != nil {
 		if err.Error() == "doi is required" {
@@ -29,10 +31,11 @@ func (s *Server) getItemByDoi(w http.ResponseWriter, r *http.Request) {
 		s.writeItemError(w, err, "item not found for doi")
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"doi": doi, "item": item})
+	writeJSON(w, http.StatusOK, struct {
+		DOI  string          `json:"doi"`
+		Item *store.ItemJSON `json:"item"`
+	}{doi, item})
 }
 
 // chiURLParam reads a chi path parameter.
 func chiURLParam(r *http.Request, name string) string { return chi.URLParam(r, name) }
-
-var _ = store.ErrNotFound

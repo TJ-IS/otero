@@ -2,8 +2,11 @@ package store
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strings"
+
+	"github.com/jackc/pgx/v5"
 )
 
 // AuthorResult is one entry of the /authors payload.
@@ -209,4 +212,28 @@ func (s *Store) SearchAuthors(ctx context.Context, needle string, f Filters, bas
 
 	totalPages := (total + pageSize - 1) / pageSize
 	return &AuthorPage{Items: items, Total: total, Page: page, PageSize: pageSize, TotalPages: totalPages}, nil
+}
+
+// AuthorItemsPage includes the bibliographic records and creator's display name.
+type AuthorItemsPage struct {
+	ID   int    `json:"id"`
+	Name string `json:"name"`
+	ArticlePage
+}
+
+func (s *Store) ListAuthorItems(ctx context.Context, id int, filters Filters) (*AuthorItemsPage, error) {
+	var first, last string
+	var mode int
+	err := s.pool.QueryRow(ctx, `SELECT COALESCE("firstName", ''), COALESCE("lastName", ''), "fieldMode" FROM creators WHERE "creatorID" = $1`, id).Scan(&first, &last, &mode)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, ErrNotFound
+	}
+	if err != nil {
+		return nil, err
+	}
+	page, err := s.ListOpenArticles(ctx, ListItemsOptions{Filters: filters, CreatorID: &id, SortField: "authorDate"})
+	if err != nil {
+		return nil, err
+	}
+	return &AuthorItemsPage{ID: id, Name: creatorDisplayName(first, last, mode), ArticlePage: *page}, nil
 }

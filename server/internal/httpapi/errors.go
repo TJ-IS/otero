@@ -3,6 +3,7 @@ package httpapi
 import (
 	"errors"
 	"fmt"
+	"html"
 	"net/http"
 
 	"github.com/TJ-IS/otero-go/internal/store"
@@ -23,7 +24,7 @@ func notFoundHTML(w http.ResponseWriter, method, path string) {
 <pre>Cannot %s %s</pre>
 </body>
 </html>
-`, method, path)
+`, html.EscapeString(method), html.EscapeString(path))
 }
 
 // writeItemError maps store errors to the Node API's status/message pairs.

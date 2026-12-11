@@ -6,11 +6,13 @@ import (
 	"encoding/json"
 	"log/slog"
 	"net/http"
+	"net/url"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/go-chi/chi/v5/middleware"
 
 	"github.com/TJ-IS/otero-go/internal/auth"
+	"github.com/TJ-IS/otero-go/internal/storage"
 	"github.com/TJ-IS/otero-go/internal/store"
 )
 
@@ -18,6 +20,7 @@ import (
 type Server struct {
 	store           *store.Store
 	log             *slog.Logger
+	objects         storage.Store
 	tokens          *auth.TokenService
 	nonces          *auth.NonceStore
 	pdfSigner       *auth.PDFSigner
@@ -32,6 +35,8 @@ type Options struct {
 	PDFSigningSecret string
 	PDFURLTTLSec     int64
 	EditorWhitelist  []string
+	Objects          storage.Store
+	OperationsOrigin *url.URL
 }
 
 // New builds the HTTP handler.
@@ -44,6 +49,7 @@ func New(st *store.Store, log *slog.Logger, opts Options) http.Handler {
 	s := &Server{
 		store:           st,
 		log:             log,
+		objects:         opts.Objects,
 		tokens:          auth.NewTokenService(opts.AuthSecret, opts.AuthTTLSec),
 		nonces:          auth.NewNonceStore(opts.NonceTTLSec),
 		pdfSigner:       auth.NewPDFSigner(pdfSecret, opts.PDFURLTTLSec),
@@ -56,22 +62,35 @@ func New(st *store.Store, log *slog.Logger, opts Options) http.Handler {
 	r.Use(s.accessLog)
 	// optionalAuth never rejects; it only attaches an identity when a valid
 	// Bearer token is present, matching the Node middleware order.
-	r.Use(s.optionalAuth)
-
-	// Reject non-GET on mutating API paths with the same 401 the Node
-	// editorWriteGate produces, then render Express' default 404 for the rest.
-	// --- authentication ---
-	r.Route("/api/auth", func(r chi.Router) {
-		r.Get("/nonce", s.getNonce)
-		r.Post("/verify", s.postVerify)
-		r.Get("/me", s.getMe)
+	if opts.OperationsOrigin == nil {
+		r.Use(s.optionalAuth)
+	}
+	r.Get("/health", func(w http.ResponseWriter, _ *http.Request) {
+		writeJSON(w, http.StatusOK, map[string]any{"ok": true, "version": "0.1.0"})
 	})
 
-	// --- internal read-only API (scope depends on the caller) ---
-	r.Get("/api/journals", s.getInternalJournals)
-	r.Get("/api/items", s.getInternalItems)
-	r.Get("/api/stats/overview", s.getInternalStatsOverview)
-	r.Get("/api/stats/item-types", s.getInternalStatsItemTypes)
+	r.Get("/api/attachments/{key}/file", s.getAttachmentFile)
+	if opts.OperationsOrigin != nil {
+		operations := operationsProxy(opts.OperationsOrigin)
+		r.Handle("/workbench", operations)
+		r.Handle("/workbench/*", operations)
+		r.Handle("/api/attachments/{key}/fulltext/*", operations)
+		for _, route := range []string{"auth", "activity", "admin", "items", "collections", "journals", "authors", "stats", "import", "fulltext", "merkle"} {
+			r.Handle("/api/"+route, operations)
+			r.Handle("/api/"+route+"/*", operations)
+		}
+	} else {
+		r.Get("/api/attachments/{key}/fulltext/*", s.getFullTextAsset)
+		r.Route("/api/auth", func(r chi.Router) {
+			r.Get("/nonce", s.getNonce)
+			r.Post("/verify", s.postVerify)
+			r.Get("/me", s.getMe)
+		})
+		r.Get("/api/journals", s.getInternalJournals)
+		r.Get("/api/items", s.getInternalItems)
+		r.Get("/api/stats/overview", s.getInternalStatsOverview)
+		r.Get("/api/stats/item-types", s.getInternalStatsItemTypes)
+	}
 
 	r.Route("/api/open/v1", func(r chi.Router) {
 		r.Get("/journals", s.getJournals)
@@ -82,12 +101,15 @@ func New(st *store.Store, log *slog.Logger, opts Options) http.Handler {
 		r.Get("/stats/timeline", s.getTimeline)
 		r.Get("/items/by-doi", s.getItemByDoi)
 		r.Get("/items/{key}", s.getItemByKey)
-		r.Get("/items/{key}/markdown", s.getItemMarkdown)
-		r.Get("/items/{key}/pdf-url", s.getItemPdfURL)
+		r.Get("/items/by-doi/markdown", s.getItemMarkdownByDoi)
+		r.Get("/items/by-doi/pdf-url", s.getItemPDFURLByDoi)
+		r.Get("/items/{key}/markdown", s.getItemMarkdownByKey)
+		r.Get("/items/{key}/pdf-url", s.getItemPDFURLByKey)
 		r.Get("/items/{key}/structure", s.getItemStructure)
 		r.Get("/items/{key}/export", s.getItemExport)
 		r.Get("/search", s.getSearch)
 		r.Get("/authors", s.getAuthors)
+		r.Get("/authors/{id}/items", s.getAuthorItems)
 		r.Get("/SKILL.md", s.getSkillMarkdown)
 	})
 	// Agent-skills discovery documents (see wellKnownSkills.js).

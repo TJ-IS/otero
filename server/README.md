@@ -1,6 +1,6 @@
-# Otero Go 后端（Phase 1 完成）
+# Otero Go 只读后端
 
-Read-only Open API 的 Go 实现，与 Node 版本 **55/55 契约逐字节一致**。
+Go 后端提供公开数据、题录检索、作者条目、全文与 PDF 读取、引用导出、语料统计、钱包鉴权和部分内部只读接口。启动 MUI 前端见 [web-mui/README.md](../web-mui/README.md)。逐字节契约快照需要匹配的基线数据库。
 
 ## 结构
 
@@ -44,7 +44,6 @@ export OTERO_PORT=8090
 ## 验收
 
 ```bash
-# 必须输出 55/55 通过
-cd /mnt/data_sdb1/projects/otero
+# 在与 golden 对应的沙箱库上启动 Go 后，从仓库根目录执行
 node scripts/verify-contract.mjs --base http://127.0.0.1:8090
 ```

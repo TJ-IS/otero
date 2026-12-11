@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"regexp"
 	"strings"
 
 	"github.com/jackc/pgx/v5"
@@ -81,9 +82,16 @@ func (s *Store) GetItemByKey(ctx context.Context, key string) (*ItemJSON, error)
 // boolean; this exists so the intent reads clearly at the call site.
 func itemDeletedFlag(it ItemJSON) bool { return it.Deleted }
 
+var doiPrefix = regexp.MustCompile(`(?i)^https?://(dx\.)?doi\.org/`)
+
+// NormalizeDOI accepts either a bare identifier or a doi.org URL.
+func NormalizeDOI(value string) string {
+	return strings.TrimRight(doiPrefix.ReplaceAllString(strings.TrimSpace(value), ""), `.;,)]`)
+}
+
 // GetItemByDoi ports findItemByDoi() + revocation checks.
 func (s *Store) GetItemByDoi(ctx context.Context, doi string) (*ItemJSON, error) {
-	doi = strings.TrimSpace(doi)
+	doi = NormalizeDOI(doi)
 	if doi == "" {
 		return nil, fmt.Errorf("doi is required")
 	}
@@ -113,7 +121,7 @@ func (s *Store) GetItemByDoi(ctx context.Context, doi string) (*ItemJSON, error)
       AND i."parentItemID" IS NULL
       AND lower(regexp_replace(
             trim(both FROM v.value),
-            '^https?://(dx\\.)?doi\\.org/',
+            '^https?://(dx[.])?doi[.]org/',
             '',
             'i'
           )) = %s

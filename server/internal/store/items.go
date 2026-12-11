@@ -24,18 +24,23 @@ type Creator struct {
 //
 // Field order matters: the contract test compares bodies byte-for-byte.
 type ItemJSON struct {
-	ID              int            `json:"id"`
-	Key             string         `json:"key"`
-	DateAdded       string         `json:"dateAdded"`
-	DateModified    string         `json:"dateModified"`
-	Version         int            `json:"version"`
-	Deleted         bool           `json:"deleted"`
-	ItemType        string         `json:"itemType"`
-	ParentItemID    *int           `json:"parentItemID"`
-	Fields          *OrderedObject `json:"fields"`
-	Creators        []Creator      `json:"creators"`
-	FulltextHit     *bool          `json:"fulltextHit,omitempty"`
-	FulltextSnippet *string        `json:"fulltextSnippet,omitempty"`
+	ID           int            `json:"id"`
+	Key          string         `json:"key"`
+	DateAdded    string         `json:"dateAdded"`
+	DateModified string         `json:"dateModified"`
+	Version      int            `json:"version"`
+	Deleted      bool           `json:"deleted"`
+	ItemType     string         `json:"itemType"`
+	ParentItemID *int           `json:"parentItemID"`
+	Fields       *OrderedObject `json:"fields"`
+	Creators     []Creator      `json:"creators"`
+	*SearchMatch
+}
+
+// SearchMatch is included only when a full-text hit or snippet exists.
+type SearchMatch struct {
+	FulltextHit     bool    `json:"fulltextHit"`
+	FulltextSnippet *string `json:"fulltextSnippet"`
 }
 
 // ArticlePage is the /articles payload.
@@ -78,6 +83,7 @@ type ListItemsOptions struct {
 	// always leaves IncludeDeleted false and sets TopLevelOnly true.
 	IncludeDeleted bool
 	TopLevelOnly   bool
+	CreatorID      *int
 	// SortField/SortDir default to dateModified/desc on the internal API; the
 	// open API always asks for date/desc.
 	SortField string
@@ -175,6 +181,10 @@ func (s *Store) listItemsCore(ctx context.Context, opts ListItemsOptions) (*Arti
 	// and note rows as if they were articles.
 	if opts.TopLevelOnly {
 		where = append(where, `i."parentItemID" IS NULL`)
+	}
+
+	if opts.CreatorID != nil {
+		where = append(where, creatorItemPredicate(p.add(*opts.CreatorID)))
 	}
 
 	// type filter (exact itemType match, unlike the open API's EXISTS form)
@@ -329,6 +339,11 @@ func (s *Store) listItemsCore(ctx context.Context, opts ListItemsOptions) (*Arti
 				orderSQL = fmt.Sprintf(`LOWER(%s.value) %s, i."itemID" %s`, a, dir, dir)
 				prepageOrderSQL = fmt.Sprintf(`LOWER(fields_agg.fields->>'title') %s, i."itemID" %s`, dir, dir)
 			}
+		case "authorDate":
+			if a := addSlimJoin("sort_date", "date"); a != "" {
+				orderSQL = fmt.Sprintf(`SUBSTRING(COALESCE(%s.value, ''), 1, 4) DESC, i."dateModified" DESC, i."itemID" DESC`, a)
+				prepageOrderSQL = `SUBSTRING(COALESCE(fields_agg.fields->>'date', ''), 1, 4) DESC, i."dateModified" DESC, i."itemID" DESC`
+			}
 		case "date":
 			if a := addSlimJoin("sort_date", "date"); a != "" {
 				orderSQL = fmt.Sprintf(`SUBSTRING(%s.value, 1, 4) %s, i."itemID" %s`, a, dir, dir)
@@ -360,7 +375,7 @@ func (s *Store) listItemsCore(ctx context.Context, opts ListItemsOptions) (*Arti
 	}
 
 	// Freeze the join/where text only after every conditional join is appended.
-	whereSQL := strings.Join(where, " AND ")
+	whereSQL := "TRUE " + conjunction(where)
 	scopeJoins := strings.Join(joins, "\n")
 
 	limitParam := p.add(pageSize)
@@ -555,13 +570,12 @@ func scanItemRow(rows pgx.Rows) (ItemJSON, int, error) {
 	it.DateAdded = str("dateAdded")
 	it.DateModified = str("dateModified")
 	it.Version = int(num("version"))
-	it.Deleted = str("deleted") == "1" || str("deleted") == "t"
+	it.Deleted = num("deleted") != 0
 	it.ItemType = str("itemTypeName")
 
-	if p := str("parentItemID"); p != "" && p != "NULL" {
-		if n, err := strconv.Atoi(p); err == nil {
-			it.ParentItemID = &n
-		}
+	if byName["parentItemID"] != nil {
+		parent := int(num("parentItemID"))
+		it.ParentItemID = &parent
 	}
 
 	fieldsRaw := toJSON("fields")
@@ -586,15 +600,13 @@ func scanItemRow(rows pgx.Rows) (ItemJSON, int, error) {
 
 	// Search responses add fulltextHit/fulltextSnippet. The Node side only
 	// includes them when the snippet is non-empty or the hit is true.
-	if raw, ok := byName["fulltextHit"]; ok && raw != nil && string(raw) != "NULL" {
-		hit := string(raw) == "t" || string(raw) == "true" || string(raw) == "1"
-		if raw[0] == 1 { // binary bool encoding
-			hit = true
+	snippet := str("fulltextSnippet")
+	hit := str("fulltextHit") == "\x01" || str("fulltextHit") == "t"
+	if hit || snippet != "" {
+		it.SearchMatch = &SearchMatch{FulltextHit: hit}
+		if snippet != "" {
+			it.SearchMatch.FulltextSnippet = &snippet
 		}
-		it.FulltextHit = &hit
-	}
-	if s := str("fulltextSnippet"); s != "" && s != "NULL" {
-		it.FulltextSnippet = &s
 	}
 
 	return it, int(num("_total")), nil
@@ -604,12 +616,32 @@ func scanItemRow(rows pgx.Rows) (ItemJSON, int, error) {
 //
 // It exists because a page past the end returns no rows, which means the
 // window COUNT in the list query never runs.
+func conjunction(where []string) string {
+	if len(where) == 0 {
+		return ""
+	}
+	return "AND " + strings.Join(where, " AND ")
+}
+
+func creatorItemPredicate(placeholder string) string {
+	return fmt.Sprintf(`EXISTS (SELECT 1 FROM "itemCreators" ic WHERE ic."itemID" = i."itemID" AND ic."creatorID" = %s)`, placeholder)
+}
+
 func (s *Store) countOpenArticles(ctx context.Context, opts ListItemsOptions, ids *SchemaIDs) (int, error) {
 	// Reuse the list path with pageSize 1 and page 1, then ask for the total
 	// only when the caller needs it. Simplest correct approach: run the count
 	// via a dedicated statement mirroring the list's scope.
 	p := &queryParams{}
-	where := []string{"i.deleted = 0"}
+	where := []string{}
+	if !opts.IncludeDeleted {
+		where = append(where, "i.deleted = 0")
+	}
+	if opts.TopLevelOnly {
+		where = append(where, `i."parentItemID" IS NULL`)
+	}
+	if opts.CreatorID != nil {
+		where = append(where, creatorItemPredicate(p.add(*opts.CreatorID)))
+	}
 	joins := []string{}
 
 	if opts.Filters.Type != "" {
@@ -681,7 +713,7 @@ func (s *Store) countOpenArticles(ctx context.Context, opts ListItemsOptions, id
 	sql := fmt.Sprintf(`%s
     SELECT COUNT(*)::int FROM items i
     %s
-    WHERE %s`, prefix, strings.Join(joins, "\n"), strings.Join(where, " AND "))
+    WHERE TRUE %s`, prefix, strings.Join(joins, "\n"), conjunction(where))
 
 	var total int
 	if err := s.pool.QueryRow(ctx, sql, p.values...).Scan(&total); err != nil {
