@@ -62,8 +62,20 @@ const cases = [
   { path: '/api/stats/doi-coverage/missing?pageSize=2', auth: true },
   { path: '/api/authors/analytics', auth: true },
   { path: '/api/authors/graph', auth: true },
+  { path: '/api/authors/graph?minPapers=0', auth: true },
+  { path: '/api/authors/graph?minPapers=2papers', auth: true },
+  { path: '/api/authors/graph?minCollaborations=101', auth: true },
+  { path: '/api/authors/graph?yearFrom=2100', auth: true },
+  { path: '/api/authors/graph?journal=Not%20A%20Basket%20Journal', auth: true },
+  {
+    path: '/api/authors/graph?journal=MIS%20Quarterly&journal=Information%20Systems%20Research',
+    auth: true,
+  },
+  { path: '/api/authors/graph?yearFrom=2025&yearTo=2020', auth: true },
   { path: '/api/merkle/root', auth: true },
   { path: '/api/fulltext/pending?pageSize=2', auth: true },
+  { path: '/api/attachments/UNKNOWN/fulltext/' },
+  { path: '/api/attachments/UNKNOWN/fulltext/missing.md' },
   { path: '/workbench/library' },
   { path: '/api/journals' },
   { path: '/api/items?pageSize=2' },
@@ -188,6 +200,8 @@ async function main() {
     { path: '/api/items/{itemKey}/attachments', auth: true },
     { path: '/api/items/{itemKey}/fulltext', auth: true },
     { path: '/api/items/{itemKey}/fulltext/structure', auth: true },
+    { path: '/api/attachments/{itemKey}/fulltext/' },
+    { path: '/api/attachments/{itemKey}/fulltext/missing.md' },
   ];
   if (replacements.collectionKey) {
     dynamicCases.push(

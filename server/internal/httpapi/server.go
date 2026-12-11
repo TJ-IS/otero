@@ -71,16 +71,13 @@ func New(st *store.Store, log *slog.Logger, opts Options) http.Handler {
 	// Bearer token is present, matching the Node middleware order.
 	r.Use(s.optionalAuth)
 	r.Use(s.editorWriteGate)
+	r.Use(s.activityLog)
 	r.Get("/health", func(w http.ResponseWriter, _ *http.Request) {
 		writeJSON(w, http.StatusOK, map[string]any{"ok": true, "version": "0.1.0"})
 	})
 
 	r.Get("/api/attachments/{key}/file", s.getAttachmentFile)
-	if opts.OperationsOrigin != nil {
-		r.Get("/api/attachments/{key}/fulltext/*", s.proxyOperations)
-	} else {
-		r.Get("/api/attachments/{key}/fulltext/*", s.getFullTextAsset)
-	}
+	r.Get("/api/attachments/{key}/fulltext/*", s.getFullTextAsset)
 	r.Route("/api/auth", func(r chi.Router) {
 		r.Get("/nonce", s.getNonce)
 		r.Post("/verify", s.postVerify)
@@ -149,25 +146,12 @@ func shouldProxyToOperations(path string) bool {
 	if path == "/workbench" || len(path) > len("/workbench/") && path[:len("/workbench/")] == "/workbench/" {
 		return true
 	}
-	if len(path) > len("/api/attachments/") && path[:len("/api/attachments/")] == "/api/attachments/" &&
-		containsSegment(path, "/fulltext/") {
-		return true
-	}
 	for _, prefix := range []string{
 		"/api/admin", "/api/authors", "/api/activity", "/api/collections",
 		"/api/extract", "/api/fulltext", "/api/import", "/api/items",
 		"/api/journals", "/api/merkle", "/api/stats",
 	} {
 		if path == prefix || len(path) > len(prefix) && path[:len(prefix)+1] == prefix+"/" {
-			return true
-		}
-	}
-	return false
-}
-
-func containsSegment(path, segment string) bool {
-	for i := 0; i+len(segment) <= len(path); i++ {
-		if path[i:i+len(segment)] == segment {
 			return true
 		}
 	}

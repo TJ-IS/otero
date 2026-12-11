@@ -13,6 +13,7 @@ import (
 	"strings"
 
 	"github.com/TJ-IS/otero-go/internal/storage"
+	"github.com/TJ-IS/otero-go/internal/store"
 )
 
 type outlineEntry struct {
@@ -232,13 +233,21 @@ func (s *Server) fillStructure(r *http.Request, result *structure) error {
 func (s *Server) getFullTextAsset(w http.ResponseWriter, r *http.Request) {
 	key := chiURLParam(r, "key")
 	name, err := url.PathUnescape(chiURLParam(r, "*"))
-	if err != nil || !fs.ValidPath(name) || name == "." || strings.Contains(name, `\`) {
+	if err != nil || name == "" {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "path required"})
+		return
+	}
+	if !validFullTextAssetPath(name) {
 		writeJSON(w, http.StatusNotFound, map[string]string{"error": "not found"})
 		return
 	}
-	item, err := s.store.GetItemByKey(r.Context(), key)
+	item, err := s.store.GetInternalItemByKey(r.Context(), key)
 	if err != nil {
 		s.writeItemError(w, err, "not found")
+		return
+	}
+	if !store.InternalItemVisible(item, s.isEditor(r)) {
+		writeJSON(w, http.StatusNotFound, map[string]string{"error": "not found"})
 		return
 	}
 	object := path.Join(storage.AssetDirForKey(item.Key), name)
@@ -262,4 +271,8 @@ func (s *Server) getFullTextAsset(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Security-Policy", "sandbox; default-src 'none'")
 	w.Header().Set("Cache-Control", "public, max-age=86400")
 	_, _ = io.Copy(w, stream)
+}
+
+func validFullTextAssetPath(name string) bool {
+	return name != "" && fs.ValidPath(name) && name != "." && !strings.Contains(name, `\`)
 }
