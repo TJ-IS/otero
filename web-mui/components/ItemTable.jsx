@@ -44,6 +44,7 @@ const ROW_HEIGHT = 52;
 const MOBILE_ROW_HEIGHT = 92;
 
 const SORT_OPTION_KEYS = [
+  { value: 'dateModified', labelKey: 'table.dateModified' },
   { value: 'title', labelKey: 'table.title' },
   { value: 'date', labelKey: 'table.year' },
   { value: 'vip', labelKey: 'table.vip' },

@@ -44,6 +44,7 @@
   },
   "table": {
     "title": "Title",
+    "dateModified": "Last modified",
     "year": "Year",
     "vip": "Vol/Iss/Pages",
     "type": "Type",

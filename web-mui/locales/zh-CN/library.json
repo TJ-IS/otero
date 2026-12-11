@@ -44,6 +44,7 @@
   },
   "table": {
     "title": "标题",
+    "dateModified": "最近修改",
     "year": "年份",
     "vip": "卷期页",
     "type": "类型",
