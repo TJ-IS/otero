@@ -23,6 +23,90 @@ SELECT i.*, it."typeName" AS "itemTypeName",
 FROM items i
 ` + hydrateJoins
 
+// itemBaseSelect mirrors the Node detail loader: Item.loadByKey()/loadById()
+// read the items row first, then item fields and creators in separate queries.
+// Fields and creators carry explicit ORDER BY clauses so the wire order does
+// not depend on PostgreSQL's join plan.
+const itemBaseSelect = `
+SELECT i.*, it."typeName" AS "itemTypeName"
+FROM items i
+JOIN "itemTypes" it ON it."itemTypeID" = i."itemTypeID"`
+
+// loadNodeCompatibleItem ports Item.loadByKey()/loadById() column for column.
+func (s *Store) loadNodeCompatibleItem(ctx context.Context, where string, arg any) (*ItemJSON, error) {
+	rows, err := s.pool.Query(ctx, itemBaseSelect+` WHERE `+where, arg)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	if !rows.Next() {
+		if err := rows.Err(); err != nil {
+			return nil, err
+		}
+		return nil, ErrNotFound
+	}
+	item, _, err := scanItemRow(rows)
+	if err != nil {
+		return nil, err
+	}
+	rows.Close()
+
+	fieldRows, err := s.pool.Query(ctx, `
+    SELECT f."fieldName" AS name, v.value AS value
+    FROM "itemData" d
+    JOIN fields f ON f."fieldID" = d."fieldID"
+    JOIN "itemDataValues" v ON v."valueID" = d."valueID"
+    WHERE d."itemID" = $1
+    ORDER BY d."fieldID"
+  `, item.ID)
+	if err != nil {
+		return nil, err
+	}
+	defer fieldRows.Close()
+	fields := NewOrderedObject()
+	for fieldRows.Next() {
+		var name, value string
+		if err := fieldRows.Scan(&name, &value); err != nil {
+			return nil, err
+		}
+		fields.Set(name, value)
+	}
+	if err := fieldRows.Err(); err != nil {
+		return nil, err
+	}
+	item.Fields = fields
+
+	creatorRows, err := s.pool.Query(ctx, `
+    SELECT c."creatorID" AS id, c."firstName", c."lastName", c."fieldMode",
+           ct."creatorType", ic."orderIndex"
+    FROM "itemCreators" ic
+    JOIN creators c ON c."creatorID" = ic."creatorID"
+    JOIN "creatorTypes" ct ON ct."creatorTypeID" = ic."creatorTypeID"
+    WHERE ic."itemID" = $1
+    ORDER BY ic."orderIndex"
+  `, item.ID)
+	if err != nil {
+		return nil, err
+	}
+	defer creatorRows.Close()
+	creators := []Creator{}
+	for creatorRows.Next() {
+		var creator Creator
+		if err := creatorRows.Scan(
+			&creator.ID, &creator.FirstName, &creator.LastName,
+			&creator.FieldMode, &creator.CreatorType, &creator.OrderIndex,
+		); err != nil {
+			return nil, err
+		}
+		creators = append(creators, creator)
+	}
+	if err := creatorRows.Err(); err != nil {
+		return nil, err
+	}
+	item.Creators = creators
+	return &item, nil
+}
+
 // GetItemByKey ports Item.loadByKey() + isBasketVisibleItem().
 //
 // An item is public when it is not deleted, is top-level, its publicationTitle
@@ -34,27 +118,14 @@ func (s *Store) GetItemByKey(ctx context.Context, key string) (*ItemJSON, error)
 		return nil, fmt.Errorf("item key is required")
 	}
 
-	sql := itemSelect + ` WHERE i.key = $1`
-	rows, err := s.pool.Query(ctx, sql, key)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-
-	if !rows.Next() {
-		if err := rows.Err(); err != nil {
-			return nil, err
-		}
-		return nil, ErrNotFound
-	}
-	item, _, err := scanItemRow(rows)
+	item, err := s.loadNodeCompatibleItem(ctx, "i.key = $1", key)
 	if err != nil {
 		return nil, err
 	}
 
 	// deleted column: scanItemRow sets it from the raw value.
 	deleted := false
-	if v := itemDeletedFlag(item); v {
+	if v := itemDeletedFlag(*item); v {
 		deleted = true
 	}
 	if deleted || item.ParentItemID != nil {
@@ -75,7 +146,7 @@ func (s *Store) GetItemByKey(ctx context.Context, key string) (*ItemJSON, error)
 		}
 	}
 
-	return &item, nil
+	return item, nil
 }
 
 // itemDeletedFlag is a helper kept small because ItemJSON already stores the

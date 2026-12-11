@@ -56,7 +56,7 @@ type ArticlePage struct {
 const hydrateJoins = `
        JOIN "itemTypes" it ON it."itemTypeID" = i."itemTypeID"
        LEFT JOIN LATERAL (
-         SELECT json_object_agg(f."fieldName", v.value) AS fields
+         SELECT json_object_agg(f."fieldName", v.value ORDER BY d."fieldID") AS fields
          FROM "itemData" d
          JOIN fields f ON f."fieldID" = d."fieldID"
          JOIN "itemDataValues" v ON v."valueID" = d."valueID"

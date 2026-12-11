@@ -395,22 +395,7 @@ func (s *Store) DeleteItem(ctx context.Context, key string, permanent bool) erro
 // GetInternalItemByKey loads an item regardless of visibility. The handler is
 // responsible for hideFromPublic.
 func (s *Store) GetInternalItemByKey(ctx context.Context, key string) (*ItemJSON, error) {
-	rows, err := s.pool.Query(ctx, itemSelect+` WHERE i.key = $1`, key)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	if !rows.Next() {
-		if err := rows.Err(); err != nil {
-			return nil, err
-		}
-		return nil, ErrNotFound
-	}
-	item, _, err := scanItemRow(rows)
-	if err != nil {
-		return nil, err
-	}
-	return &item, nil
+	return s.loadNodeCompatibleItem(ctx, "i.key = $1", key)
 }
 
 // InternalItemVisible applies hideFromPublic().

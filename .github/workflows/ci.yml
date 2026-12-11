@@ -202,6 +202,7 @@ jobs:
           npm ci
           npm run migrate
           npm run seed
+          npm run seed:parity
 
       - name: Build Go server
         run: go build -mod=readonly -o /tmp/otero-parity-go ./cmd/otero

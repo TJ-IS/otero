@@ -88,22 +88,7 @@ func (s *Store) GetInternalAuthorDetail(ctx context.Context, creatorID int, publ
 
 // GetInternalItemByID loads an item regardless of visibility.
 func (s *Store) GetInternalItemByID(ctx context.Context, itemID int) (*ItemJSON, error) {
-	rows, err := s.pool.Query(ctx, itemSelect+` WHERE i."itemID" = $1`, itemID)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	if !rows.Next() {
-		if err := rows.Err(); err != nil {
-			return nil, err
-		}
-		return nil, ErrNotFound
-	}
-	item, _, err := scanItemRow(rows)
-	if err != nil {
-		return nil, err
-	}
-	return &item, nil
+	return s.loadNodeCompatibleItem(ctx, `i."itemID" = $1`, itemID)
 }
 
 // AuthorBucket is one histogram bucket in author analytics.

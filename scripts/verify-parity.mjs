@@ -85,6 +85,8 @@ const cases = [
   { path: '/api/fulltext/retry-failed', method: 'POST', auth: true, body: '' },
   { path: '/api/attachments/UNKNOWN/fulltext/' },
   { path: '/api/attachments/UNKNOWN/fulltext/missing.md' },
+  { path: '/api/attachments/PARITY01/fulltext/full.md' },
+  { path: '/api/attachments/PARITY01/fulltext/images/fig.png' },
   { path: '/workbench/library' },
   { path: '/api/journals' },
   { path: '/api/items?pageSize=2' },
@@ -184,16 +186,24 @@ async function main() {
     throw new Error(`target did not accept the reference token (status ${me.status})`);
   }
 
-  const items = await requestJSON(reference, '/api/items?pageSize=1', {
+  const fixture = await requestJSON(reference, '/api/items/PARITY04', {
     headers: { authorization: `Bearer ${session.token}` },
   });
-  const item = items.body?.items?.[0];
+  let item = fixture.status === 200 ? fixture.body : null;
+  if (!item?.key) {
+    const items = await requestJSON(reference, '/api/items?pageSize=1', {
+      headers: { authorization: `Bearer ${session.token}` },
+    });
+    item = items.body?.items?.[0];
+  }
   if (!item?.key) throw new Error('parity database has no items');
 
   const collections = await requestJSON(reference, '/api/collections', {
     headers: { authorization: `Bearer ${session.token}` },
   });
-  const collection = collections.body?.collections?.[0];
+  const collection =
+    collections.body?.collections?.find((entry) => entry.key === 'PARITYCO') ||
+    collections.body?.collections?.[0];
 
   const authorID = item.creators?.[0]?.id;
   const doi = item.fields?.DOI;
