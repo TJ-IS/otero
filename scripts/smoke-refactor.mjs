@@ -73,6 +73,36 @@ const checks = [
       return null;
     },
   },
+  {
+    path: '/robots.txt',
+    label: 'robots',
+    check({ response, body }) {
+      if (response.status !== 200) return `status ${response.status}`;
+      if (!/text\/plain/i.test(response.headers.get('content-type') || '')) {
+        return 'not a text response';
+      }
+      if (!body.includes('/sitemap.xml')) return 'missing sitemap';
+      return null;
+    },
+  },
+  {
+    path: '/llms.txt',
+    label: 'llms',
+    check({ response, body }) {
+      if (response.status !== 200) return `status ${response.status}`;
+      if (!body.includes('npx skills add')) return 'missing skills install command';
+      return null;
+    },
+  },
+  {
+    path: '/sitemap.xml',
+    label: 'sitemap',
+    check({ response, body }) {
+      if (response.status !== 200) return `status ${response.status}`;
+      if (!body.includes('/library')) return 'missing library URL';
+      return null;
+    },
+  },
 ];
 
 if (requireWorkbench) {

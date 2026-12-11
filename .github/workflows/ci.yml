@@ -53,9 +53,7 @@ jobs:
           cache: npm
 
       - name: Install dependencies
-        run: |
-          npm ci
-          npm --prefix web ci
+        run: npm ci
 
       - name: Run migrations
         run: npm run migrate
@@ -82,14 +80,13 @@ jobs:
           cache: npm
           cache-dependency-path: |
             package-lock.json
-            web/package-lock.json
+            web-mui/package-lock.json
 
       - name: Install backend dependencies
         run: npm ci
 
       - name: Install frontend dependencies
-        run: npm ci
-        working-directory: web
+        run: npm ci --prefix web-mui
 
       # Run both linters even when one fails, then surface the combined
       # status. Without this, a failing backend lint would skip the frontend.
@@ -97,7 +94,7 @@ jobs:
         run: |
           status=0
           npm run lint || status=1
-          npm --prefix web run lint || status=1
+          npm --prefix web-mui run lint || status=1
           exit $status
 
   # Blocking: the tree was normalised with prettier in a dedicated commit, so
@@ -273,6 +270,26 @@ jobs:
           OTERO_WORKBENCH_ENABLED: '1'
         run: npm --prefix web-mui run build
 
+  docker:
+    name: Docker image
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Build image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          push: false
+          cache-from: type=gha,scope=docker-ci
+          cache-to: type=gha,mode=max,scope=docker-ci
+
   # The byte-exact snapshots need the database they were captured from.
   # Configure OTERO_CONTRACT_DATABASE_URL and OTERO_CONTRACT_ADMIN_TOKEN to
   # enable this job; without them it reports a notice and skips the comparison.
@@ -383,7 +400,6 @@ jobs:
           cache: npm
           cache-dependency-path: |
             package-lock.json
-            web/package-lock.json
             web-mui/package-lock.json
 
       - name: Set up Go
@@ -395,15 +411,13 @@ jobs:
       - name: Install dependencies
         run: |
           npm ci
-          npm --prefix web ci
           npm --prefix web-mui ci
 
-      - name: Build workbench and public site
+      - name: Build workbench assets and public site
         env:
           OTERO_WORKBENCH_ENABLED: '1'
         run: |
-          npm --prefix web run build:workbench
-          npm --prefix web run build:workbench-css
+          npm --prefix web-mui run build:workbench-css
           git diff --exit-code -- web-mui/app/workbench.css
           npm --prefix web-mui run build
 
@@ -414,7 +428,6 @@ jobs:
           npm run seed
 
           OTERO_PORT=8091 OTERO_HOST=127.0.0.1 \
-            OTERO_WORKBENCH_DIST="$PWD/web/build/workbench" \
             npm run serve > /tmp/otero-node.log 2>&1 &
           NODE_PID=$!
 
