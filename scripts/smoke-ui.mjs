@@ -197,6 +197,22 @@ async function waitForText(cdp, predicate, timeout = timeoutMs) {
   return text;
 }
 
+async function typeInto(cdp, selector, text) {
+  const focused = await evaluate(
+    cdp,
+    `(() => {
+      const element = document.querySelector(${JSON.stringify(selector)});
+      if (!element) return false;
+      element.focus();
+      return true;
+    })()`,
+  );
+  if (!focused) return null;
+  await cdp.send('Input.insertText', { text });
+  await sleep(1_000);
+  return evaluate(cdp, `document.querySelector(${JSON.stringify(selector)})?.value ?? null`);
+}
+
 function saveScreenshot(data, name) {
   if (!artifactDir) return;
   mkdirSync(artifactDir, { recursive: true });
@@ -406,6 +422,22 @@ async function main() {
           saveScreenshot(shot.data, route.name);
         } catch {}
       }
+    }
+
+    exceptions = [];
+    consoleErrors = [];
+    await viewport(1440, 1000);
+    await cdp.send('Page.navigate', { url: `${base}/workbench/library` });
+    await waitForUrl(cdp, `${base}/workbench/library`);
+    await waitForText(cdp, (value) => value.length > 500);
+    const typed = await typeInto(cdp, 'input[placeholder*="Search title"]', 'blockchain');
+    const interactiveOk = typed === 'blockchain' && exceptions.length === 0;
+    if (!interactiveOk) failed++;
+    console.log(
+      `${interactiveOk ? 'PASS' : 'FAIL'} workbench-search-input value=${JSON.stringify(typed)}`,
+    );
+    for (const error of exceptions.slice(0, 2)) {
+      console.log(`  exception: ${error.replace(/\s+/g, ' ').slice(0, 900)}`);
     }
 
     const fixture = await getFixtureItem();
