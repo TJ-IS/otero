@@ -3,27 +3,24 @@ import path from 'node:path';
 
 const workbench = process.env.OTERO_WORKBENCH_ENABLED === '1';
 const goOrigin = process.env.OTERO_GO_ORIGIN || 'http://127.0.0.1:8090';
-const repoRoot = fileURLToPath(new URL('..', import.meta.url));
-const appModules = path.join(repoRoot, 'web-mui', 'node_modules');
+const appRoot = fileURLToPath(new URL('.', import.meta.url));
+const appModules = path.join(appRoot, 'node_modules');
 
 const config = {
   allowedDevOrigins: process.env.PUBLIC_BASE_URL
     ? [new URL(process.env.PUBLIC_BASE_URL).hostname]
     : [],
-  experimental: { externalDir: true, ...(workbench ? { proxyTimeout: 180_000 } : {}) },
+  output: 'standalone',
+  experimental: { ...(workbench ? { proxyTimeout: 180_000 } : {}) },
   distDir: process.env.OTERO_NEXT_DIST_DIR || '.next',
-  outputFileTracingRoot: repoRoot,
+  outputFileTracingRoot: appRoot,
   webpack(config) {
-    // Workbench pages live in ../web/src, but must share this app's React,
-    // router and MUI instances. Resolve bare imports from web-mui first.
     config.resolve.modules = [appModules, 'node_modules'];
     config.resolve.alias = {
       ...config.resolve.alias,
-      '@/components/ui': path.join(repoRoot, 'web-mui', 'components', 'ui'),
-      '@': path.join(repoRoot, 'web', 'src'),
+      '@': appRoot,
       'react-router': path.join(appModules, 'react-router'),
       'react-router-dom': path.join(appModules, 'react-router-dom'),
-      sonner: path.join(repoRoot, 'web-mui', 'components', 'ui', 'sonner.jsx'),
     };
     return config;
   },

@@ -16,3 +16,5 @@ tmp/
 
 # Local service runners used while developing the Go server.
 .run-*.sh
+web-mui/.next/
+web-mui/.next-dev/

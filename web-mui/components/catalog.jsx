@@ -6,7 +6,7 @@ import InputAdornment from '@mui/material/InputAdornment';
 import TextField from '@mui/material/TextField';
 import Typography from '@mui/material/Typography';
 import { ApiError, itemPath, queryString } from '../lib/api';
-import { JOURNAL_META } from '../../src/services/journalMeta.js';
+import { JOURNAL_META } from '../lib/journal-meta';
 
 const integer = new Intl.NumberFormat('en');
 export const formatNumber = (value) => (value == null ? '—' : integer.format(value));

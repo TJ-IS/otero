@@ -5,7 +5,7 @@
   "type": "module",
   "description": "A Zotero-like literature management system in pure JS with PostgreSQL storage.",
   "engines": {
-    "node": ">=20"
+    "node": ">=22"
   },
   "scripts": {
     "start": "node src/index.js",

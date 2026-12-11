@@ -1,6 +1,6 @@
 import Button from '@mui/material/Button';
 import TextField from '@mui/material/TextField';
-import { JOURNAL_META } from '../../src/services/journalMeta.js';
+import { JOURNAL_META } from '../lib/journal-meta';
 
 export function LibraryFilters({ filters }) {
   const { q, journal, year, yearFrom, yearTo } = filters;

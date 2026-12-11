@@ -4,23 +4,23 @@ import i18n from 'i18next';
 import { initReactI18next } from 'react-i18next';
 import LanguageDetector from 'i18next-browser-languagedetector';
 
-import commonZh from '../../web/src/locales/zh-CN/common.json';
-import libraryZh from '../../web/src/locales/zh-CN/library.json';
-import dashboardZh from '../../web/src/locales/zh-CN/dashboard.json';
-import adminZh from '../../web/src/locales/zh-CN/admin.json';
-import docsZh from '../../web/src/locales/zh-CN/docs.json';
-import itemZh from '../../web/src/locales/zh-CN/item.json';
-import homeZh from '../../web/src/locales/zh-CN/home.json';
-import journalsZh from '../../web/src/locales/zh-CN/journals.json';
+import commonZh from '../locales/zh-CN/common.json';
+import libraryZh from '../locales/zh-CN/library.json';
+import dashboardZh from '../locales/zh-CN/dashboard.json';
+import adminZh from '../locales/zh-CN/admin.json';
+import docsZh from '../locales/zh-CN/docs.json';
+import itemZh from '../locales/zh-CN/item.json';
+import homeZh from '../locales/zh-CN/home.json';
+import journalsZh from '../locales/zh-CN/journals.json';
 
-import commonEn from '../../web/src/locales/en/common.json';
-import libraryEn from '../../web/src/locales/en/library.json';
-import dashboardEn from '../../web/src/locales/en/dashboard.json';
-import adminEn from '../../web/src/locales/en/admin.json';
-import docsEn from '../../web/src/locales/en/docs.json';
-import itemEn from '../../web/src/locales/en/item.json';
-import homeEn from '../../web/src/locales/en/home.json';
-import journalsEn from '../../web/src/locales/en/journals.json';
+import commonEn from '../locales/en/common.json';
+import libraryEn from '../locales/en/library.json';
+import dashboardEn from '../locales/en/dashboard.json';
+import adminEn from '../locales/en/admin.json';
+import docsEn from '../locales/en/docs.json';
+import itemEn from '../locales/en/item.json';
+import homeEn from '../locales/en/home.json';
+import journalsEn from '../locales/en/journals.json';
 
 export const SUPPORTED_LANGS = ['zh-CN', 'en'];
 

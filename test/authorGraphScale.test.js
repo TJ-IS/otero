@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { nodeMetricValue, radiusScale } from '../web/src/lib/authorGraph.js';
+import { nodeMetricValue, radiusScale } from '../web-mui/lib/authorGraph.js';
 
 test('radiusScale supports normalized metrics whose maximum is one', () => {
   assert.equal(radiusScale(0, 1, 0), 6);
