@@ -3,24 +3,31 @@ package store
 import (
 	"context"
 	"errors"
+	"strings"
 
 	"github.com/jackc/pgx/v5"
 )
 
 // FullTextRow is one itemFullText row plus the fields the API exposes.
 type FullTextRow struct {
-	ItemID         int
-	State          string
-	MineruBatchID  *string
-	ModelVersion   *string
-	ExtractedPages *int
-	TotalPages     *int
-	MarkdownPath   *string
-	AssetDir       *string
-	ErrCode        *string
-	ErrMsg         *string
-	SubmittedAt    *string
-	CompletedAt    *string
+	ItemID         int     `json:"itemID"`
+	State          string  `json:"state"`
+	MineruBatchID  *string `json:"mineruBatchId"`
+	ModelVersion   *string `json:"modelVersion"`
+	ExtractedPages *int    `json:"extractedPages"`
+	TotalPages     *int    `json:"totalPages"`
+	MarkdownPath   *string `json:"markdownPath"`
+	AssetDir       *string `json:"assetDir"`
+	ErrCode        *string `json:"errCode"`
+	ErrMsg         *string `json:"errMsg"`
+	SubmittedAt    *string `json:"submittedAt"`
+	CompletedAt    *string `json:"completedAt"`
+	DateModified   *string `json:"dateModified"`
+	PlainText      *string `json:"plainText"`
+	TSV            *string `json:"tsv"`
+	IndexedAt      *string `json:"indexedAt"`
+	ItemKey        *string `json:"itemKey,omitempty"`
+	Title          *string `json:"title,omitempty"`
 }
 
 // GetFullTextRowByKey ports getFullTextRowByKey(): it joins items so the
@@ -29,7 +36,8 @@ func (s *Store) GetFullTextRowByKey(ctx context.Context, key string) (*FullTextR
 	const q = `
     SELECT f."itemID", f.state, f."mineruBatchId", f."modelVersion", f."extractedPages",
            f."totalPages", f."markdownPath", f."assetDir", f."errCode", f."errMsg",
-           f."submittedAt", f."completedAt"
+           f."submittedAt", f."completedAt", f."dateModified", f."plainText",
+           f.tsv::text, f."indexedAt", i.key
     FROM "itemFullText" f
     JOIN items i ON i."itemID" = f."itemID"
     WHERE i.key = $1`
@@ -38,7 +46,8 @@ func (s *Store) GetFullTextRowByKey(ctx context.Context, key string) (*FullTextR
 	err := s.pool.QueryRow(ctx, q, key).Scan(
 		&r.ItemID, &r.State, &r.MineruBatchID, &r.ModelVersion, &r.ExtractedPages,
 		&r.TotalPages, &r.MarkdownPath, &r.AssetDir, &r.ErrCode, &r.ErrMsg,
-		&r.SubmittedAt, &r.CompletedAt)
+		&r.SubmittedAt, &r.CompletedAt, &r.DateModified, &r.PlainText, &r.TSV,
+		&r.IndexedAt, &r.ItemKey)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, nil
 	}
@@ -46,6 +55,98 @@ func (s *Store) GetFullTextRowByKey(ctx context.Context, key string) (*FullTextR
 		return nil, err
 	}
 	return &r, nil
+}
+
+// FullTextPage is the /api/fulltext/pending payload.
+type FullTextPage struct {
+	Items      []FullTextRow  `json:"items"`
+	Total      int            `json:"total"`
+	Page       int            `json:"page"`
+	PageSize   int            `json:"pageSize"`
+	TotalPages int            `json:"totalPages"`
+	Counts     map[string]int `json:"counts"`
+}
+
+var fullTextStateGroups = map[string][]string{
+	"active": {"submitting", "pending", "running", "converting"},
+	"done":   {"done"},
+	"failed": {"failed"},
+}
+
+// ListFullTextPaged ports fulltextRepo.listFullTextPaged().
+func (s *Store) ListFullTextPaged(ctx context.Context, filter string, page, pageSize int) (*FullTextPage, error) {
+	if page < 1 {
+		page = 1
+	}
+	if pageSize < 1 {
+		pageSize = 50
+	}
+	if pageSize > 200 {
+		pageSize = 200
+	}
+	states := fullTextStateGroups[filter]
+	p := &queryParams{}
+	where := ""
+	if len(states) > 0 {
+		ph := make([]string, len(states))
+		for i, state := range states {
+			ph[i] = p.add(state)
+		}
+		where = "WHERE f.state IN (" + strings.Join(ph, ",") + ")"
+	}
+	var total int
+	if err := s.pool.QueryRow(ctx,
+		`SELECT COUNT(*)::int FROM "itemFullText" f `+where, p.values...).Scan(&total); err != nil {
+		return nil, err
+	}
+	limit := p.add(pageSize)
+	offset := p.add((page - 1) * pageSize)
+	q := `
+      SELECT f."itemID", f.state, f."mineruBatchId", f."modelVersion", f."extractedPages",
+             f."totalPages", f."markdownPath", f."assetDir", f."errCode", f."errMsg",
+             f."submittedAt", f."completedAt", f."dateModified", f."plainText",
+             f.tsv::text, f."indexedAt", i.key,
+             (SELECT v.value FROM "itemData" d
+                JOIN "itemDataValues" v ON v."valueID"=d."valueID"
+                WHERE d."itemID"=i."itemID"
+                  AND d."fieldID"=(SELECT "fieldID" FROM fields WHERE "fieldName"='title')) AS title
+      FROM "itemFullText" f
+      JOIN items i ON i."itemID"=f."itemID"
+      ` + where + `
+      ORDER BY f."dateModified" DESC
+      LIMIT ` + limit + ` OFFSET ` + offset
+	rows, err := s.pool.Query(ctx, q, p.values...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []FullTextRow{}
+	for rows.Next() {
+		var r FullTextRow
+		if err := rows.Scan(
+			&r.ItemID, &r.State, &r.MineruBatchID, &r.ModelVersion, &r.ExtractedPages,
+			&r.TotalPages, &r.MarkdownPath, &r.AssetDir, &r.ErrCode, &r.ErrMsg,
+			&r.SubmittedAt, &r.CompletedAt, &r.DateModified, &r.PlainText, &r.TSV,
+			&r.IndexedAt, &r.ItemKey, &r.Title); err != nil {
+			return nil, err
+		}
+		items = append(items, r)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	counts, err := s.GetFullTextStatusCounts(ctx)
+	if err != nil {
+		return nil, err
+	}
+	totalPages := 1
+	if total > 0 {
+		totalPages = (total + pageSize - 1) / pageSize
+	}
+	return &FullTextPage{
+		Items: items, Total: total, Page: page, PageSize: pageSize,
+		TotalPages: totalPages, Counts: counts,
+	}, nil
 }
 
 // FindPDFAttachmentByItemID ports findPdfAttachmentByItemId(): the first PDF

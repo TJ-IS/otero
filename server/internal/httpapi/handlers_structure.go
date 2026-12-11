@@ -123,7 +123,8 @@ func pickContentList(names []string) string {
 		base := path.Base(name)
 		if base == "content_list.json" && preferred(primary) {
 			primary = name
-		} else if strings.HasSuffix(base, "_content_list.json") && preferred(fallback) {
+		} else if strings.HasSuffix(base, "_content_list.json") &&
+			!strings.HasSuffix(base, "_v2.json") && preferred(fallback) {
 			fallback = name
 		}
 	}
@@ -174,7 +175,11 @@ func (s *Server) fillStructure(r *http.Request, result *structure) error {
 			pageIdx = *block.PageIdx
 			result.PageCount = max(result.PageCount, pageIdx+1)
 		}
-		id := func(prefix string) string { value := fmt.Sprintf("%s%d", prefix, next); next++; return value }
+		id := func(prefix string) string {
+			value := fmt.Sprintf("%s%d", prefix, next)
+			next++
+			return value
+		}
 		switch block.Type {
 		case "text":
 			if block.TextLevel != nil && block.Text != "" {
