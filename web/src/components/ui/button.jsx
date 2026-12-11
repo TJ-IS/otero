@@ -32,7 +32,7 @@ const buttonVariants = cva(
 );
 
 const Button = React.forwardRef(({ className, variant, size, asChild = false, ...props }, ref) => {
-  if (import.meta.env.MODE === 'workbench' && !asChild) {
+  if (!asChild) {
     const muiVariant = {
       default: 'contained',
       destructive: 'contained',

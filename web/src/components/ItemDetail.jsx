@@ -738,9 +738,7 @@ export const ItemDetail = memo(function ItemDetail({
             </Button>
           )}
         </div>
-        {import.meta.env.MODE === 'workbench' && canEdit && (
-          <CollectionAdder key={itemKey} itemKey={itemKey} />
-        )}
+        {canEdit && <CollectionAdder key={itemKey} itemKey={itemKey} />}
       </div>
 
       <Tabs

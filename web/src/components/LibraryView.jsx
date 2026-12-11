@@ -183,13 +183,11 @@ export function LibraryView() {
           total={tableStatus.total}
           loading={tableStatus.loading}
           tools={
-            import.meta.env.MODE === 'workbench' && (
-              <LibraryWorkbench
-                filter={filter}
-                onFilterChange={onFilterChange}
-                onItemCreated={(item) => onImported({ parent: item })}
-              />
-            )
+            <LibraryWorkbench
+              filter={filter}
+              onFilterChange={onFilterChange}
+              onItemCreated={(item) => onImported({ parent: item })}
+            />
           }
         />
         <ItemTable

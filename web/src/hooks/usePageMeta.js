@@ -13,7 +13,7 @@ export function usePageMeta(meta) {
       title,
       description,
       canonicalPath,
-      robots: import.meta.env.MODE === 'workbench' ? 'noindex, follow' : robots,
+      robots: 'noindex, follow',
       ogType,
       jsonLd: jsonLdKey ? JSON.parse(jsonLdKey) : null,
     });

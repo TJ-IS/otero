@@ -15,6 +15,7 @@
     "seed": "node src/db/seed.js",
     "test": "node --test --test-concurrency=1 --test-reporter=spec test/*.test.js",
     "smoke": "node scripts/smoke-refactor.mjs",
+    "smoke:ui": "node scripts/smoke-ui.mjs",
     "test:parity": "node scripts/verify-parity.mjs",
     "test:auth-contract": "node scripts/verify-auth-contract.mjs",
     "lint": "eslint .",

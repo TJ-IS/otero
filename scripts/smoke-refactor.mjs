@@ -84,7 +84,8 @@ if (requireWorkbench) {
       if (!/text\/html/i.test(response.headers.get('content-type') || '')) {
         return 'not an HTML response';
       }
-      if (!body.includes('id="root"')) return 'missing React root';
+      if (!body.includes('/_next/static/')) return 'missing Next.js assets';
+      if (!/workbench/i.test(body)) return 'missing workbench payload';
       return null;
     },
   });

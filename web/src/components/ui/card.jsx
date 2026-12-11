@@ -3,12 +3,11 @@ import MuiCard from '@mui/material/Card';
 
 import { cn } from '@/lib/utils';
 
-const CardRoot = import.meta.env.MODE === 'workbench' ? MuiCard : 'div';
+const CardRoot = MuiCard;
 const Card = React.forwardRef(({ className, ...props }, ref) => (
   <CardRoot
-    {...(import.meta.env.MODE === 'workbench'
-      ? { variant: 'outlined', sx: { backgroundColor: 'transparent', overflow: 'visible' } }
-      : {})}
+    variant="outlined"
+    sx={{ backgroundColor: 'transparent', overflow: 'visible' }}
     ref={ref}
     className={cn(
       'rounded-sm border border-border/80 bg-transparent text-card-foreground',
