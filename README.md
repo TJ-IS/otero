@@ -65,19 +65,6 @@ deps/zotero/          Zotero 参考源码（submodule）
 Dockerfile / docker-compose.yml / docker-entrypoint.sh
 ```
 
-### schema v7 补充表
-
-除 Zotero EAV 核心表外，schema 还包含四组表（与生产库一致，当前应用代码尚未读写）：
-
-| 组           | 表                                                                                                                                  | 说明                                                               |
-| ------------ | ----------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------ |
-| 期刊权威数据 | `journals`, `journal_aliases`, `journal_issns`, `journal_lineage`, `journal_lists`, `journal_list_versions`, `journal_list_members` | 期刊身份（ISSN/别名）、沿革、Basket 名单的分版本成员关系           |
-| 标识符索引   | `item_identifiers`                                                                                                                  | 统一 `doi/pmid/eid/openalex/isbn/arxiv` 索引（生产库已约 12 万行） |
-| 导入溯源     | `import_batches`, `import_rows`, `import_quarantine`                                                                                | 批次统计、行级结果、无法归属期刊的行                               |
-| Agent 运行时 | `agentJobs`, `agentJobEvents`, `agentWorkspaceFiles`                                                                                | 后台任务队列与作业文件工作区                                       |
-
-注意：分类仍然只由 `src/services/journalWhitelist.js` 的常量决定，`journals` 表暂未接入查询路径。
-
 根目录另有若干一次性运维脚本（`import_all.mjs`、`enrich_all.mjs`、`extract_all.mjs` 等），路径与并发写死在脚本内，按需改后使用。
 
 ## 环境变量
@@ -172,7 +159,7 @@ docker compose up -d --build
 
 ### 生产部署（Docker 镜像）
 
-服务器只需 Docker Engine + Docker Compose，**不需要 Node.js、不需要 clone 源码或在本地构建**，但需要**自备一个可访问的 PostgreSQL 18**（schema v7，应用启动时自动迁移），连接方式由 `.env` 的 `DATABASE_URL` 提供。GitHub Actions 会把多架构镜像（`linux/amd64` + `linux/arm64`）推送到 Docker Hub 的 `sitdownkevin/otero`；服务器按自身架构自动拉取。
+服务器只需 Docker Engine + Docker Compose，**不需要 Node.js、不需要 clone 源码或在本地构建**，但需要**自备一个可访问的 PostgreSQL 18**（schema v6，应用启动时自动迁移），连接方式由 `.env` 的 `DATABASE_URL` 提供。GitHub Actions 会把多架构镜像（`linux/amd64` + `linux/arm64`）推送到 Docker Hub 的 `sitdownkevin/otero`；服务器按自身架构自动拉取。
 
 ```bash
 mkdir -p /opt/otero && cd /opt/otero

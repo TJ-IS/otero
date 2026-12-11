@@ -236,6 +236,11 @@ CREATE INDEX IF NOT EXISTS "activityLogs_account_idx" ON "activityLogs"("account
 CREATE INDEX IF NOT EXISTS "activityLogs_action_idx" ON "activityLogs"(action);
 CREATE INDEX IF NOT EXISTS "activityLogs_path_idx" ON "activityLogs"(path);
 
+/*
+ * Schema v7 is intentionally disabled in this branch. Production remains on
+ * v6 until the additive migration and its deployment procedure are approved
+ * as a separate change.
+ *
 -- ---------------------------------------------------------------------------
 -- Journal authority data (schema v7)
 --
@@ -451,3 +456,4 @@ CREATE TABLE IF NOT EXISTS "agentWorkspaceFiles" (
                      DEFAULT (to_char(NOW() AT TIME ZONE 'UTC', 'YYYY-MM-DD HH24:MI:SS')),
   PRIMARY KEY ("jobId", path)
 );
+*/
