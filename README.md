@@ -33,16 +33,16 @@
 - **LLM 能力**：题录校准、字段抽取、条目对话（OpenAI 兼容 API）。
 - **导出**：BibTeX / RIS。
 - **编辑鉴权**：以太坊钱包签名登录；白名单地址可写，其余只读。
-- **Docker**：本地开发与生产 compose 都只跑 `otero`，数据库自备（PostgreSQL 18）。前端构建产物由后端静态托管。
+- **Docker**：单镜像内置 Next.js、Go API 与 Node 运维 API，数据库自备（PostgreSQL 18）。
 
 ## 技术栈
 
-| 层   | 技术                                                                                     |
-| ---- | ---------------------------------------------------------------------------------------- |
-| 后端 | Node.js ≥ 20（ESM）、Express、`pg`、pdfjs-dist、adm-zip、zod、`minio`（S3 SDK，对接 R2） |
-| 前端 | Vite + React + shadcn/ui + Tailwind；recharts / d3-force / KaTeX                         |
-| 数据 | PostgreSQL 18；对象存储 filesystem 或 Cloudflare R2                                      |
-| 外部 | MinerU、DeepSeek/OpenAI 兼容 LLM、CrossRef / arXiv / OpenLibrary                         |
+| 层   | 技术                                                                           |
+| ---- | ------------------------------------------------------------------------------ |
+| 后端 | Go 1.26 公共 API + Node.js ≥ 22 运维 API（Express、`pg`、pdfjs-dist、`minio`） |
+| 前端 | Next.js 15 + React 19 + MUI 7；recharts / d3-force / KaTeX                     |
+| 数据 | PostgreSQL 18；对象存储 filesystem 或 Cloudflare R2                            |
+| 外部 | MinerU、DeepSeek/OpenAI 兼容 LLM、CrossRef / arXiv / OpenLibrary               |
 
 ## 目录结构
 
@@ -59,7 +59,7 @@ src/
   config.js           .env + 默认值（DATABASE_URL 必填）
 scripts/
   import-downloads-to-db.mjs   按 DOI 文件名批量入库（Crossref + 当前存储后端）
-web/                  Vite 前端
+web-mui/              Next.js + MUI 文献站与工作台
 docs/                 设计参考（Zotero 数据格式与 PDF 识别分析）
 deps/zotero/          Zotero 参考源码（submodule）
 Dockerfile / docker-compose.yml / docker-entrypoint.sh
@@ -115,13 +115,16 @@ OTERO_HOST=127.0.0.1
 
 Go 后端和 Next.js + MUI 提供公共文献站，可接入原有文献与管理工作台。启动方式与迁移范围见 [`web-mui/README.md`](web-mui/README.md)。
 
-三进程联调完成后可用冒烟脚本验证同源入口：
+三进程联调完成后可用冒烟脚本验证同源入口（`/health`、Open API、SEO 与工作台）：
 
 ```bash
 npm run smoke -- --base http://127.0.0.1:3100
 ```
 
-CI 会运行 Go 的 test/vet/build、Next/MUI 的 lint/build，以及这条冒烟链路。逐字节契约任务需要配置 `OTERO_CONTRACT_DATABASE_URL`、`OTERO_CONTRACT_ADMIN_TOKEN` 和 `OTERO_CONTRACT_AUTH_SECRET` 后才会执行。
+CI 会运行 Node 测试、Go 的 test/vet/build、Node/Go parity、Next/MUI 的 lint/build、
+Docker 镜像构建，以及这条冒烟链路。逐字节契约任务需要配置
+`OTERO_CONTRACT_DATABASE_URL`、`OTERO_CONTRACT_ADMIN_TOKEN` 和
+`OTERO_CONTRACT_AUTH_SECRET` 后才会执行。
 
 ## 安装与运行
 
@@ -129,21 +132,16 @@ CI 会运行 Go 的 test/vet/build、Next/MUI 的 lint/build，以及这条冒�
 
 ```bash
 # 先准备你自己的 PostgreSQL 18，并在 .env 中填好 DATABASE_URL
-cp .env.example .env            # 填 DATABASE_URL、存储与 Token
+cp .env.example .env
 npm install
+npm --prefix web-mui ci
 npm run migrate                 # 应用 schema.postgres.sql
 npm run seed                    # itemTypes / fields / creatorTypes（幂等）
-npm run serve                   # API +（若已 build）Web，默认 127.0.0.1:3000
 ```
 
-前端热更新：
-
-```bash
-cd web && npm install && npm run dev
-# http://127.0.0.1:5173 ，/api 与 /health 代理到 :3000
-```
-
-生产前端：`cd web && npm run build`，后端以 SPA fallback 托管 `web/dist/`。
+随后按 [`web-mui/README.md`](web-mui/README.md) 启动 Node 运维 API、Go API 与
+Next.js 前端。Next.js 是唯一 Web 入口，`/api`、`/.well-known` 和 `/health`
+由 Next 同源代理到 Go。
 
 测试：`DATABASE_URL=... npm test`（不会 TRUNCATE 业务表）。
 
@@ -155,7 +153,9 @@ docker compose up -d --build
 # 宿主访问 http://localhost:4321 （映射容器 3000）
 ```
 
-`./data` 挂载到容器 `/app/data`（含可选 `storage/`，不含数据库）。入口脚本会先 `migrate` + `seed` 再启动。
+`./data` 挂载到容器 `/app/data`（含可选 `storage/`，不含数据库）。入口脚本会先
+`migrate` + `seed`，再启动 Node 运维 API、Go API 和 Next.js；对外只暴露 Next
+的 `3000` 端口。任一内部进程退出时容器会整体退出，交由 compose 重启。
 
 ### 生产部署（Docker 镜像）
 
@@ -209,14 +209,14 @@ node scripts/import-downloads-to-db.mjs --dry-run
 
 ### Web 路由
 
-| 路径                                 | 说明                 |
-| ------------------------------------ | -------------------- |
-| `/`                                  | 文献库               |
-| `/search`                            | 检索                 |
-| `/items/:key`                        | 条目详情             |
-| `/dashboard`                         | 概览 / 期刊 / 时间线 |
-| `/dashboard/authors`、`/authors/:id` | 作者图谱与详情       |
-| `/dashboard/merkle`                  | Merkle 视图          |
+| 路径                                   | 说明                          |
+| -------------------------------------- | ----------------------------- |
+| `/`、`/library`、`/journals`           | 公共文献站                    |
+| `/search`                              | 检索                          |
+| `/items/:key`、`/authors/:id`          | 条目与作者详情                |
+| `/dashboard`                           | 公共概览 / 时间线             |
+| `/workbench/library`、`/workbench/...` | 完整文献与管理工作台          |
+| `/workbench/dashboard`                 | 覆盖率 / 期刊 / 作者 / Merkle |
 
 ## REST API（摘要）
 

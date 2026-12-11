@@ -5,7 +5,8 @@ data
 test
 docs
 deps
-web/node_modules
-web/dist
+web-mui/node_modules
+web-mui/.next
+web-mui/.next-dev
 *.md
 .DS_Store

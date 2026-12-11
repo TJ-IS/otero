@@ -1,6 +1,6 @@
 # Otero 文献站与工作台
 
-Next.js + MUI 提供公共文献站。Go 提供 `/api/open/v1`、健康检查和签名 PDF 下载。启用工作台时，Go 把其他内部 API 和 `/workbench` 请求交给原有 Node 服务。这让公共浏览和原有工作流程可以共用域名、文献数据和钱包会话。
+Next.js + MUI 提供公共文献站和完整工作台，业务页面、hooks、API 客户端、SEO 路由与基础组件都位于本目录。Go 提供 `/api/open/v1`、健康检查和签名 PDF 下载；尚未迁移的内部 API 由 Go 反向代理到 Node 运维服务。
 
 | 入口                                               | 功能                                                                                 |
 | -------------------------------------------------- | ------------------------------------------------------------------------------------ |
@@ -13,18 +13,16 @@ Next.js + MUI 提供公共文献站。Go 提供 `/api/open/v1`、健康检查和
 
 ## 启动
 
-需要 Go 1.26、Node.js 22 或更高版本，以及 PostgreSQL 18。三个进程应使用同一开发库。Go 与 Node 共享认证和 PDF 签名密钥以及学习环境的对象存储配置。使用下面的命令前，在各终端设置所需环境变量。
+需要 Go 1.26、Node.js 22 或更高版本，以及 PostgreSQL 18。三个进程应使用同一开发库。Go 与 Node 共享认证和 PDF 签名密钥以及同一环境的对象存储配置。使用下面的命令前，在各终端设置所需环境变量。
 
 ```sh
-# 在仓库根目录构建工作台
+# 在仓库根目录安装依赖并生成工作台样式
 npm ci
-npm --prefix web ci
-npm --prefix web run build:workbench
 npm --prefix web-mui ci
+npm --prefix web-mui run build:workbench-css
 
 # 终端一。Node 启动时迁移和初始化开发库。
-OTERO_PORT=8091 OTERO_HOST=127.0.0.1 \
-  OTERO_WORKBENCH_DIST="$PWD/web/build/workbench" npm run serve
+OTERO_PORT=8091 OTERO_HOST=127.0.0.1 npm run serve
 
 # 终端二。Go 直接使用已初始化的开发库。
 (cd server && OTERO_PORT=8090 OTERO_OPERATIONS_ORIGIN=http://127.0.0.1:8091 go run ./cmd/otero)
@@ -43,12 +41,13 @@ MUI 地址默认是 `http://localhost:3100`。可以用 `OTERO_GO_ORIGIN` 自定
 
 ```sh
 (cd server && go test -mod=readonly ./... && go vet -mod=readonly ./...)
-npm --prefix web run lint
 npm --prefix web-mui run lint
+npm --prefix web-mui run build:workbench-css
+git diff --exit-code -- web-mui/app/workbench.css
 OTERO_WORKBENCH_ENABLED=1 npm --prefix web-mui run build
 ```
 
-从前端同源访问 `/health`、`/api/open/v1/journals` 和 `/workbench/library` 可验证 Go、公开 API 和工作台资源。工作台复用现有 React 业务页面和部分现有交互组件，主要按钮、面板及新增集合操作使用 MUI。原 Docker 入口及其他内部功能的 Go 原生迁移属于后续工作。
+从前端同源访问 `/health`、`/api/open/v1/journals` 和 `/workbench/library` 可验证 Go、公开 API 和工作台资源。交互控件、对话框、菜单、表单和反馈组件均由 MUI 实现；工作台样式表由 `app/workbench.source.css` 与组件类名生成，作为 Next.js 的静态 CSS 加载。其余内部写路径的 Go 原生迁移仍由 Node 运维服务承接。
 
 三个进程启动后，也可以从仓库根目录执行：
 
