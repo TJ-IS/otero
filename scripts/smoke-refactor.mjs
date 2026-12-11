@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
  * Smoke-test the two-process deployment:
- * Next public site/workbench -> complete Go API.
+ * Next.js locale shell -> complete Go API.
  *
  * Usage:
  *   node scripts/smoke-refactor.mjs --base http://127.0.0.1:3100
@@ -16,22 +16,25 @@ function arg(name, fallback) {
 
 const base = arg('base', 'http://127.0.0.1:3100').replace(/\/$/, '');
 const timeoutMs = Number(arg('timeout', '60000'));
-const requireWorkbench = !args.includes('--no-workbench');
 
-async function request(path) {
-  const response = await fetch(`${base}${path}`, {
+async function request(pathname) {
+  const response = await fetch(`${base}${pathname}`, {
     redirect: 'manual',
     signal: AbortSignal.timeout(15_000),
   });
-  return { response, body: await response.text() };
+  return {
+    response,
+    body: await response.text(),
+    location: response.headers.get('location') || '',
+  };
 }
 
-async function waitFor(path, check, label) {
+async function waitFor(pathname, check, label) {
   const deadline = Date.now() + timeoutMs;
   let lastError = '';
   while (Date.now() < deadline) {
     try {
-      const result = await request(path);
+      const result = await request(pathname);
       const problem = check(result);
       if (!problem) return result;
       lastError = problem;
@@ -43,12 +46,23 @@ async function waitFor(path, check, label) {
   throw new Error(`${label} did not become healthy: ${lastError}`);
 }
 
-function json(result) {
+function json(body) {
   try {
-    return JSON.parse(result.body);
+    return JSON.parse(body);
   } catch {
     return null;
   }
+}
+
+function htmlCheck({ response, body }, { lang }) {
+  if (response.status !== 200) return `status ${response.status}`;
+  if (!/text\/html/i.test(response.headers.get('content-type') || '')) {
+    return 'not an HTML response';
+  }
+  if (!body.includes('Otero')) return 'missing Otero shell';
+  if (!body.includes('/_next/static/')) return 'missing Next.js assets';
+  if (lang && !body.includes(`<html lang="${lang}"`)) return `missing html lang=${lang}`;
+  return null;
 }
 
 const checks = [
@@ -57,8 +71,7 @@ const checks = [
     label: 'health',
     check({ response, body }) {
       if (response.status !== 200) return `status ${response.status}`;
-      const payload = json({ body });
-      if (!payload?.ok) return 'missing ok:true';
+      if (!json(body)?.ok) return 'missing ok:true';
       return null;
     },
   },
@@ -67,9 +80,85 @@ const checks = [
     label: 'open journals',
     check({ response, body }) {
       if (response.status !== 200) return `status ${response.status}`;
-      const payload = json({ body });
+      const payload = json(body);
       if (!Array.isArray(payload?.journals)) return 'missing journals array';
       if (payload.journals.length !== 11) return `${payload.journals.length} journals`;
+      return null;
+    },
+  },
+  {
+    path: '/en',
+    label: 'English shell',
+    check: (result) => htmlCheck(result, { lang: 'en' }),
+  },
+  {
+    path: '/en/library',
+    label: 'English library',
+    check: (result) => htmlCheck(result, { lang: 'en' }),
+  },
+  {
+    path: '/zh-CN/library',
+    label: 'Chinese library',
+    check: (result) => htmlCheck(result, { lang: 'zh-CN' }),
+  },
+  {
+    path: '/en/dashboard',
+    label: 'dashboard',
+    check: (result) => htmlCheck(result, { lang: 'en' }),
+  },
+  {
+    path: '/',
+    label: 'root locale redirect',
+    check({ response, location }) {
+      if (![307, 308].includes(response.status)) return `status ${response.status}`;
+      if (new URL(location, base).pathname !== '/en') return `redirects to ${location}`;
+      return null;
+    },
+  },
+  {
+    path: '/workbench/library?year=2020',
+    label: 'legacy workbench redirect',
+    check({ response, location }) {
+      if (response.status !== 308) return `status ${response.status}`;
+      const target = new URL(location, base);
+      if (`${target.pathname}${target.search}` !== '/en/library?year=2020') {
+        return `redirects to ${location}`;
+      }
+      return null;
+    },
+  },
+  {
+    path: '/en/docs',
+    label: 'docs canonical redirect',
+    check({ response, location }) {
+      if (response.status !== 307) return `status ${response.status}`;
+      if (new URL(location, base).pathname !== '/en/docs/api') return `redirects to ${location}`;
+      return null;
+    },
+  },
+  {
+    path: '/en/items/UNKNOWNKEY',
+    label: 'missing item',
+    check({ response, body }) {
+      if (response.status !== 404) return `status ${response.status}`;
+      if (!/404|not found/i.test(body)) return 'missing not-found page';
+      return null;
+    },
+  },
+  {
+    path: '/en/authors/999999999',
+    label: 'missing author',
+    check({ response, body }) {
+      if (response.status !== 404) return `status ${response.status}`;
+      if (!/404|not found/i.test(body)) return 'missing not-found page';
+      return null;
+    },
+  },
+  {
+    path: '/en/docs/unknown',
+    label: 'unknown docs route',
+    check({ response }) {
+      if (response.status !== 404) return `status ${response.status}`;
       return null;
     },
   },
@@ -91,6 +180,7 @@ const checks = [
     check({ response, body }) {
       if (response.status !== 200) return `status ${response.status}`;
       if (!body.includes('npx skills add')) return 'missing skills install command';
+      if (!body.includes('/en/library')) return 'missing localized library link';
       return null;
     },
   },
@@ -99,27 +189,12 @@ const checks = [
     label: 'sitemap',
     check({ response, body }) {
       if (response.status !== 200) return `status ${response.status}`;
-      if (!body.includes('/library')) return 'missing library URL';
+      if (!body.includes('/en/library')) return 'missing English library URL';
+      if (!body.includes('/zh-CN/library')) return 'missing Chinese library URL';
       return null;
     },
   },
 ];
-
-if (requireWorkbench) {
-  checks.push({
-    path: '/workbench/library',
-    label: 'workbench',
-    check({ response, body }) {
-      if (response.status !== 200) return `status ${response.status}`;
-      if (!/text\/html/i.test(response.headers.get('content-type') || '')) {
-        return 'not an HTML response';
-      }
-      if (!body.includes('/_next/static/')) return 'missing Next.js assets';
-      if (!/workbench/i.test(body)) return 'missing workbench payload';
-      return null;
-    },
-  });
-}
 
 try {
   for (const check of checks) {

@@ -277,9 +277,10 @@ jobs:
         run: npm --prefix web-mui run lint
 
       - name: Build
-        env:
-          OTERO_WORKBENCH_ENABLED: '1'
-        run: npm --prefix web-mui run build
+        run: |
+          npm --prefix web-mui run build:workbench-css
+          git diff --exit-code -- web-mui/app/workbench.css
+          npm --prefix web-mui run build
 
   docker:
     name: Docker image
@@ -377,7 +378,7 @@ jobs:
         run: test -f /tmp/otero-contract.pid && kill "$(cat /tmp/otero-contract.pid)" || true
 
   smoke:
-    name: Smoke (/health, Open API, workbench)
+    name: Smoke (/health, Open API, locales, 404)
     runs-on: ubuntu-latest
 
     services:
@@ -424,9 +425,7 @@ jobs:
           npm ci
           npm --prefix web-mui ci
 
-      - name: Build workbench assets and public site
-        env:
-          OTERO_WORKBENCH_ENABLED: '1'
+      - name: Build app styles and site
         run: |
           npm --prefix web-mui run build:workbench-css
           git diff --exit-code -- web-mui/app/workbench.css
@@ -443,7 +442,7 @@ jobs:
             /tmp/otero-go > /tmp/otero-go.log 2>&1 &
           GO_PID=$!
 
-          OTERO_WORKBENCH_ENABLED=1 OTERO_GO_ORIGIN=http://127.0.0.1:8090 \
+          OTERO_GO_ORIGIN=http://127.0.0.1:8090 \
             npm --prefix web-mui run start > /tmp/otero-next.log 2>&1 &
           NEXT_PID=$!
 

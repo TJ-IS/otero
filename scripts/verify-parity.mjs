@@ -93,7 +93,6 @@ const cases = [
   { path: '/api/admin/reconcile', auth: true },
   { path: '/api/admin/accounts?pageSize=2', auth: true },
   { path: '/api/admin/logs?path=%2F__parity_no_logs__', auth: true },
-  { path: '/workbench/library' },
   { path: '/api/journals' },
   { path: '/api/items?pageSize=2' },
   { path: '/api/admin/health' },

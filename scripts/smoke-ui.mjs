@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Browser smoke test for the public Next site and the workbench bridge.
+ * Browser smoke test for the locale-first Next.js application shell.
  *
  * It drives headless Chrome through the DevTools protocol, checks that each
  * route renders meaningful content without hydration errors, and stores
@@ -251,6 +251,28 @@ async function typeInto(cdp, selector, text) {
   if (!focused) return null;
   await cdp.send('Input.insertText', { text });
   await sleep(1_000);
+  const value = await evaluate(
+    cdp,
+    `document.querySelector(${JSON.stringify(selector)})?.value ?? null`,
+  );
+  if (value === text) return value;
+
+  await evaluate(
+    cdp,
+    `(() => {
+      const element = document.querySelector(${JSON.stringify(selector)});
+      if (!element) return false;
+      const prototype =
+        element instanceof HTMLTextAreaElement
+          ? HTMLTextAreaElement.prototype
+          : HTMLInputElement.prototype;
+      Object.getOwnPropertyDescriptor(prototype, 'value')?.set?.call(element, ${JSON.stringify(text)});
+      element.dispatchEvent(new Event('input', { bubbles: true }));
+      element.dispatchEvent(new Event('change', { bubbles: true }));
+      return true;
+    })()`,
+  );
+  await sleep(1_000);
   return evaluate(cdp, `document.querySelector(${JSON.stringify(selector)})?.value ?? null`);
 }
 
@@ -349,14 +371,29 @@ async function main() {
     await cdp.send('Runtime.enable');
     await cdp.send('Page.enable');
 
-    await cdp.send('Page.navigate', { url: `${base}/` });
-    await waitForUrl(cdp, `${base}/`);
+    await cdp.send('Page.navigate', { url: `${base}/en` });
+    await waitForUrl(cdp, `${base}/en`);
     await waitForText(cdp, (text) => /Otero/.test(text) && text.length > 200, 15_000);
     if (session) {
+      await cdp.send('Page.addScriptToEvaluateOnNewDocument', {
+        source: `try {
+          localStorage.setItem('otero:auth:v1', ${JSON.stringify(session.token)});
+        } catch {}`,
+      });
       await evaluate(
         cdp,
         `localStorage.setItem('otero:auth:v1', ${JSON.stringify(session.token)}); true`,
       );
+      await cdp.send('Page.reload');
+      await waitForUrl(cdp, `${base}/en`);
+      const restored = await waitForText(
+        cdp,
+        (text) => /Otero/.test(text) && /Editable/.test(text),
+        15_000,
+      );
+      if (!/Editable/.test(restored)) {
+        throw new Error('wallet session did not restore in the browser');
+      }
     }
 
     const viewport = (width, height, mobile = false) =>
@@ -370,57 +407,47 @@ async function main() {
     const routes = [
       {
         name: 'home',
-        path: '/',
+        path: '/en',
         expect: (text) => /Otero/.test(text) && text.length > 200,
       },
       {
-        name: 'public-library',
-        path: '/library',
-        expect: (text) => /Library|Articles|items/i.test(text) && text.length > 200,
+        name: 'zh-home',
+        path: '/zh-CN',
+        expect: (text) => /Otero/.test(text) && text.length > 200,
       },
       {
-        name: 'public-search',
-        path: '/search?q=blockchain',
-        expect: (text) => /blockchain|Search|result/i.test(text) && text.length > 150,
-      },
-      {
-        name: 'public-docs',
-        path: '/docs/api',
-        expect: (text) => /API|endpoint|Open/i.test(text) && text.length > 200,
-      },
-      {
-        name: 'workbench-library',
-        path: '/workbench/library',
+        name: 'app-library',
+        path: '/en/library',
         expect: (text) =>
           /All items/.test(text) && (/No items yet/.test(text) || text.length > 1200),
         screenshot: true,
       },
       {
-        name: 'workbench-journals',
-        path: '/workbench/journals',
+        name: 'app-journals',
+        path: '/en/journals',
         expect: (text) => /MIS Quarterly/.test(text) && text.length > 500,
       },
       {
-        name: 'workbench-search',
-        path: '/workbench/search?q=blockchain',
+        name: 'app-search',
+        path: '/en/search?q=blockchain',
         expect: (text) => /No items found|blockchain/i.test(text) && /Search|result/i.test(text),
       },
       {
-        name: 'workbench-dashboard',
-        path: '/workbench/dashboard',
+        name: 'app-dashboard',
+        path: '/en/dashboard',
         expect: (text) =>
           /Overview/.test(text) && /AIS Basket coverage/.test(text) && text.length > 300,
         screenshot: true,
       },
       {
-        name: 'workbench-admin',
-        path: '/workbench/admin',
+        name: 'app-admin',
+        path: '/en/admin',
         expect: (text) => /Database & storage/.test(text) && text.length > 200,
         screenshot: true,
       },
       {
-        name: 'workbench-docs',
-        path: '/workbench/docs/api',
+        name: 'app-docs',
+        path: '/en/docs/api',
         expect: (text) => /API|endpoint/i.test(text) && text.length > 200,
       },
     ];
@@ -468,14 +495,14 @@ async function main() {
     exceptions = [];
     consoleErrors = [];
     await viewport(1440, 1000);
-    await cdp.send('Page.navigate', { url: `${base}/workbench/library` });
-    await waitForUrl(cdp, `${base}/workbench/library`);
+    await cdp.send('Page.navigate', { url: `${base}/en/library` });
+    await waitForUrl(cdp, `${base}/en/library`);
     await waitForSelector(cdp, 'input[placeholder*="Search title"]', 10_000);
     const typed = await typeInto(cdp, 'input[placeholder*="Search title"]', 'blockchain');
     const interactiveOk = typed === 'blockchain' && exceptions.length === 0;
     if (!interactiveOk) failed++;
     console.log(
-      `${interactiveOk ? 'PASS' : 'FAIL'} workbench-search-input value=${JSON.stringify(typed)}`,
+      `${interactiveOk ? 'PASS' : 'FAIL'} app-library-search-input value=${JSON.stringify(typed)}`,
     );
     for (const error of exceptions.slice(0, 2)) {
       console.log(`  exception: ${error.replace(/\s+/g, ' ').slice(0, 900)}`);
@@ -484,8 +511,8 @@ async function main() {
     exceptions = [];
     consoleErrors = [];
     await viewport(1440, 1000);
-    await cdp.send('Page.navigate', { url: `${base}/workbench/library` });
-    await waitForUrl(cdp, `${base}/workbench/library`);
+    await cdp.send('Page.navigate', { url: `${base}/en/library` });
+    await waitForUrl(cdp, `${base}/en/library`);
     await waitForText(cdp, (value) => /All items/.test(value) && value.length > 300);
     const hasRow = await waitForSelector(cdp, '[data-key]', 5_000);
     const selectedRowKey = hasRow
@@ -517,7 +544,7 @@ async function main() {
       await sleep(300);
       try {
         const shot = await cdp.send('Page.captureScreenshot', { format: 'png' });
-        saveScreenshot(shot.data, 'workbench-detail');
+        saveScreenshot(shot.data, 'app-item-detail');
       } catch {}
     }
     const exportClicked = await clickSelector(cdp, 'button[title="Export BibTeX"]');
@@ -526,7 +553,7 @@ async function main() {
       await sleep(300);
       try {
         const shot = await cdp.send('Page.captureScreenshot', { format: 'png' });
-        saveScreenshot(shot.data, 'workbench-export');
+        saveScreenshot(shot.data, 'app-item-export');
       } catch {}
     }
     const exportCloseClicked = exportOpened
@@ -590,7 +617,7 @@ async function main() {
     console.log(
       `${
         selectedRowKey ? (detailOk ? 'PASS' : 'FAIL') : 'SKIP'
-      } workbench-detail-dialog row=${selectedRowKey} tabs=${detailTabs.count}/${detailTabs.selected} export=${exportOpened}`,
+      } app-item-detail-dialog row=${selectedRowKey} tabs=${detailTabs.count}/${detailTabs.selected} export=${exportOpened}`,
     );
     for (const error of fatalDetailExceptions.slice(0, 3)) {
       console.log(`  exception: ${error.replace(/\s+/g, ' ').slice(0, 900)}`);
@@ -598,8 +625,8 @@ async function main() {
 
     exceptions = [];
     consoleErrors = [];
-    await cdp.send('Page.navigate', { url: `${base}/workbench/admin/duplicates` });
-    await waitForUrl(cdp, `${base}/workbench/admin/duplicates`);
+    await cdp.send('Page.navigate', { url: `${base}/en/admin/duplicates` });
+    await waitForUrl(cdp, `${base}/en/admin/duplicates`);
     await waitForText(
       cdp,
       (value) => /Full scan/.test(value) && /Query by fields/.test(value),
@@ -640,7 +667,7 @@ async function main() {
     );
     try {
       const shot = await cdp.send('Page.captureScreenshot', { format: 'png' });
-      saveScreenshot(shot.data, 'workbench-duplicates-tabs');
+      saveScreenshot(shot.data, 'app-admin-duplicates-tabs');
     } catch {}
     await evaluate(
       cdp,
@@ -692,7 +719,7 @@ async function main() {
       tabAfterKey.selected[1] === 'false';
     if (!tabsOk) failed++;
     console.log(
-      `${tabsOk ? 'PASS' : 'FAIL'} workbench-tabs labels=${(tabSwitch.labels || []).join('|')} click=${tabAfter.selected.join(',')} arrows=${tabAfterKey.selected.join(',')}`,
+      `${tabsOk ? 'PASS' : 'FAIL'} app-admin-duplicates-tabs labels=${(tabSwitch.labels || []).join('|')} click=${tabAfter.selected.join(',')} arrows=${tabAfterKey.selected.join(',')}`,
     );
 
     const fixture = await getFixtureItem();
@@ -709,8 +736,8 @@ async function main() {
           ]),
         ); true`,
       );
-      await cdp.send('Page.navigate', { url: `${base}/workbench/items/${fixture.key}` });
-      await waitForUrl(cdp, `${base}/workbench/items/${fixture.key}`);
+      await cdp.send('Page.navigate', { url: `${base}/en/items/${fixture.key}` });
+      await waitForUrl(cdp, `${base}/en/items/${fixture.key}`);
       const text = await waitForText(
         cdp,
         (value) => value.length > 300 && (!fixture.title || value.includes(fixture.title)),
@@ -722,9 +749,7 @@ async function main() {
         exceptions.length === 0 &&
         text.length > 300;
       if (!ok) failed++;
-      console.log(
-        `${ok ? 'PASS' : 'FAIL'} workbench-item /workbench/items/${fixture.key} chars=${text.length}`,
-      );
+      console.log(`${ok ? 'PASS' : 'FAIL'} app-item /en/items/${fixture.key} chars=${text.length}`);
       for (const error of exceptions.slice(0, 2)) {
         console.log(`  exception: ${error.replace(/\s+/g, ' ').slice(0, 900)}`);
       }
@@ -740,7 +765,7 @@ async function main() {
         await sleep(300);
         try {
           const shot = await cdp.send('Page.captureScreenshot', { format: 'png' });
-          saveScreenshot(shot.data, 'workbench-chat-confirm');
+          saveScreenshot(shot.data, 'app-item-chat-confirm');
         } catch {}
       }
       if (alertOpened) {
@@ -795,7 +820,7 @@ async function main() {
       const chatOk = chatOpen && alertOpened && alertPersisted && cancelClicked && alertGone;
       if (!chatOk) failed++;
       console.log(
-        `${chatOk ? 'PASS' : 'FAIL'} workbench-chat-confirm panel=${chatOpen} alert=${alertOpened} escape=${alertPersisted}`,
+        `${chatOk ? 'PASS' : 'FAIL'} app-item-chat-confirm panel=${chatOpen} alert=${alertOpened} escape=${alertPersisted}`,
       );
       for (const error of exceptions.slice(0, 2)) {
         console.log(`  exception: ${error.replace(/\s+/g, ' ').slice(0, 900)}`);
@@ -807,17 +832,17 @@ async function main() {
       }
       try {
         const shot = await cdp.send('Page.captureScreenshot', { format: 'png' });
-        saveScreenshot(shot.data, 'workbench-item');
+        saveScreenshot(shot.data, 'app-item');
       } catch {}
     } else {
-      console.log('SKIP workbench-item (no item in the seeded database)');
+      console.log('SKIP app-item (no item in the seeded database)');
     }
 
     if (fixture?.authorID) {
       exceptions = [];
       consoleErrors = [];
       await viewport(1440, 1000);
-      const authorPath = `/workbench/authors/${fixture.authorID}`;
+      const authorPath = `/en/authors/${fixture.authorID}`;
       await cdp.send('Page.navigate', { url: `${base}${authorPath}` });
       await waitForUrl(cdp, `${base}${authorPath}`);
       const text = await waitForText(
@@ -832,23 +857,23 @@ async function main() {
         exceptions.length === 0 &&
         text.length > 250;
       if (!ok) failed++;
-      console.log(`${ok ? 'PASS' : 'FAIL'} workbench-author ${authorPath} chars=${text.length}`);
+      console.log(`${ok ? 'PASS' : 'FAIL'} app-author ${authorPath} chars=${text.length}`);
       for (const error of exceptions.slice(0, 2)) {
         console.log(`  exception: ${error.replace(/\s+/g, ' ').slice(0, 900)}`);
       }
       try {
         const shot = await cdp.send('Page.captureScreenshot', { format: 'png' });
-        saveScreenshot(shot.data, 'workbench-author');
+        saveScreenshot(shot.data, 'app-author');
       } catch {}
     } else {
-      console.log('SKIP workbench-author (no creator in the seeded database)');
+      console.log('SKIP app-author (no creator in the seeded database)');
     }
 
     exceptions = [];
     consoleErrors = [];
     await viewport(390, 844, true);
-    await cdp.send('Page.navigate', { url: `${base}/workbench/library` });
-    await waitForUrl(cdp, `${base}/workbench/library`);
+    await cdp.send('Page.navigate', { url: `${base}/en/library` });
+    await waitForUrl(cdp, `${base}/en/library`);
     const mobileText = await waitForText(
       cdp,
       (value) => /All items/.test(value) && value.length > 100,
@@ -863,11 +888,11 @@ async function main() {
       horizontallyScrolling !== true;
     if (!mobileOk) failed++;
     console.log(
-      `${mobileOk ? 'PASS' : 'FAIL'} workbench-mobile /workbench/library chars=${mobileText.length} overflow=${horizontallyScrolling}`,
+      `${mobileOk ? 'PASS' : 'FAIL'} app-mobile-library /en/library chars=${mobileText.length} overflow=${horizontallyScrolling}`,
     );
     try {
       const shot = await cdp.send('Page.captureScreenshot', { format: 'png' });
-      saveScreenshot(shot.data, 'workbench-mobile');
+      saveScreenshot(shot.data, 'app-mobile-library');
     } catch {}
 
     cdp.close();
