@@ -101,5 +101,30 @@
     "noRetryable": "No failed tasks to retry",
     "bulkRequeued": "Re-queued {{count}} failed tasks (will submit at throttle rate)",
     "bulkRetryFailed": "Bulk retry failed: {{message}}"
+  },
+  "workbench": {
+    "collections": "Collections",
+    "collection": "Collection",
+    "newItem": "New item",
+    "createdCollection": "Collection created.",
+    "addedToCollection": "Article added to the collection.",
+    "deletedCollection": "Collection moved to trash.",
+    "allCollections": "All items",
+    "collectionName": "New collection name",
+    "createNested": "Create subcollection",
+    "createCollection": "Create collection",
+    "addSelected": "Add to a collection",
+    "delete": "Delete collection",
+    "confirmDelete": "Move “{{name}}” to trash?",
+    "close": "Close",
+    "showItems": "Show items",
+    "save": "Create item",
+    "titleRequired": "Enter a title.",
+    "noJournal": "Without a journal",
+    "date": "Publication date",
+    "journal": "Journal",
+    "chooseCollection": "Choose a collection",
+    "noCollections": "Create a collection from the library toolbar first.",
+    "add": "Add"
   }
 }

@@ -52,13 +52,23 @@ export function SiteHeader({ className, actions }) {
         {t('skipToContent')}
       </a>
       <div className="mx-auto flex h-14 w-full max-w-page items-center gap-3 px-4 sm:px-6 lg:px-8">
-        <Link
-          to="/"
-          className="flex shrink-0 items-center text-foreground transition-colors hover:text-brand"
-          aria-label={t('brandHome')}
-        >
-          <span className="font-display text-xl font-semibold">Otero</span>
-        </Link>
+        {import.meta.env.MODE === 'workbench' ? (
+          <a
+            href="/"
+            className="shrink-0 font-display text-xl font-semibold text-foreground"
+            aria-label={t('brandHome')}
+          >
+            Otero
+          </a>
+        ) : (
+          <Link
+            to="/"
+            className="flex shrink-0 items-center text-foreground transition-colors hover:text-brand"
+            aria-label={t('brandHome')}
+          >
+            <span className="font-display text-xl font-semibold">Otero</span>
+          </Link>
+        )}
 
         <DropdownMenu>
           <DropdownMenuTrigger asChild>

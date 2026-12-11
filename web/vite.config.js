@@ -2,7 +2,10 @@ import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 import path from 'node:path';
 
-export default defineConfig({
+const workbenchBase = '/workbench/';
+
+export default defineConfig(({ mode }) => ({
+  base: mode === 'workbench' ? workbenchBase : '/',
   plugins: [react()],
   resolve: {
     alias: {
@@ -28,7 +31,7 @@ export default defineConfig({
     },
   },
   build: {
-    outDir: 'dist',
+    outDir: mode === 'workbench' ? 'build/workbench' : 'dist',
     emptyOutDir: true,
   },
-});
+}));

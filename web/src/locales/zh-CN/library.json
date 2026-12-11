@@ -101,5 +101,30 @@
     "noRetryable": "没有可重试的失败任务",
     "bulkRequeued": "已重新入队 {{count}} 个失败任务（将按节流速率提交）",
     "bulkRetryFailed": "批量重试失败: {{message}}"
+  },
+  "workbench": {
+    "collections": "文献集合",
+    "collection": "集合",
+    "newItem": "新建条目",
+    "createdCollection": "已创建集合。",
+    "addedToCollection": "已将条目加入集合。",
+    "deletedCollection": "已将集合移入回收站。",
+    "allCollections": "所有条目",
+    "collectionName": "新集合名称",
+    "createNested": "新建子集合",
+    "createCollection": "新建集合",
+    "addSelected": "加入集合",
+    "delete": "删除集合",
+    "confirmDelete": "将「{{name}}」移入回收站？",
+    "close": "关闭",
+    "showItems": "查看条目",
+    "save": "新建条目",
+    "titleRequired": "请输入标题。",
+    "noJournal": "无期刊",
+    "date": "出版日期",
+    "journal": "期刊",
+    "chooseCollection": "选择集合",
+    "noCollections": "请先在文献库工具栏新建集合。",
+    "add": "加入"
   }
 }

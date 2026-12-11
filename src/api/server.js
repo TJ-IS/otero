@@ -72,6 +72,18 @@ export function buildApp() {
   app.use('/api', merkleRouter);
   app.use('/api', chatRouter);
 
+  const workbenchDist = process.env.OTERO_WORKBENCH_DIST;
+  if (workbenchDist) {
+    const directory = path.resolve(workbenchDist);
+    const index = path.join(directory, 'index.html');
+    app.use('/workbench', (_req, res, next) => {
+      res.set('X-Robots-Tag', 'noindex, nofollow');
+      next();
+    });
+    app.use('/workbench', express.static(directory, { index: false, redirect: false }));
+    app.get(/^\/workbench(?:\/[^.]*)?$/, (_req, res) => res.sendFile(index));
+  }
+
   // Serve built Vite assets when present. Disable the automatic index.html so
   // HTML navigations go through spaSeoFallback (meta + crawlable body inject).
   if (fs.existsSync(WEB_DIST)) {
@@ -95,6 +107,6 @@ export async function startServer({ port, host } = {}) {
     console.log(`Otero API listening on http://${listenHost}:${listenPort}`);
   });
   startFullTextWorker();
-  await recoverSubmittingOnStartup();
+  if (config.mineru.tokens.length) await recoverSubmittingOnStartup();
   return server;
 }

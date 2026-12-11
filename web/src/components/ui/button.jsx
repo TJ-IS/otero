@@ -1,4 +1,5 @@
 import * as React from 'react';
+import MuiButton from '@mui/material/Button';
 import { Slot } from '@radix-ui/react-slot';
 import { cva } from 'class-variance-authority';
 
@@ -31,6 +32,35 @@ const buttonVariants = cva(
 );
 
 const Button = React.forwardRef(({ className, variant, size, asChild = false, ...props }, ref) => {
+  if (import.meta.env.MODE === 'workbench' && !asChild) {
+    const muiVariant = {
+      default: 'contained',
+      destructive: 'contained',
+      outline: 'outlined',
+      secondary: 'outlined',
+      ghost: 'text',
+      link: 'text',
+    }[variant || 'default'];
+    return (
+      <MuiButton
+        ref={ref}
+        variant={muiVariant}
+        color={variant === 'destructive' ? 'error' : 'primary'}
+        size={size === 'sm' || size === 'lg' ? (size === 'lg' ? 'large' : 'small') : 'medium'}
+        sx={{
+          minWidth: 0,
+          height: size === 'sm' ? 32 : size === 'lg' ? 40 : 36,
+          px: size === 'icon' ? 0 : undefined,
+          width: size === 'icon' ? 36 : undefined,
+          gap: 0.75,
+          whiteSpace: 'nowrap',
+          '& svg': { flexShrink: 0 },
+        }}
+        className={cn('motion-press', className)}
+        {...props}
+      />
+    );
+  }
   const Comp = asChild ? Slot : 'button';
   return <Comp className={cn(buttonVariants({ variant, size, className }))} ref={ref} {...props} />;
 });

@@ -108,6 +108,7 @@ export const LibraryToolbar = memo(function LibraryToolbar({
   onSelectItem,
   total,
   loading,
+  tools,
 }) {
   const { t } = useTranslation(['library', 'common']);
   const internalRef = useRef(null);
@@ -335,6 +336,7 @@ export const LibraryToolbar = memo(function LibraryToolbar({
         </div>
       </div>
 
+      {tools && <div className="flex flex-wrap gap-2">{tools}</div>}
       {canEdit ? (
         <MineruTaskLog open={logOpen} onOpenChange={setLogOpen} onSelectItem={onSelectItem} />
       ) : null}

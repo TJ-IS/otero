@@ -19,8 +19,8 @@ async function req(path, opts = {}) {
     headers.Authorization = `Bearer ${authToken}`;
   }
   const res = await fetch(BASE + path, {
-    headers,
     ...opts,
+    headers,
   });
   if (!res.ok) {
     let detail;
@@ -149,8 +149,8 @@ export const api = {
   },
 
   // Collections
-  listCollections() {
-    return req('/api/collections').then((r) => r.collections);
+  listCollections(options) {
+    return req('/api/collections', options).then((r) => r.collections);
   },
   getCollection(key) {
     return req(`/api/collections/${key}`);

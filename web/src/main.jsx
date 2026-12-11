@@ -15,13 +15,19 @@ import './i18n';
 import App from './App.jsx';
 import { AuthProvider } from './contexts/AuthContext.jsx';
 import './index.css';
+import { WorkbenchTheme } from './components/WorkbenchTheme.jsx';
+
+const WorkbenchRoot = import.meta.env.MODE === 'workbench' ? WorkbenchTheme : React.Fragment;
+if (import.meta.env.MODE === 'workbench') document.documentElement.dataset.oteroWorkbench = '';
 
 ReactDOM.createRoot(document.getElementById('root')).render(
   <React.StrictMode>
     <ThemeProvider attribute="class" defaultTheme="system" enableSystem>
       <AuthProvider>
-        <BrowserRouter>
-          <App />
+        <BrowserRouter basename={import.meta.env.BASE_URL.replace(/\/$/, '') || '/'}>
+          <WorkbenchRoot>
+            <App />
+          </WorkbenchRoot>
         </BrowserRouter>
       </AuthProvider>
     </ThemeProvider>

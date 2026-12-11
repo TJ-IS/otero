@@ -1,4 +1,6 @@
-import { memo, Suspense, lazy, useEffect, useMemo, useState } from 'react';
+import { copyText } from '@/lib/clipboard';
+import { memo, Suspense, lazy, useEffect, useMemo, useState, useId } from 'react';
+import { CollectionAdder } from '@/components/LibraryWorkbench';
 import { Link } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { ScrollArea } from '@/components/ui/scroll-area';
@@ -166,15 +168,17 @@ function fieldHref(name, value) {
 
 const Field = memo(function Field({ name, value, onChange, multiline, readOnly }) {
   const { t } = useTranslation('item');
+  const id = useId();
   const href = useMemo(() => fieldHref(name, value), [name, value]);
   return (
     <div className={FULL_WIDTH_FIELDS.has(name) ? 'col-span-2' : ''}>
-      <Label className="text-xs text-muted-foreground">
+      <Label htmlFor={id} className="text-xs text-muted-foreground">
         {t(`field.${name}`, { defaultValue: name })}
       </Label>
       <div className="relative mt-1">
         {multiline ? (
           <Textarea
+            id={id}
             value={value || ''}
             onChange={(e) => onChange(e.target.value)}
             readOnly={readOnly}
@@ -182,6 +186,7 @@ const Field = memo(function Field({ name, value, onChange, multiline, readOnly }
           />
         ) : (
           <Input
+            id={id}
             value={value || ''}
             onChange={(e) => onChange(e.target.value)}
             readOnly={readOnly}
@@ -223,7 +228,7 @@ function ExportModal({ open, onOpenChange, format, content }) {
 
   const copy = async () => {
     try {
-      await navigator.clipboard.writeText(content);
+      await copyText(content);
       setCopied(true);
       setTimeout(() => setCopied(false), 2000);
       toast.success(t('detail.copiedClipboard'));
@@ -733,6 +738,9 @@ export const ItemDetail = memo(function ItemDetail({
             </Button>
           )}
         </div>
+        {import.meta.env.MODE === 'workbench' && canEdit && (
+          <CollectionAdder key={itemKey} itemKey={itemKey} />
+        )}
       </div>
 
       <Tabs

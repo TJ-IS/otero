@@ -97,6 +97,36 @@
   }
 }
 
+@layer base {
+  :root[data-otero-workbench] {
+    --background: 53 31% 95%;
+    --foreground: 152 21% 14%;
+    --card: 45 100% 98%;
+    --popover: 45 100% 98%;
+    --popover-foreground: 152 21% 14%;
+    --primary: 159 35% 24%;
+    --brand: 159 35% 24%;
+    --ring: 159 35% 24%;
+    --border: 90 15% 84%;
+    --accent: 91 18% 90%;
+  }
+
+  :root[data-otero-workbench].dark {
+    --background: 150 18% 13%;
+    --foreground: 51 27% 94%;
+    --card: 149 17% 18%;
+    --popover: 149 17% 18%;
+    --popover-foreground: 51 27% 94%;
+    --primary: 154 24% 71%;
+    --primary-foreground: 150 18% 13%;
+    --brand: 154 24% 71%;
+    --brand-foreground: 150 18% 13%;
+    --ring: 154 24% 71%;
+    --border: 146 12% 26%;
+    --accent: 147 15% 22%;
+  }
+}
+
 @layer utilities {
   @media (hover: hover) and (pointer: fine) {
     .motion-press {

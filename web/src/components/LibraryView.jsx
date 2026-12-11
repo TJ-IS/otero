@@ -17,6 +17,7 @@ import { toast } from 'sonner';
 import { ItemTable } from '@/components/ItemTable';
 import { ItemDetail } from '@/components/ItemDetail';
 import { LibraryToolbar } from '@/components/LibraryToolbar';
+import { LibraryWorkbench } from '@/components/LibraryWorkbench';
 import { ItemDetailDialog } from '@/components/ItemDetailDialog';
 import { ITEM_TYPE_LABELS } from '@/lib/items';
 import { useAuth } from '@/contexts/AuthContext';
@@ -48,12 +49,14 @@ export function LibraryView() {
     search: null,
     year: parseYearParam(searchParams.get('year')),
   }));
-  const [selectedKey, setSelectedKey] = useState(null);
+  const initialItemKey = searchParams.get('item');
+  const requestedItemKey = /^[a-z0-9]{8}$/i.test(initialItemKey || '') ? initialItemKey : null;
+  const [selectedKey, setSelectedKey] = useState(requestedItemKey);
   const [itemsVersion, setItemsVersion] = useState(0);
   const [journalsVersion, setJournalsVersion] = useState(0);
   const [tableStatus, setTableStatus] = useState({ total: 0, loading: true });
 
-  const [detailOpen, setDetailOpen] = useState(false);
+  const [detailOpen, setDetailOpen] = useState(Boolean(requestedItemKey));
   const [detailDirty, setDetailDirty] = useState(false);
   const [confirmSwitchTarget, setConfirmSwitchTarget] = useState(null);
 
@@ -179,6 +182,15 @@ export function LibraryView() {
           onSelectItem={onSelect}
           total={tableStatus.total}
           loading={tableStatus.loading}
+          tools={
+            import.meta.env.MODE === 'workbench' && (
+              <LibraryWorkbench
+                filter={filter}
+                onFilterChange={onFilterChange}
+                onItemCreated={(item) => onImported({ parent: item })}
+              />
+            )
+          }
         />
         <ItemTable
           filter={filter}
