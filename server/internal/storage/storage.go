@@ -31,6 +31,8 @@ type Store interface {
 	Open(ctx context.Context, objectName string) (io.ReadCloser, int64, error)
 	// List returns the object names below a directory prefix.
 	List(ctx context.Context, prefix string) ([]string, error)
+	// ListInfo returns object names and sizes below a directory prefix.
+	ListInfo(ctx context.Context, prefix string) ([]ObjectInfo, error)
 	// Put writes one object, creating parent directories as needed.
 	Put(ctx context.Context, objectName string, src io.Reader, size int64) error
 	// Delete removes one object; a missing object is not an error.
@@ -39,6 +41,14 @@ type Store interface {
 	DeletePrefix(ctx context.Context, prefix string) error
 	// Kind identifies the backend for diagnostics ("filesystem" or "s3").
 	Kind() string
+	// BucketExists checks remote storage (always true for filesystem).
+	BucketExists(ctx context.Context) (bool, error)
+}
+
+// ObjectInfo is one stored object with the size reconciliation needs.
+type ObjectInfo struct {
+	Name string
+	Size int64
 }
 
 // ObjectPathForKey mirrors storagePathForKey(): "<key[:2]>/<key>.<ext>".
@@ -134,6 +144,9 @@ func (f *filesystem) List(ctx context.Context, prefix string) ([]string, error) 
 		return nil, err
 	}
 	defer root.Close()
+	if prefix == "" {
+		prefix = "."
+	}
 	var names []string
 	err = fs.WalkDir(root.FS(), prefix, func(name string, entry fs.DirEntry, err error) error {
 		if name == prefix && errors.Is(err, fs.ErrNotExist) {
@@ -152,6 +165,44 @@ func (f *filesystem) List(ctx context.Context, prefix string) ([]string, error) 
 	})
 	return names, err
 }
+
+func (f *filesystem) ListInfo(ctx context.Context, prefix string) ([]ObjectInfo, error) {
+	root, err := os.OpenRoot(f.root)
+	if errors.Is(err, fs.ErrNotExist) {
+		return []ObjectInfo{}, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	defer root.Close()
+	if prefix == "" {
+		prefix = "."
+	}
+	out := []ObjectInfo{}
+	err = fs.WalkDir(root.FS(), prefix, func(name string, entry fs.DirEntry, err error) error {
+		if name == prefix && errors.Is(err, fs.ErrNotExist) {
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		if !entry.Type().IsRegular() {
+			return nil
+		}
+		info, err := entry.Info()
+		if err != nil {
+			return err
+		}
+		out = append(out, ObjectInfo{Name: name, Size: info.Size()})
+		return nil
+	})
+	return out, err
+}
+
+func (f *filesystem) BucketExists(context.Context) (bool, error) { return true, nil }
 
 func (f *filesystem) Put(_ context.Context, objectName string, src io.Reader, _ int64) error {
 	if !validObjectName(objectName) {
@@ -245,13 +296,38 @@ func (s *s3Store) Open(ctx context.Context, objectName string) (io.ReadCloser, i
 
 func (s *s3Store) List(ctx context.Context, prefix string) ([]string, error) {
 	var names []string
-	for obj := range s.client.ListObjects(ctx, s.bucket, minio.ListObjectsOptions{Prefix: strings.TrimSuffix(prefix, "/") + "/", Recursive: true}) {
+	objectPrefix := strings.TrimSuffix(prefix, "/")
+	if objectPrefix != "" {
+		objectPrefix += "/"
+	}
+	for obj := range s.client.ListObjects(ctx, s.bucket, minio.ListObjectsOptions{Prefix: objectPrefix, Recursive: true}) {
 		if obj.Err != nil {
 			return nil, obj.Err
 		}
 		names = append(names, obj.Key)
 	}
 	return names, ctx.Err()
+}
+
+func (s *s3Store) ListInfo(ctx context.Context, prefix string) ([]ObjectInfo, error) {
+	out := []ObjectInfo{}
+	objectPrefix := strings.TrimSuffix(prefix, "/")
+	if objectPrefix != "" {
+		objectPrefix += "/"
+	}
+	for obj := range s.client.ListObjects(ctx, s.bucket, minio.ListObjectsOptions{
+		Prefix: objectPrefix, Recursive: true,
+	}) {
+		if obj.Err != nil {
+			return nil, obj.Err
+		}
+		out = append(out, ObjectInfo{Name: obj.Key, Size: obj.Size})
+	}
+	return out, ctx.Err()
+}
+
+func (s *s3Store) BucketExists(ctx context.Context) (bool, error) {
+	return s.client.BucketExists(ctx, s.bucket)
 }
 
 func (s *s3Store) Put(ctx context.Context, objectName string, src io.Reader, size int64) error {

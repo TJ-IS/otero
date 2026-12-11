@@ -4,21 +4,20 @@ package config
 import (
 	"fmt"
 	"net"
-	"net/url"
 	"os"
 	"path/filepath"
 	"sort"
 	"strconv"
 	"strings"
+	"time"
 )
 
 // Config holds every setting the server needs at startup.
 type Config struct {
-	DatabaseURL      string
-	Host             string
-	Port             int
-	PublicBaseURL    string
-	OperationsOrigin *url.URL
+	DatabaseURL   string
+	Host          string
+	Port          int
+	PublicBaseURL string
 
 	AuthSecret       string
 	AuthTTLSec       int64
@@ -32,13 +31,17 @@ type Config struct {
 	StorageRoot    string
 	StorageOverlay string
 	S3Endpoint     string
+	S3Port         int
 	S3AccessKey    string
 	S3SecretKey    string
 	S3Bucket       string
 	S3Region       string
 	S3UseSSL       bool
 
-	MinerU MinerUConfig
+	MinerU      MinerUConfig
+	LLM         LLMConfig
+	Chat        ChatConfig
+	Recognizers RecognizerConfig
 }
 
 // MinerUConfig mirrors the Node MinerU client and worker settings.
@@ -60,6 +63,31 @@ type MinerUConfig struct {
 	SubmitMaxRetries  int
 	SubmitRetryBaseMS int
 	SubmitRetryMaxMS  int
+}
+
+// LLMConfig mirrors config.llm.
+type LLMConfig struct {
+	APIKey           string
+	BaseURL          string
+	Model            string
+	Timeout          time.Duration
+	MaxMarkdownChars int
+}
+
+// ChatConfig mirrors config.chat.
+type ChatConfig struct {
+	MaxMarkdownChars   int
+	Timeout            time.Duration
+	MaxHistoryMessages int
+}
+
+// RecognizerConfig mirrors config.recognizers.
+type RecognizerConfig struct {
+	CrossrefURL    string
+	ArxivURL       string
+	OpenLibraryURL string
+	UserAgent      string
+	Timeout        time.Duration
 }
 
 // Load reads configuration from the environment. DATABASE_URL is required.
@@ -95,15 +123,6 @@ func Load() (*Config, error) {
 		base = "https://ais-basket.xyz"
 	}
 
-	var operations *url.URL
-	if raw := os.Getenv("OTERO_OPERATIONS_ORIGIN"); raw != "" {
-		var err error
-		operations, err = url.Parse(raw)
-		if err != nil || (operations.Scheme != "http" && operations.Scheme != "https") || operations.Host == "" || operations.User != nil || (operations.Path != "" && operations.Path != "/") || operations.RawQuery != "" || operations.Fragment != "" {
-			return nil, fmt.Errorf("OTERO_OPERATIONS_ORIGIN must be an HTTP origin")
-		}
-	}
-
 	// Whitelist entries are lowercased, mirroring config.auth.editorWhitelist.
 	var whitelist []string
 	for _, part := range strings.Split(os.Getenv("OTERO_EDITOR_WHITELIST"), ",") {
@@ -117,7 +136,6 @@ func Load() (*Config, error) {
 		Host:             host,
 		Port:             port,
 		PublicBaseURL:    base,
-		OperationsOrigin: operations,
 		AuthSecret:       envOr("OTERO_AUTH_SECRET", "dev-insecure-secret"),
 		AuthTTLSec:       envInt64("OTERO_AUTH_JWT_TTL_SEC", 60*60*24*7),
 		NonceTTLSec:      envInt64("OTERO_AUTH_NONCE_TTL_SEC", 300),
@@ -127,8 +145,9 @@ func Load() (*Config, error) {
 
 		StorageType:    envOr("STORAGE_TYPE", "filesystem"),
 		StorageOverlay: os.Getenv("OTERO_STORAGE_OVERLAY_DIR"),
-		StorageRoot:    envOr("OTERO_STORAGE_DIR", filepath.Join(projectRoot(), "data", "storage")),
+		StorageRoot:    absolutePath(envOr("OTERO_STORAGE_DIR", filepath.Join(projectRoot(), "data", "storage"))),
 		S3Endpoint:     os.Getenv("S3_ENDPOINT"),
+		S3Port:         envInt("S3_PORT", 0),
 		S3AccessKey:    os.Getenv("S3_ACCESS_KEY"),
 		S3SecretKey:    os.Getenv("S3_SECRET_KEY"),
 		S3Bucket:       envOr("S3_BUCKET", "otero-pdfs"),
@@ -150,6 +169,25 @@ func Load() (*Config, error) {
 			SubmitRetryBaseMS: envInt("OTERO_MINERU_SUBMIT_RETRY_BASE_MS", 2000),
 			SubmitRetryMaxMS:  envInt("OTERO_MINERU_SUBMIT_RETRY_MAX_MS", 60000),
 		},
+		LLM: LLMConfig{
+			APIKey:           os.Getenv("OPENAI_API_KEY"),
+			BaseURL:          envOr("OPENAI_BASE_URL", "https://api.deepseek.com/v1"),
+			Model:            envOr("OPENAI_MODEL", "deepseek-v4-flash"),
+			Timeout:          time.Duration(envInt("OTERO_LLM_TIMEOUT_MS", 90000)) * time.Millisecond,
+			MaxMarkdownChars: envInt("OTERO_LLM_MAX_CHARS", 16000),
+		},
+		Chat: ChatConfig{
+			MaxMarkdownChars:   envInt("OTERO_CHAT_MAX_CHARS", 12000),
+			Timeout:            time.Duration(envInt("OTERO_CHAT_TIMEOUT_MS", 120000)) * time.Millisecond,
+			MaxHistoryMessages: envInt("OTERO_CHAT_MAX_HISTORY", 20),
+		},
+		Recognizers: RecognizerConfig{
+			CrossrefURL:    envOr("OTERO_CROSSREF_URL", "https://api.crossref.org/works/"),
+			ArxivURL:       envOr("OTERO_ARXIV_URL", "http://export.arxiv.org/api/query"),
+			OpenLibraryURL: envOr("OTERO_OPENLIBRARY_URL", "https://openlibrary.org/api/books"),
+			UserAgent:      envOr("OTERO_RECOGNIZER_USER_AGENT", "Otero/0.1 (https://example.com/otero; mailto:otero@example.com)"),
+			Timeout:        time.Duration(envInt("OTERO_RECOGNIZER_TIMEOUT_MS", 15000)) * time.Millisecond,
+		},
 	}, nil
 }
 
@@ -158,6 +196,14 @@ func envOr(key, def string) string {
 		return v
 	}
 	return def
+}
+
+func absolutePath(value string) string {
+	absolute, err := filepath.Abs(value)
+	if err != nil {
+		return value
+	}
+	return absolute
 }
 
 func envInt64(key string, def int64) int64 {

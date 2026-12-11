@@ -3,16 +3,20 @@ package httpapi
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"log/slog"
 	"net/http"
-	"net/url"
+	"sync"
+	"time"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/go-chi/chi/v5/middleware"
 
 	"github.com/TJ-IS/otero-go/internal/auth"
+	"github.com/TJ-IS/otero-go/internal/config"
 	"github.com/TJ-IS/otero-go/internal/fulltext"
+	"github.com/TJ-IS/otero-go/internal/llm"
 	"github.com/TJ-IS/otero-go/internal/merkle"
 	"github.com/TJ-IS/otero-go/internal/storage"
 	"github.com/TJ-IS/otero-go/internal/store"
@@ -27,9 +31,20 @@ type Server struct {
 	nonces          *auth.NonceStore
 	pdfSigner       *auth.PDFSigner
 	editorWhitelist []string
-	operations      http.Handler
 	merkle          *merkle.Tree
 	fullText        *fulltext.Service
+	llm             *llm.Client
+	llmCfg          config.LLMConfig
+	chatCfg         config.ChatConfig
+	databaseURL     string
+	storageAdmin    AdminStorageConfig
+	startedAt       time.Time
+
+	reconcileMu       sync.Mutex
+	reconcileCache    *adminReconcileCacheEntry
+	reconcileInFlight *adminReconcileCall
+
+	adminReconcileRunner func(context.Context) (any, error)
 }
 
 // Options carries the runtime configuration the HTTP layer needs.
@@ -41,8 +56,11 @@ type Options struct {
 	PDFURLTTLSec     int64
 	EditorWhitelist  []string
 	Objects          storage.Store
-	OperationsOrigin *url.URL
 	FullText         *fulltext.Service
+	LLM              config.LLMConfig
+	Chat             config.ChatConfig
+	DatabaseURL      string
+	StorageAdmin     AdminStorageConfig
 }
 
 // New builds the HTTP handler.
@@ -62,11 +80,13 @@ func New(st *store.Store, log *slog.Logger, opts Options) http.Handler {
 		editorWhitelist: opts.EditorWhitelist,
 		merkle:          merkle.New(),
 		fullText:        opts.FullText,
+		llm:             llm.New(opts.LLM.BaseURL, opts.LLM.APIKey, opts.LLM.Model, opts.LLM.Timeout),
+		llmCfg:          opts.LLM,
+		chatCfg:         opts.Chat,
+		databaseURL:     opts.DatabaseURL,
+		storageAdmin:    opts.StorageAdmin,
+		startedAt:       time.Now(),
 	}
-	if opts.OperationsOrigin != nil {
-		s.operations = operationsProxy(opts.OperationsOrigin)
-	}
-
 	r := chi.NewRouter()
 	r.Use(middleware.Recoverer)
 	r.Use(middleware.RealIP)
@@ -89,6 +109,7 @@ func New(st *store.Store, log *slog.Logger, opts Options) http.Handler {
 	})
 	r.Get("/api/journals", s.getInternalJournals)
 	s.registerWorkbenchRoutes(r)
+	s.registerAdminRoutes(r)
 
 	r.Route("/api/open/v1", func(r chi.Router) {
 		r.Get("/journals", s.getJournals)
@@ -117,49 +138,14 @@ func New(st *store.Store, log *slog.Logger, opts Options) http.Handler {
 	r.Get("/.well-known/skills/index.json", s.getAgentSkillsIndex)
 
 	r.NotFound(func(w http.ResponseWriter, r *http.Request) {
-		if s.operations != nil && shouldProxyToOperations(r.URL.Path) {
-			s.operations.ServeHTTP(w, r)
-			return
-		}
 		notFoundHTML(w, r.Method, r.URL.RequestURI())
 	})
 	r.MethodNotAllowed(func(w http.ResponseWriter, r *http.Request) {
-		if s.operations != nil && shouldProxyToOperations(r.URL.Path) {
-			s.operations.ServeHTTP(w, r)
-			return
-		}
 		// Matches editorWriteGate: any non-GET to /api/* without auth is 401.
 		writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "unauthorized"})
 	})
 
 	return r
-}
-
-// proxyOperations forwards a request that has not been migrated yet.
-func (s *Server) proxyOperations(w http.ResponseWriter, r *http.Request) {
-	if s.operations == nil {
-		writeJSON(w, http.StatusNotFound, map[string]string{"error": "not found"})
-		return
-	}
-	s.operations.ServeHTTP(w, r)
-}
-
-// Operations routes are migrated in bounded groups. This list prevents an
-// unknown URL under /api from being forwarded accidentally.
-func shouldProxyToOperations(path string) bool {
-	if path == "/workbench" || len(path) > len("/workbench/") && path[:len("/workbench/")] == "/workbench/" {
-		return true
-	}
-	for _, prefix := range []string{
-		"/api/admin", "/api/authors", "/api/activity", "/api/collections",
-		"/api/extract", "/api/fulltext", "/api/import", "/api/items",
-		"/api/journals", "/api/merkle", "/api/stats",
-	} {
-		if path == prefix || len(path) > len(prefix) && path[:len(prefix)+1] == prefix+"/" {
-			return true
-		}
-	}
-	return false
 }
 
 func (s *Server) accessLog(next http.Handler) http.Handler {

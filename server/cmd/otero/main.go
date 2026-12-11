@@ -16,6 +16,7 @@ import (
 	"github.com/TJ-IS/otero-go/internal/config"
 	"github.com/TJ-IS/otero-go/internal/fulltext"
 	"github.com/TJ-IS/otero-go/internal/httpapi"
+	"github.com/TJ-IS/otero-go/internal/metadata"
 	"github.com/TJ-IS/otero-go/internal/storage"
 	"github.com/TJ-IS/otero-go/internal/store"
 )
@@ -34,6 +35,11 @@ func run(log *slog.Logger) error {
 	if err != nil {
 		return err
 	}
+	metadata.CrossrefBaseURL = cfg.Recognizers.CrossrefURL
+	metadata.ArxivURL = cfg.Recognizers.ArxivURL
+	metadata.OpenLibraryURL = cfg.Recognizers.OpenLibraryURL
+	metadata.UserAgent = cfg.Recognizers.UserAgent
+	metadata.RecognizerTimeout = cfg.Recognizers.Timeout
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
@@ -80,8 +86,15 @@ func run(log *slog.Logger) error {
 			PDFURLTTLSec:     cfg.PDFURLTTLSec,
 			EditorWhitelist:  cfg.EditorWhitelist,
 			Objects:          objects,
-			OperationsOrigin: cfg.OperationsOrigin,
 			FullText:         fullTextService,
+			LLM:              cfg.LLM,
+			Chat:             cfg.Chat,
+			DatabaseURL:      cfg.DatabaseURL,
+			StorageAdmin: httpapi.AdminStorageConfig{
+				Type: cfg.StorageType, Root: cfg.StorageRoot, Endpoint: cfg.S3Endpoint,
+				Port: cfg.S3Port, UseSSL: cfg.S3UseSSL, Region: cfg.S3Region,
+				Bucket: cfg.S3Bucket, AccessKey: cfg.S3AccessKey, SecretKey: cfg.S3SecretKey,
+			},
 		}),
 		ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout:       30 * time.Second,

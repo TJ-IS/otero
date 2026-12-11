@@ -28,6 +28,10 @@ type authInfo struct {
 // rejects; downstream handlers decide.
 func (s *Server) optionalAuth(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if s.store == nil {
+			next.ServeHTTP(w, r)
+			return
+		}
 		if hdr := r.Header.Get("Authorization"); strings.HasPrefix(hdr, "Bearer ") {
 			if claims, err := s.tokens.Verify(strings.TrimPrefix(hdr, "Bearer ")); err == nil {
 				// Re-read the account so a role change takes effect at once,
@@ -52,24 +56,12 @@ func (s *Server) optionalAuth(next http.Handler) http.Handler {
 // requireEditor ports requireEditor(): 401 when anonymous, 403 when signed in
 // without the admin role.
 func (s *Server) requireEditor(next http.HandlerFunc) http.HandlerFunc {
-	return func(w http.ResponseWriter, r *http.Request) {
-		info := authFrom(r.Context())
-		if info == nil {
-			writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "unauthorized"})
-			return
-		}
-		if !info.CanEdit {
-			writeJSON(w, http.StatusForbidden, map[string]string{"error": "not an editor"})
-			return
-		}
-		next(w, r)
-	}
+	return s.requireEditorMiddleware(next).ServeHTTP
 }
 
 // editorWriteGate mirrors the Node middleware: every mutating /api request is
 // editor-only except the auth, activity beacon, Merkle verification, and chat
-// endpoints. Applying this centrally also covers routes that still fall
-// through to the operations service.
+// endpoints.
 func (s *Server) editorWriteGate(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.Method {

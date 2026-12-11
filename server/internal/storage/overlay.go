@@ -12,7 +12,8 @@ import (
 	"strings"
 )
 
-// overlay reads the same local copy and deletion markers as the operations service.
+// overlay reads the same local copy and deletion markers as the Node storage
+// service this backend replaced.
 type overlay struct {
 	remote  Store
 	local   *filesystem
@@ -73,6 +74,27 @@ func (o *overlay) List(ctx context.Context, prefix string) ([]string, error) {
 		}
 	}
 	return names, nil
+}
+
+func (o *overlay) ListInfo(ctx context.Context, prefix string) ([]ObjectInfo, error) {
+	names, err := o.List(ctx, prefix)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]ObjectInfo, 0, len(names))
+	for _, name := range names {
+		reader, size, err := o.Open(ctx, name)
+		if err != nil {
+			continue
+		}
+		_ = reader.Close()
+		out = append(out, ObjectInfo{Name: name, Size: size})
+	}
+	return out, nil
+}
+
+func (o *overlay) BucketExists(ctx context.Context) (bool, error) {
+	return o.remote.BucketExists(ctx)
 }
 
 func (o *overlay) Put(ctx context.Context, name string, src io.Reader, size int64) error {

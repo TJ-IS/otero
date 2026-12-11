@@ -17,9 +17,7 @@ import (
 	"github.com/TJ-IS/otero-go/internal/store"
 )
 
-// registerWorkbenchRoutes installs the native legacy API. Routes that are not
-// registered yet fall through to the operations service via NotFound /
-// MethodNotAllowed, which lets the migration move one endpoint group at a time.
+// registerWorkbenchRoutes installs the native legacy/workbench API.
 func (s *Server) registerWorkbenchRoutes(r chi.Router) {
 	r.Route("/api/items", func(r chi.Router) {
 		r.Get("/", s.getInternalItems)
@@ -27,6 +25,11 @@ func (s *Server) registerWorkbenchRoutes(r chi.Router) {
 		r.Get("/export", s.exportInternalItems)
 		r.Get("/keys", s.getInternalItemKeys)
 		r.Get("/{key}/export", s.exportInternalItem)
+		r.Post("/{key}/crossref", s.postItemCrossref)
+		r.Post("/{key}/extract", s.postItemExtract)
+		r.Post("/{key}/extract/apply", s.postItemExtractApply)
+		r.Post("/{key}/calibrate", s.postItemCalibrate)
+		r.Post("/{key}/chat", s.postItemChat)
 		r.Get("/{key}/attachments", s.getInternalItemAttachments)
 		r.Get("/{key}/pdf-url", s.getInternalItemPDFURL)
 		r.Get("/{key}/fulltext", s.getInternalFullText)
@@ -45,6 +48,9 @@ func (s *Server) registerWorkbenchRoutes(r chi.Router) {
 		r.Delete("/{key}", s.deleteCollection)
 		r.Post("/{key}/items", s.addCollectionItem)
 	})
+
+	r.Post("/api/extract/batch", s.postExtractBatch)
+	r.Post("/api/import/pdf", s.postImportPDF)
 
 	r.Route("/api/stats", func(r chi.Router) {
 		r.Get("/overview", s.getInternalStatsOverview)
