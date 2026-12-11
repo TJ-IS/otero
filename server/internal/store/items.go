@@ -84,6 +84,7 @@ type ListItemsOptions struct {
 	IncludeDeleted bool
 	TopLevelOnly   bool
 	CreatorID      *int
+	Collection     string
 	// SortField/SortDir default to dateModified/desc on the internal API; the
 	// open API always asks for date/desc.
 	SortField string
@@ -185,6 +186,13 @@ func (s *Store) listItemsCore(ctx context.Context, opts ListItemsOptions) (*Arti
 
 	if opts.CreatorID != nil {
 		where = append(where, creatorItemPredicate(p.add(*opts.CreatorID)))
+	}
+	if opts.Collection != "" {
+		where = append(where, fmt.Sprintf(`EXISTS (
+      SELECT 1 FROM "collectionItems" ci
+      JOIN collections c ON c."collectionID" = ci."collectionID"
+      WHERE ci."itemID" = i."itemID" AND c.key = %s
+    )`, p.add(opts.Collection)))
 	}
 
 	// type filter (exact itemType match, unlike the open API's EXISTS form)
@@ -641,6 +649,13 @@ func (s *Store) countOpenArticles(ctx context.Context, opts ListItemsOptions, id
 	}
 	if opts.CreatorID != nil {
 		where = append(where, creatorItemPredicate(p.add(*opts.CreatorID)))
+	}
+	if opts.Collection != "" {
+		where = append(where, fmt.Sprintf(`EXISTS (
+      SELECT 1 FROM "collectionItems" ci
+      JOIN collections c ON c."collectionID" = ci."collectionID"
+      WHERE ci."itemID" = i."itemID" AND c.key = %s
+    )`, p.add(opts.Collection)))
 	}
 	joins := []string{}
 

@@ -59,11 +59,47 @@ func (s *Server) requireEditor(next http.HandlerFunc) http.HandlerFunc {
 			return
 		}
 		if !info.CanEdit {
-			writeJSON(w, http.StatusForbidden, map[string]string{"error": "editor role required"})
+			writeJSON(w, http.StatusForbidden, map[string]string{"error": "not an editor"})
 			return
 		}
 		next(w, r)
 	}
+}
+
+// editorWriteGate mirrors the Node middleware: every mutating /api request is
+// editor-only except the auth, activity beacon, Merkle verification, and chat
+// endpoints. Applying this centrally also covers routes that still fall
+// through to the operations service.
+func (s *Server) editorWriteGate(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.Method {
+		case http.MethodGet, http.MethodHead, http.MethodOptions:
+			next.ServeHTTP(w, r)
+			return
+		}
+		path := r.URL.Path
+		if path != "/api" && !strings.HasPrefix(path, "/api/") {
+			next.ServeHTTP(w, r)
+			return
+		}
+		if strings.HasPrefix(path, "/api/auth") ||
+			strings.HasPrefix(path, "/api/merkle/verify") ||
+			strings.HasPrefix(path, "/api/activity") ||
+			isPublicChatWrite(path) {
+			next.ServeHTTP(w, r)
+			return
+		}
+		s.requireEditor(next.ServeHTTP)(w, r)
+	})
+}
+
+func isPublicChatWrite(path string) bool {
+	rest, ok := strings.CutPrefix(path, "/api/items/")
+	if !ok {
+		return false
+	}
+	parts := strings.Split(rest, "/")
+	return len(parts) == 2 && parts[0] != "" && parts[1] == "chat"
 }
 
 // getNonce serves GET /api/auth/nonce.

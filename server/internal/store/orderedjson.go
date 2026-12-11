@@ -41,6 +41,27 @@ func (o *OrderedObject) Get(key string) (string, bool) {
 	return v, ok
 }
 
+// Delete removes a key while preserving the order of the remaining keys.
+func (o *OrderedObject) Delete(key string) {
+	if _, ok := o.values[key]; !ok {
+		return
+	}
+	delete(o.values, key)
+	for i, k := range o.keys {
+		if k == key {
+			o.keys = append(o.keys[:i], o.keys[i+1:]...)
+			break
+		}
+	}
+}
+
+// Keys returns the insertion-ordered key list.
+func (o *OrderedObject) Keys() []string {
+	out := make([]string, len(o.keys))
+	copy(out, o.keys)
+	return out
+}
+
 // MarshalJSON writes keys in insertion order.
 func (o *OrderedObject) MarshalJSON() ([]byte, error) {
 	var buf bytes.Buffer

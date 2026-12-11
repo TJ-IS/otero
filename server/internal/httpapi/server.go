@@ -12,6 +12,7 @@ import (
 	"github.com/go-chi/chi/v5/middleware"
 
 	"github.com/TJ-IS/otero-go/internal/auth"
+	"github.com/TJ-IS/otero-go/internal/merkle"
 	"github.com/TJ-IS/otero-go/internal/storage"
 	"github.com/TJ-IS/otero-go/internal/store"
 )
@@ -25,6 +26,8 @@ type Server struct {
 	nonces          *auth.NonceStore
 	pdfSigner       *auth.PDFSigner
 	editorWhitelist []string
+	operations      http.Handler
+	merkle          *merkle.Tree
 }
 
 // Options carries the runtime configuration the HTTP layer needs.
@@ -54,6 +57,10 @@ func New(st *store.Store, log *slog.Logger, opts Options) http.Handler {
 		nonces:          auth.NewNonceStore(opts.NonceTTLSec),
 		pdfSigner:       auth.NewPDFSigner(pdfSecret, opts.PDFURLTTLSec),
 		editorWhitelist: opts.EditorWhitelist,
+		merkle:          merkle.New(),
+	}
+	if opts.OperationsOrigin != nil {
+		s.operations = operationsProxy(opts.OperationsOrigin)
 	}
 
 	r := chi.NewRouter()
@@ -62,35 +69,25 @@ func New(st *store.Store, log *slog.Logger, opts Options) http.Handler {
 	r.Use(s.accessLog)
 	// optionalAuth never rejects; it only attaches an identity when a valid
 	// Bearer token is present, matching the Node middleware order.
-	if opts.OperationsOrigin == nil {
-		r.Use(s.optionalAuth)
-	}
+	r.Use(s.optionalAuth)
+	r.Use(s.editorWriteGate)
 	r.Get("/health", func(w http.ResponseWriter, _ *http.Request) {
 		writeJSON(w, http.StatusOK, map[string]any{"ok": true, "version": "0.1.0"})
 	})
 
 	r.Get("/api/attachments/{key}/file", s.getAttachmentFile)
 	if opts.OperationsOrigin != nil {
-		operations := operationsProxy(opts.OperationsOrigin)
-		r.Handle("/workbench", operations)
-		r.Handle("/workbench/*", operations)
-		r.Handle("/api/attachments/{key}/fulltext/*", operations)
-		for _, route := range []string{"auth", "activity", "admin", "items", "collections", "journals", "authors", "stats", "import", "fulltext", "merkle"} {
-			r.Handle("/api/"+route, operations)
-			r.Handle("/api/"+route+"/*", operations)
-		}
+		r.Get("/api/attachments/{key}/fulltext/*", s.proxyOperations)
 	} else {
 		r.Get("/api/attachments/{key}/fulltext/*", s.getFullTextAsset)
-		r.Route("/api/auth", func(r chi.Router) {
-			r.Get("/nonce", s.getNonce)
-			r.Post("/verify", s.postVerify)
-			r.Get("/me", s.getMe)
-		})
-		r.Get("/api/journals", s.getInternalJournals)
-		r.Get("/api/items", s.getInternalItems)
-		r.Get("/api/stats/overview", s.getInternalStatsOverview)
-		r.Get("/api/stats/item-types", s.getInternalStatsItemTypes)
 	}
+	r.Route("/api/auth", func(r chi.Router) {
+		r.Get("/nonce", s.getNonce)
+		r.Post("/verify", s.postVerify)
+		r.Get("/me", s.getMe)
+	})
+	r.Get("/api/journals", s.getInternalJournals)
+	s.registerWorkbenchRoutes(r)
 
 	r.Route("/api/open/v1", func(r chi.Router) {
 		r.Get("/journals", s.getJournals)
@@ -119,14 +116,62 @@ func New(st *store.Store, log *slog.Logger, opts Options) http.Handler {
 	r.Get("/.well-known/skills/index.json", s.getAgentSkillsIndex)
 
 	r.NotFound(func(w http.ResponseWriter, r *http.Request) {
+		if s.operations != nil && shouldProxyToOperations(r.URL.Path) {
+			s.operations.ServeHTTP(w, r)
+			return
+		}
 		notFoundHTML(w, r.Method, r.URL.RequestURI())
 	})
 	r.MethodNotAllowed(func(w http.ResponseWriter, r *http.Request) {
+		if s.operations != nil && shouldProxyToOperations(r.URL.Path) {
+			s.operations.ServeHTTP(w, r)
+			return
+		}
 		// Matches editorWriteGate: any non-GET to /api/* without auth is 401.
 		writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "unauthorized"})
 	})
 
 	return r
+}
+
+// proxyOperations forwards a request that has not been migrated yet.
+func (s *Server) proxyOperations(w http.ResponseWriter, r *http.Request) {
+	if s.operations == nil {
+		writeJSON(w, http.StatusNotFound, map[string]string{"error": "not found"})
+		return
+	}
+	s.operations.ServeHTTP(w, r)
+}
+
+// Operations routes are migrated in bounded groups. This list prevents an
+// unknown URL under /api from being forwarded accidentally.
+func shouldProxyToOperations(path string) bool {
+	if path == "/workbench" || len(path) > len("/workbench/") && path[:len("/workbench/")] == "/workbench/" {
+		return true
+	}
+	if len(path) > len("/api/attachments/") && path[:len("/api/attachments/")] == "/api/attachments/" &&
+		containsSegment(path, "/fulltext/") {
+		return true
+	}
+	for _, prefix := range []string{
+		"/api/admin", "/api/authors", "/api/activity", "/api/collections",
+		"/api/extract", "/api/fulltext", "/api/import", "/api/items",
+		"/api/journals", "/api/merkle", "/api/stats",
+	} {
+		if path == prefix || len(path) > len(prefix) && path[:len(prefix)+1] == prefix+"/" {
+			return true
+		}
+	}
+	return false
+}
+
+func containsSegment(path, segment string) bool {
+	for i := 0; i+len(segment) <= len(path); i++ {
+		if path[i:i+len(segment)] == segment {
+			return true
+		}
+	}
+	return false
 }
 
 func (s *Server) accessLog(next http.Handler) http.Handler {

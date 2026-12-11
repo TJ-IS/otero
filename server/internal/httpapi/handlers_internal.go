@@ -100,6 +100,7 @@ func (s *Server) getInternalItems(w http.ResponseWriter, r *http.Request) {
 		IncludeDeleted: isEditor && isTrueFlag(r.URL.Query().Get("includeDeleted")),
 		// topLevel defaults to TRUE: only a literal false/0 turns it off.
 		TopLevelOnly: defaultTrue(r.URL.Query().Get("topLevel")),
+		Collection:   r.URL.Query().Get("collection"),
 		SortField:    defaultStr(r.URL.Query().Get("sortField"), "dateModified"),
 		SortDir:      defaultStr(r.URL.Query().Get("sortDir"), "desc"),
 	})
