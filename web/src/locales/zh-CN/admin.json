@@ -122,6 +122,7 @@
     "itemDeleted": "条目已删除"
   },
   "reconcile": {
+    "filesystem": "当前使用本地文件系统，无需与 R2 对账。",
     "title": "存储对账（PostgreSQL ↔ R2）",
     "rescan": "重新对账",
     "scanning": "正在分区扫描 R2...",

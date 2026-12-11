@@ -122,6 +122,7 @@
     "itemDeleted": "Item deleted"
   },
   "reconcile": {
+    "filesystem": "Filesystem storage does not require R2 reconciliation.",
     "title": "Storage reconcile (PostgreSQL ↔ R2)",
     "rescan": "Rescan",
     "scanning": "Scanning R2 by partition...",

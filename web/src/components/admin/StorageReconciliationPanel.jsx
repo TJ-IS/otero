@@ -233,7 +233,7 @@ export function StorageReconciliationPanel() {
       <div className="mx-auto max-w-page px-4 py-8 sm:px-6 lg:px-8">
         <Card>
           <CardContent className="flex items-center gap-3 p-6 text-sm text-muted-foreground">
-            <HardDrive className="size-5" /> {data.message}
+            <HardDrive className="size-5" /> {t('reconcile.filesystem')}
           </CardContent>
         </Card>
       </div>
