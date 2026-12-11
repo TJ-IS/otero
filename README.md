@@ -114,15 +114,15 @@ OTERO_HOST=127.0.0.1
 
 ## Go 与 MUI 重构
 
-Go 后端和 Next.js + MUI 提供公共文献站与完整管理工作台。Go 是唯一常驻 API 进程，Node 只负责数据库迁移和 seed。启动方式见 [`web-mui/README.md`](web-mui/README.md)。
+Go 后端和 Next.js + MUI 提供统一的 locale-first 文献站与管理台。公共页面、读者列表、仪表盘和 Admin 共用同一个站点外壳、导航、主题与语言切换。Go 是唯一常驻 API 进程，Node 只负责数据库迁移和 seed。启动方式见 [`web-mui/README.md`](web-mui/README.md)。
 
-Go 与 Next.js 启动后可用冒烟脚本验证同源入口（`/health`、Open API、SEO 与工作台）：
+Go 与 Next.js 启动后可用冒烟脚本验证同源入口（`/health`、Open API、双语页面、404、重定向与 SEO）：
 
 ```bash
 npm run smoke -- --base http://127.0.0.1:3100
 ```
 
-CI 会运行 Node 测试、Go 的 test/vet/build、Node/Go parity、Next/MUI 的 lint/build、
+CI 会运行 Node 测试、Go 的 test/vet/build、PostgreSQL 18 上的 Go 集成与 parity、Next/MUI 的 lint/build、
 Docker 镜像构建，以及这条冒烟链路。逐字节契约任务需要配置
 `OTERO_CONTRACT_DATABASE_URL`、`OTERO_CONTRACT_ADMIN_TOKEN` 和
 `OTERO_CONTRACT_AUTH_SECRET` 后才会执行。
@@ -210,14 +210,17 @@ node scripts/import-downloads-to-db.mjs --dry-run
 
 ### Web 路由
 
-| 路径                                   | 说明                          |
-| -------------------------------------- | ----------------------------- |
-| `/`、`/library`、`/journals`           | 公共文献站                    |
-| `/search`                              | 检索                          |
-| `/items/:key`、`/authors/:id`          | 条目与作者详情                |
-| `/dashboard`                           | 公共概览 / 时间线             |
-| `/workbench/library`、`/workbench/...` | 完整文献与管理工作台          |
-| `/workbench/dashboard`                 | 覆盖率 / 期刊 / 作者 / Merkle |
+| 路径                                            | 说明                              |
+| ----------------------------------------------- | --------------------------------- |
+| `/`、`/en`、`/zh-CN`                            | 根据语言偏好进入对应语言首页      |
+| `/{locale}/library`、`/{locale}/journals`       | 阅读列表、筛选与期刊浏览          |
+| `/{locale}/search`                              | 检索                              |
+| `/{locale}/items/:key`、`/{locale}/authors/:id` | 条目与作者详情                    |
+| `/{locale}/dashboard/*`                         | 概览、期刊、时间线、作者与 Merkle |
+| `/{locale}/admin/*`                             | 钱包登录后按权限访问管理功能      |
+| `/{locale}/docs/api`、`/{locale}/docs/agents`   | Open API 与 Agent skill 文档      |
+
+旧 `/workbench/*` 地址会以 `308` 永久重定向到对应的 `/{locale}/*`，查询参数保持不变。
 
 ## REST API（摘要）
 
