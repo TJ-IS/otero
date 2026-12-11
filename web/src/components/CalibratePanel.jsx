@@ -1,3 +1,4 @@
+import { copyText } from '@/lib/clipboard';
 import { memo, useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from './ui/dialog';
@@ -194,7 +195,7 @@ export const CalibratePanel = memo(function CalibratePanel({
 
   const copyDebug = async (key, text) => {
     try {
-      await navigator.clipboard.writeText(text || '');
+      await copyText(text || '');
       setCopiedKey(key);
       toast.success(t('common:copied'));
       setTimeout(() => setCopiedKey((k) => (k === key ? null : k)), 1500);

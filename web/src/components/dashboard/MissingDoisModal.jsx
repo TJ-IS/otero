@@ -1,3 +1,4 @@
+import { copyText } from '@/lib/clipboard';
 import { useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useVirtualizer } from '@tanstack/react-virtual';
@@ -76,7 +77,7 @@ export function MissingDoisModal({ open, onOpenChange, journal = null, year = nu
     const text = (deferredQuery ? filtered : dois).join('\n');
     if (!text) return;
     try {
-      await navigator.clipboard.writeText(text);
+      await copyText(text);
       setCopied(true);
       toast.success(
         t('missingDois.copiedCount', {
@@ -91,7 +92,7 @@ export function MissingDoisModal({ open, onOpenChange, journal = null, year = nu
 
   async function copyOne(doi) {
     try {
-      await navigator.clipboard.writeText(doi);
+      await copyText(doi);
       toast.success(t('missingDois.copiedOne'));
     } catch {
       toast.error(t('common:copyFailed'));

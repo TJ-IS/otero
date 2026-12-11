@@ -1,3 +1,4 @@
+import { copyText } from '@/lib/clipboard';
 import { memo, useCallback, useEffect, useMemo, useRef, useState, Suspense, lazy } from 'react';
 import { useParams, Link } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
@@ -230,11 +231,13 @@ export const ItemPage = memo(function ItemPage() {
   }, [isActive, refreshFulltext]);
 
   const copyLink = useCallback(() => {
-    navigator.clipboard.writeText(window.location.href).then(() => {
-      setCopied(true);
-      toast.success(t('page.linkCopied'));
-      setTimeout(() => setCopied(false), 1500);
-    });
+    copyText(window.location.href)
+      .then(() => {
+        setCopied(true);
+        toast.success(t('page.linkCopied'));
+        setTimeout(() => setCopied(false), 1500);
+      })
+      .catch(() => toast.error(t('common:copyFailed')));
   }, [t]);
 
   const scrollToHeading = useCallback((text) => {

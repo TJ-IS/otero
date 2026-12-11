@@ -1,4 +1,6 @@
+import { copyText } from '@/lib/clipboard';
 import { useState } from 'react';
+import { toast } from 'sonner';
 import { Wallet, LogOut, Copy, Check } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { useAuth } from '../contexts/AuthContext.jsx';
@@ -23,7 +25,14 @@ export function WalletButton() {
 
   if (!address) {
     return (
-      <Button variant="outline" size="sm" onClick={login} disabled={connecting} className="gap-1.5">
+      <Button
+        variant="outline"
+        size="sm"
+        onClick={() => login().catch((error) => toast.error(error.message))}
+        aria-label={t('connectWallet')}
+        disabled={connecting}
+        className="gap-1.5"
+      >
         <Wallet className="h-4 w-4" />
         <span className="hidden sm:inline">
           {connecting ? t('connecting') : t('connectWallet')}
@@ -34,7 +43,7 @@ export function WalletButton() {
 
   const handleCopy = async () => {
     try {
-      await navigator.clipboard.writeText(address);
+      await copyText(address);
       setCopied(true);
       setTimeout(() => setCopied(false), 1500);
     } catch {}

@@ -1,3 +1,4 @@
+import { copyText } from '@/lib/clipboard';
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Check, Copy, ExternalLink } from 'lucide-react';
@@ -6,10 +7,6 @@ import { toast } from 'sonner';
 import { cn } from '@/lib/utils';
 import { usePageMeta } from '@/hooks/usePageMeta';
 import { PageHeader } from '@/components/PageHeader';
-
-async function copyText(text) {
-  await navigator.clipboard.writeText(text);
-}
 
 function CodeBlock({ children, className }) {
   return (

@@ -1,3 +1,4 @@
+import { copyText } from '@/lib/clipboard';
 import { useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Copy } from 'lucide-react';
@@ -147,10 +148,6 @@ const ENDPOINTS = [
     curl: 'curl "$BASE/api/open/v1/SKILL.md"',
   },
 ];
-
-async function copyText(text) {
-  await navigator.clipboard.writeText(text);
-}
 
 function CodeBlock({ children, className }) {
   return (
