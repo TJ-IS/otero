@@ -9,10 +9,12 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"strings"
 	"syscall"
 	"time"
 
 	"github.com/TJ-IS/otero-go/internal/config"
+	"github.com/TJ-IS/otero-go/internal/fulltext"
 	"github.com/TJ-IS/otero-go/internal/httpapi"
 	"github.com/TJ-IS/otero-go/internal/storage"
 	"github.com/TJ-IS/otero-go/internal/store"
@@ -58,6 +60,16 @@ func run(log *slog.Logger) error {
 	}
 	log.Info("storage ready", "kind", objects.Kind())
 
+	fullTextService, err := fulltext.New(st, objects, log, fulltext.Options{
+		StorageRoot: cfg.StorageRoot,
+		UseS3:       strings.EqualFold(cfg.StorageType, "s3") || strings.EqualFold(cfg.StorageType, "minio"),
+		MinerU:      cfg.MinerU,
+	})
+	if err != nil {
+		return fmt.Errorf("init fulltext service: %w", err)
+	}
+	fullTextService.Start(ctx)
+
 	srv := &http.Server{
 		Addr: fmt.Sprintf("%s:%d", cfg.Host, cfg.Port),
 		Handler: httpapi.New(st, log, httpapi.Options{
@@ -69,6 +81,7 @@ func run(log *slog.Logger) error {
 			EditorWhitelist:  cfg.EditorWhitelist,
 			Objects:          objects,
 			OperationsOrigin: cfg.OperationsOrigin,
+			FullText:         fullTextService,
 		}),
 		ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout:       30 * time.Second,

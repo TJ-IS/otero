@@ -12,6 +12,7 @@ import (
 	"github.com/go-chi/chi/v5/middleware"
 
 	"github.com/TJ-IS/otero-go/internal/auth"
+	"github.com/TJ-IS/otero-go/internal/fulltext"
 	"github.com/TJ-IS/otero-go/internal/merkle"
 	"github.com/TJ-IS/otero-go/internal/storage"
 	"github.com/TJ-IS/otero-go/internal/store"
@@ -28,6 +29,7 @@ type Server struct {
 	editorWhitelist []string
 	operations      http.Handler
 	merkle          *merkle.Tree
+	fullText        *fulltext.Service
 }
 
 // Options carries the runtime configuration the HTTP layer needs.
@@ -40,6 +42,7 @@ type Options struct {
 	EditorWhitelist  []string
 	Objects          storage.Store
 	OperationsOrigin *url.URL
+	FullText         *fulltext.Service
 }
 
 // New builds the HTTP handler.
@@ -58,6 +61,7 @@ func New(st *store.Store, log *slog.Logger, opts Options) http.Handler {
 		pdfSigner:       auth.NewPDFSigner(pdfSecret, opts.PDFURLTTLSec),
 		editorWhitelist: opts.EditorWhitelist,
 		merkle:          merkle.New(),
+		fullText:        opts.FullText,
 	}
 	if opts.OperationsOrigin != nil {
 		s.operations = operationsProxy(opts.OperationsOrigin)

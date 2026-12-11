@@ -74,3 +74,33 @@ func (o *overlay) List(ctx context.Context, prefix string) ([]string, error) {
 	}
 	return names, nil
 }
+
+func (o *overlay) Put(ctx context.Context, name string, src io.Reader, size int64) error {
+	return o.local.Put(ctx, name, src, size)
+}
+
+func (o *overlay) Delete(_ context.Context, name string) error {
+	if !validObjectName(name) {
+		return nil
+	}
+	if err := o.local.Delete(context.Background(), name); err != nil {
+		return err
+	}
+	if err := os.MkdirAll(o.deleted, 0o755); err != nil {
+		return err
+	}
+	return os.WriteFile(filepath.Join(o.deleted, objectDigest(name)), nil, 0o644)
+}
+
+func (o *overlay) DeletePrefix(ctx context.Context, prefix string) error {
+	names, err := o.List(ctx, prefix)
+	if err != nil {
+		return err
+	}
+	for _, name := range names {
+		if err := o.Delete(ctx, name); err != nil {
+			return err
+		}
+	}
+	return nil
+}

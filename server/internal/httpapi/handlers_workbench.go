@@ -31,6 +31,8 @@ func (s *Server) registerWorkbenchRoutes(r chi.Router) {
 		r.Get("/{key}/pdf-url", s.getInternalItemPDFURL)
 		r.Get("/{key}/fulltext", s.getInternalFullText)
 		r.Get("/{key}/fulltext/structure", s.getInternalFullTextStructure)
+		r.Post("/{key}/fulltext/parse", s.parseInternalFullText)
+		r.Delete("/{key}/fulltext", s.deleteInternalFullText)
 		r.Get("/{key}", s.getInternalItem)
 		r.Patch("/{key}", s.updateInternalItem)
 		r.Delete("/{key}", s.deleteInternalItem)
@@ -71,6 +73,8 @@ func (s *Server) registerWorkbenchRoutes(r chi.Router) {
 
 	r.Route("/api/fulltext", func(r chi.Router) {
 		r.Get("/pending", s.getFullTextPending)
+		r.Post("/parse-batch", s.enqueueFullTextBatch)
+		r.Post("/retry-failed", s.retryFailedFullText)
 	})
 
 	r.Post("/api/activity/client", s.postClientActivity)

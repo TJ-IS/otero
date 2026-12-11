@@ -31,6 +31,12 @@ type Store interface {
 	Open(ctx context.Context, objectName string) (io.ReadCloser, int64, error)
 	// List returns the object names below a directory prefix.
 	List(ctx context.Context, prefix string) ([]string, error)
+	// Put writes one object, creating parent directories as needed.
+	Put(ctx context.Context, objectName string, src io.Reader, size int64) error
+	// Delete removes one object; a missing object is not an error.
+	Delete(ctx context.Context, objectName string) error
+	// DeletePrefix removes every object below prefix.
+	DeletePrefix(ctx context.Context, prefix string) error
 	// Kind identifies the backend for diagnostics ("filesystem" or "s3").
 	Kind() string
 }
@@ -147,6 +153,64 @@ func (f *filesystem) List(ctx context.Context, prefix string) ([]string, error) 
 	return names, err
 }
 
+func (f *filesystem) Put(_ context.Context, objectName string, src io.Reader, _ int64) error {
+	if !validObjectName(objectName) {
+		return fmt.Errorf("invalid object name")
+	}
+	root, err := openRootForWrite(f.root)
+	if err != nil {
+		return err
+	}
+	defer root.Close()
+	dir := path.Dir(objectName)
+	if dir != "." {
+		if err := root.MkdirAll(dir, 0o755); err != nil {
+			return err
+		}
+	}
+	file, err := root.Create(objectName)
+	if err != nil {
+		return err
+	}
+	if _, err := io.Copy(file, src); err != nil {
+		_ = file.Close()
+		return err
+	}
+	return file.Close()
+}
+
+func (f *filesystem) Delete(_ context.Context, objectName string) error {
+	if !validObjectName(objectName) {
+		return nil
+	}
+	root, err := os.OpenRoot(f.root)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	defer root.Close()
+	err = root.Remove(objectName)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil
+	}
+	return err
+}
+
+func (f *filesystem) DeletePrefix(ctx context.Context, prefix string) error {
+	names, err := f.List(ctx, prefix)
+	if err != nil {
+		return err
+	}
+	for _, name := range names {
+		if err := f.Delete(ctx, name); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 type s3Store struct {
 	client *minio.Client
 	bucket string
@@ -190,6 +254,34 @@ func (s *s3Store) List(ctx context.Context, prefix string) ([]string, error) {
 	return names, ctx.Err()
 }
 
+func (s *s3Store) Put(ctx context.Context, objectName string, src io.Reader, size int64) error {
+	if !validObjectName(objectName) {
+		return fmt.Errorf("invalid object name")
+	}
+	_, err := s.client.PutObject(ctx, s.bucket, objectName, src, size, minio.PutObjectOptions{})
+	return err
+}
+
+func (s *s3Store) Delete(ctx context.Context, objectName string) error {
+	if !validObjectName(objectName) {
+		return nil
+	}
+	return s.client.RemoveObject(ctx, s.bucket, objectName, minio.RemoveObjectOptions{})
+}
+
+func (s *s3Store) DeletePrefix(ctx context.Context, prefix string) error {
+	names, err := s.List(ctx, prefix)
+	if err != nil {
+		return err
+	}
+	for _, name := range names {
+		if err := s.Delete(ctx, name); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 // mapS3Error translates minio's "no such key" into ErrNotFound.
 func mapS3Error(err error) error {
 	if err == nil {
@@ -201,4 +293,17 @@ func mapS3Error(err error) error {
 		return ErrNotFound
 	}
 	return err
+}
+
+func validObjectName(name string) bool {
+	return name != "" && !strings.HasPrefix(name, "/") && !strings.Contains(name, `\`) &&
+		path.Clean(name) == name && name != "." && name != ".." &&
+		!strings.HasPrefix(name, "../") && !strings.Contains(name, "/../")
+}
+
+func openRootForWrite(rootPath string) (*os.Root, error) {
+	if err := os.MkdirAll(rootPath, 0o755); err != nil {
+		return nil, err
+	}
+	return os.OpenRoot(rootPath)
 }

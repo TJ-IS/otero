@@ -7,6 +7,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"sort"
 	"strconv"
 	"strings"
 )
@@ -36,6 +37,29 @@ type Config struct {
 	S3Bucket       string
 	S3Region       string
 	S3UseSSL       bool
+
+	MinerU MinerUConfig
+}
+
+// MinerUConfig mirrors the Node MinerU client and worker settings.
+type MinerUConfig struct {
+	Endpoint string
+	Tokens   []string
+
+	ModelVersion string
+
+	PollIntervalMS int
+	MaxConcurrent  int
+
+	EnableFormula bool
+	EnableTable   bool
+	Language      string
+
+	SubmitConcurrency int
+	SubmitIntervalMS  int
+	SubmitMaxRetries  int
+	SubmitRetryBaseMS int
+	SubmitRetryMaxMS  int
 }
 
 // Load reads configuration from the environment. DATABASE_URL is required.
@@ -110,6 +134,22 @@ func Load() (*Config, error) {
 		S3Bucket:       envOr("S3_BUCKET", "otero-pdfs"),
 		S3Region:       envOr("S3_REGION", "auto"),
 		S3UseSSL:       strings.EqualFold(os.Getenv("S3_USE_SSL"), "true"),
+
+		MinerU: MinerUConfig{
+			Endpoint:          envOr("OTERO_MINERU_ENDPOINT", "https://mineru.net"),
+			Tokens:            parseMineruTokens(environment()),
+			ModelVersion:      envOr("OTERO_MINERU_MODEL", "vlm"),
+			PollIntervalMS:    envInt("OTERO_MINERU_POLL_MS", 15000),
+			MaxConcurrent:     envInt("OTERO_MINERU_MAX_CONCURRENT", 3),
+			EnableFormula:     !strings.EqualFold(os.Getenv("OTERO_MINERU_FORMULA"), "false"),
+			EnableTable:       !strings.EqualFold(os.Getenv("OTERO_MINERU_TABLE"), "false"),
+			Language:          envOr("OTERO_MINERU_LANGUAGE", "ch"),
+			SubmitConcurrency: envInt("OTERO_MINERU_SUBMIT_CONCURRENCY", 2),
+			SubmitIntervalMS:  envInt("OTERO_MINERU_SUBMIT_INTERVAL_MS", 800),
+			SubmitMaxRetries:  envInt("OTERO_MINERU_SUBMIT_MAX_RETRIES", 5),
+			SubmitRetryBaseMS: envInt("OTERO_MINERU_SUBMIT_RETRY_BASE_MS", 2000),
+			SubmitRetryMaxMS:  envInt("OTERO_MINERU_SUBMIT_RETRY_MAX_MS", 60000),
+		},
 	}, nil
 }
 
@@ -127,6 +167,72 @@ func envInt64(key string, def int64) int64 {
 		}
 	}
 	return def
+}
+
+func envInt(key string, def int) int {
+	if raw := os.Getenv(key); raw != "" {
+		if n, err := strconv.Atoi(raw); err == nil {
+			return n
+		}
+	}
+	return def
+}
+
+func environment() map[string]string {
+	out := make(map[string]string)
+	for _, entry := range os.Environ() {
+		key, value, ok := strings.Cut(entry, "=")
+		if ok {
+			out[key] = value
+		}
+	}
+	return out
+}
+
+// parseMineruTokens collects primary, list, and numbered token variables in
+// the same order and with the same de-duplication as the Node implementation.
+func parseMineruTokens(env map[string]string) []string {
+	var out []string
+	seen := make(map[string]bool)
+	add := func(raw string) {
+		for _, part := range strings.FieldsFunc(raw, func(r rune) bool {
+			return r == ',' || r == ';' || r == ' ' || r == '\t' || r == '\n' || r == '\r'
+		}) {
+			token := strings.Trim(part, `"'`)
+			if token == "" || seen[token] {
+				continue
+			}
+			seen[token] = true
+			out = append(out, token)
+		}
+	}
+	add(env["OTERO_MINERU_TOKEN"])
+	add(env["OTERO_MINERU_TOKENS"])
+
+	type numbered struct {
+		index int
+		key   string
+	}
+	var keys []numbered
+	for key := range env {
+		if !strings.HasPrefix(key, "OTERO_MINERU_TOKEN_") {
+			continue
+		}
+		rawIndex := strings.TrimPrefix(key, "OTERO_MINERU_TOKEN_")
+		if rawIndex == "" {
+			continue
+		}
+		index, err := strconv.Atoi(rawIndex)
+		if err != nil || index < 0 {
+			continue
+		}
+		keys = append(keys, numbered{index: index, key: key})
+	}
+	sort.Slice(keys, func(i, j int) bool { return keys[i].index < keys[j].index })
+	for _, item := range keys {
+		add(env[item.key])
+	}
+	return out
 }
 
 // projectRoot walks up from the working directory looking for go.mod, so the

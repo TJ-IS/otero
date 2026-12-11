@@ -74,6 +74,15 @@ const cases = [
   { path: '/api/authors/graph?yearFrom=2025&yearTo=2020', auth: true },
   { path: '/api/merkle/root', auth: true },
   { path: '/api/fulltext/pending?pageSize=2', auth: true },
+  { path: '/api/fulltext/parse-batch', method: 'POST', auth: true, body: '{}' },
+  { path: '/api/fulltext/parse-batch', method: 'POST', auth: true, body: '{"keys":[]}' },
+  {
+    path: '/api/fulltext/parse-batch',
+    method: 'POST',
+    auth: true,
+    body: '{"keys":["UNKNOWN"]}',
+  },
+  { path: '/api/fulltext/retry-failed', method: 'POST', auth: true, body: '' },
   { path: '/api/attachments/UNKNOWN/fulltext/' },
   { path: '/api/attachments/UNKNOWN/fulltext/missing.md' },
   { path: '/workbench/library' },
@@ -200,6 +209,14 @@ async function main() {
     { path: '/api/items/{itemKey}/attachments', auth: true },
     { path: '/api/items/{itemKey}/fulltext', auth: true },
     { path: '/api/items/{itemKey}/fulltext/structure', auth: true },
+    { path: '/api/items/{itemKey}/fulltext/parse', method: 'POST', auth: true, body: '' },
+    { path: '/api/items/{itemKey}/fulltext', method: 'DELETE', auth: true },
+    {
+      path: '/api/fulltext/parse-batch',
+      method: 'POST',
+      auth: true,
+      body: JSON.stringify({ keys: ['{itemKey}'] }),
+    },
     { path: '/api/attachments/{itemKey}/fulltext/' },
     { path: '/api/attachments/{itemKey}/fulltext/missing.md' },
   ];
@@ -232,10 +249,13 @@ async function main() {
   }
   for (const testCase of dynamicCases) {
     let path = testCase.path;
+    let body = testCase.body;
     for (const [name, value] of Object.entries(replacements)) {
-      if (value) path = path.replaceAll(`{${name}}`, encodeURIComponent(value));
+      if (!value) continue;
+      path = path.replaceAll(`{${name}}`, encodeURIComponent(value));
+      if (body) body = body.replaceAll(`{${name}}`, value);
     }
-    cases.push({ ...testCase, path });
+    cases.push({ ...testCase, path, body });
   }
 
   const failures = [];
