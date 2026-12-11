@@ -19,8 +19,8 @@ const config = {
     config.resolve.modules = [appModules, 'node_modules'];
     config.resolve.alias = {
       ...config.resolve.alias,
-      '@': path.join(repoRoot, 'web', 'src'),
       '@/components/ui': path.join(repoRoot, 'web-mui', 'components', 'ui'),
+      '@': path.join(repoRoot, 'web', 'src'),
       'react-router': path.join(appModules, 'react-router'),
       'react-router-dom': path.join(appModules, 'react-router-dom'),
     };
