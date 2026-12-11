@@ -120,3 +120,226 @@ jobs:
 
       - name: Check formatting
         run: npm run format:check
+
+  go:
+    name: Go
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: server/go.mod
+          cache-dependency-path: server/go.sum
+
+      - name: Check formatting
+        run: test -z "$(gofmt -l .)"
+        working-directory: server
+
+      - name: Test
+        run: go test -mod=readonly ./...
+        working-directory: server
+
+      - name: Vet
+        run: go vet -mod=readonly ./...
+        working-directory: server
+
+      - name: Build
+        run: go build -mod=readonly ./...
+        working-directory: server
+
+  mui:
+    name: Next public site
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: web-mui/package-lock.json
+
+      - name: Install dependencies
+        run: npm ci --prefix web-mui
+
+      - name: Lint
+        run: npm --prefix web-mui run lint
+
+      - name: Build
+        env:
+          OTERO_WORKBENCH_ENABLED: '1'
+        run: npm --prefix web-mui run build
+
+  # The byte-exact snapshots need the database they were captured from.
+  # Configure OTERO_CONTRACT_DATABASE_URL and OTERO_CONTRACT_ADMIN_TOKEN to
+  # enable this job; without them it reports a notice and skips the comparison.
+  contract:
+    name: Contract (byte exact)
+    runs-on: ubuntu-latest
+    env:
+      CONTRACT_DATABASE_URL: ${{ secrets.OTERO_CONTRACT_DATABASE_URL }}
+      CONTRACT_ADMIN_TOKEN: ${{ secrets.OTERO_CONTRACT_ADMIN_TOKEN }}
+      CONTRACT_AUTH_SECRET: ${{ secrets.OTERO_CONTRACT_AUTH_SECRET || 'dev-insecure-secret' }}
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Detect baseline database
+        id: baseline
+        run: |
+          if [ -n "$CONTRACT_DATABASE_URL" ]; then
+            echo "enabled=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "enabled=false" >> "$GITHUB_OUTPUT"
+            echo "::notice title=Contract skipped::Set OTERO_CONTRACT_DATABASE_URL and OTERO_CONTRACT_ADMIN_TOKEN to run the byte-exact snapshots."
+          fi
+
+      - name: Set up Go
+        if: steps.baseline.outputs.enabled == 'true'
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: server/go.mod
+          cache-dependency-path: server/go.sum
+
+      - name: Set up Node.js
+        if: steps.baseline.outputs.enabled == 'true'
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Build Go server
+        if: steps.baseline.outputs.enabled == 'true'
+        run: go build -mod=readonly -o ../otero-contract ./cmd/otero
+        working-directory: server
+
+      - name: Start Go against the baseline database
+        if: steps.baseline.outputs.enabled == 'true'
+        env:
+          DATABASE_URL: ${{ env.CONTRACT_DATABASE_URL }}
+          OTERO_AUTH_SECRET: ${{ env.CONTRACT_AUTH_SECRET }}
+          OTERO_HOST: 127.0.0.1
+          OTERO_PORT: '8090'
+        run: |
+          ./otero-contract > /tmp/otero-contract.log 2>&1 &
+          echo $! > /tmp/otero-contract.pid
+          for _ in $(seq 1 30); do
+            if curl -fsS http://127.0.0.1:8090/health > /dev/null; then
+              exit 0
+            fi
+            sleep 1
+          done
+          cat /tmp/otero-contract.log
+          exit 1
+
+      - name: Verify snapshots
+        if: steps.baseline.outputs.enabled == 'true'
+        run: |
+          if [ -z "$CONTRACT_ADMIN_TOKEN" ]; then
+            echo "::error::OTERO_CONTRACT_ADMIN_TOKEN is required for the internal snapshots."
+            exit 1
+          fi
+          node scripts/verify-contract.mjs --base http://127.0.0.1:8090 --token "$CONTRACT_ADMIN_TOKEN"
+
+      - name: Stop Go server
+        if: always()
+        run: test -f /tmp/otero-contract.pid && kill "$(cat /tmp/otero-contract.pid)" || true
+
+  smoke:
+    name: Smoke (/health, Open API, workbench)
+    runs-on: ubuntu-latest
+
+    services:
+      postgres:
+        image: postgres:18-alpine
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: otero_smoke
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d otero_smoke"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
+    env:
+      DATABASE_URL: postgresql://postgres:postgres@localhost:5432/otero_smoke
+      OTERO_AUTH_SECRET: ci-test-secret
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            web/package-lock.json
+            web-mui/package-lock.json
+
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: server/go.mod
+          cache-dependency-path: server/go.sum
+
+      - name: Install dependencies
+        run: |
+          npm ci
+          npm --prefix web ci
+          npm --prefix web-mui ci
+
+      - name: Build workbench and public site
+        env:
+          OTERO_WORKBENCH_ENABLED: '1'
+        run: |
+          npm --prefix web run build:workbench
+          npm --prefix web-mui run build
+
+      - name: Run smoke test
+        run: |
+          set -euo pipefail
+          npm run migrate
+          npm run seed
+
+          OTERO_PORT=8091 OTERO_HOST=127.0.0.1 \
+            OTERO_WORKBENCH_DIST="$PWD/web/build/workbench" \
+            npm run serve > /tmp/otero-node.log 2>&1 &
+          NODE_PID=$!
+
+          (cd server && go build -mod=readonly -o /tmp/otero-go ./cmd/otero)
+          OTERO_PORT=8090 OTERO_HOST=127.0.0.1 \
+            OTERO_OPERATIONS_ORIGIN=http://127.0.0.1:8091 \
+            /tmp/otero-go > /tmp/otero-go.log 2>&1 &
+          GO_PID=$!
+
+          OTERO_WORKBENCH_ENABLED=1 OTERO_GO_ORIGIN=http://127.0.0.1:8090 \
+            npm --prefix web-mui run start > /tmp/otero-next.log 2>&1 &
+          NEXT_PID=$!
+
+          cleanup() {
+            kill "$NEXT_PID" "$GO_PID" "$NODE_PID" 2>/dev/null || true
+          }
+          trap cleanup EXIT
+
+          if ! npm run smoke -- --base http://127.0.0.1:3100 --timeout 90000; then
+            echo '--- Node ---'
+            tail -100 /tmp/otero-node.log || true
+            echo '--- Go ---'
+            tail -100 /tmp/otero-go.log || true
+            echo '--- Next ---'
+            tail -100 /tmp/otero-next.log || true
+            exit 1
+          fi
