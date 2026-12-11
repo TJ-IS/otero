@@ -54,9 +54,18 @@ const CASES = [
 
   // ---- 文章列表：单筛选器 ----
   { id: 'articles-journal-misq', path: '/api/open/v1/articles?journal=MIS%20Quarterly' },
-  { id: 'articles-journal-isr', path: '/api/open/v1/articles?journal=Information%20Systems%20Research' },
-  { id: 'articles-journal-unknown', path: '/api/open/v1/articles?journal=Not%20A%20Real%20Journal' },
-  { id: 'articles-journals-multi', path: '/api/open/v1/articles?journals=MIS%20Quarterly,Information%20Systems%20Research' },
+  {
+    id: 'articles-journal-isr',
+    path: '/api/open/v1/articles?journal=Information%20Systems%20Research',
+  },
+  {
+    id: 'articles-journal-unknown',
+    path: '/api/open/v1/articles?journal=Not%20A%20Real%20Journal',
+  },
+  {
+    id: 'articles-journals-multi',
+    path: '/api/open/v1/articles?journals=MIS%20Quarterly,Information%20Systems%20Research',
+  },
   { id: 'articles-year-2020', path: '/api/open/v1/articles?year=2020' },
   { id: 'articles-year-none', path: '/api/open/v1/articles?year=1901' },
   { id: 'articles-year-range', path: '/api/open/v1/articles?yearFrom=2015&yearTo=2018' },
@@ -66,14 +75,26 @@ const CASES = [
 
   // ---- 文章列表：组合筛选器 ----
   { id: 'articles-journal-year', path: '/api/open/v1/articles?journal=MIS%20Quarterly&year=2019' },
-  { id: 'articles-journal-range-type', path: '/api/open/v1/articles?journal=MIS%20Quarterly&yearFrom=2010&yearTo=2015&type=journalArticle' },
-  { id: 'articles-journals-range-page', path: '/api/open/v1/articles?journals=Information%20Systems%20Research&yearFrom=2000&yearTo=2005&page=2&pageSize=10' },
+  {
+    id: 'articles-journal-range-type',
+    path: '/api/open/v1/articles?journal=MIS%20Quarterly&yearFrom=2010&yearTo=2015&type=journalArticle',
+  },
+  {
+    id: 'articles-journals-range-page',
+    path: '/api/open/v1/articles?journals=Information%20Systems%20Research&yearFrom=2000&yearTo=2005&page=2&pageSize=10',
+  },
 
   // ---- 文章列表：搜索 ----
   { id: 'articles-q-blockchain', path: '/api/open/v1/articles?q=blockchain' },
   { id: 'articles-q-none', path: '/api/open/v1/articles?q=zzzznotfoundzzzz' },
-  { id: 'articles-q-and-filter', path: '/api/open/v1/articles?q=algorithm&journal=MIS%20Quarterly' },
-  { id: 'articles-q-special-chars', path: '/api/open/v1/articles?q=%22exact%20phrase%22%20%26%20more' },
+  {
+    id: 'articles-q-and-filter',
+    path: '/api/open/v1/articles?q=algorithm&journal=MIS%20Quarterly',
+  },
+  {
+    id: 'articles-q-special-chars',
+    path: '/api/open/v1/articles?q=%22exact%20phrase%22%20%26%20more',
+  },
 
   // ---- 导出 ----
   { id: 'articles-export-bibtex', path: '/api/open/v1/articles/export?format=bibtex&pageSize=5' },
@@ -117,7 +138,11 @@ const CASES = [
   { id: 'internal-journals-admin', path: '/api/journals', auth: true },
   { id: 'internal-journals-anon', path: '/api/journals' },
   { id: 'internal-items-page2', path: '/api/items?pageSize=2', auth: true },
-  { id: 'internal-items-journal', path: '/api/items?journal=MIS%20Quarterly&pageSize=2', auth: true },
+  {
+    id: 'internal-items-journal',
+    path: '/api/items?journal=MIS%20Quarterly&pageSize=2',
+    auth: true,
+  },
   { id: 'internal-items-search', path: '/api/items?search=blockchain&pageSize=2', auth: true },
   { id: 'internal-items-anon', path: '/api/items?pageSize=2' },
   { id: 'internal-stats-overview', path: '/api/stats/overview', auth: true },
@@ -134,7 +159,7 @@ const CASES = [
 // server on a different port can be compared literally.
 const ORIGIN_RE = /\bhttp:\/\/127\.0\.0\.1:\d+/g;
 
-function normalize(text, contentType) {
+function normalize(text) {
   let out = text;
   out = out.replace(ORIGIN_RE, '<ORIGIN>');
   // ISO 时间戳 → 占位符
@@ -176,7 +201,8 @@ async function main() {
     // 只对 JSON / text / xml 做归一化；二进制原样按 hash 记录
     // 导出端点返回 application/x-bibtex 与 application/x-research-info-systems，
     // 体积可达 21 MB，因此按 hash + 头部抽样比对，不存全量。
-    const isText = /json|text|xml|javascript|bibtex|research-info/.test(contentType) || c.path.includes('.md');
+    const isText =
+      /json|text|xml|javascript|bibtex|research-info/.test(contentType) || c.path.includes('.md');
     const norm = isText ? normalize(body, contentType) : body;
 
     const record = {
@@ -193,8 +219,9 @@ async function main() {
     const BIG = 1024 * 1024;
     let bodyBlock;
     if (isText && Buffer.byteLength(body) > BIG) {
-      bodyBlock = `<large-text sha256=${record.bodySha256} bytes=${record.bodyBytes}>\n`
-        + norm.slice(0, 4096);
+      bodyBlock =
+        `<large-text sha256=${record.bodySha256} bytes=${record.bodyBytes}>\n` +
+        norm.slice(0, 4096);
     } else if (!isText) {
       bodyBlock = `<binary sha256=${record.bodySha256} bytes=${record.bodyBytes}>`;
     } else {
@@ -217,7 +244,10 @@ async function main() {
     index.push(record);
   }
 
-  fs.writeFileSync(path.join(OUT, 'INDEX.json'), JSON.stringify({ base: BASE, cases: index }, null, 2));
+  fs.writeFileSync(
+    path.join(OUT, 'INDEX.json'),
+    JSON.stringify({ base: BASE, cases: index }, null, 2),
+  );
   console.log(`\n抓到 ${index.length}/${CASES.length} 个快照 → ${OUT}`);
   if (failures) {
     console.error(`失败 ${failures} 个`);

@@ -136,7 +136,7 @@ async function main() {
     const binary = golden.body.match(/^<binary sha256=([0-9a-f]+) bytes=(\d+)>$/);
 
     if (large) {
-      const [, wantSha, wantBytes, prefix] = large;
+      const [, wantSha, , prefix] = large;
       const gotSha = crypto.createHash('sha256').update(norm).digest('hex');
       if (gotSha !== wantSha) {
         problems.push(`大响应 hash 不符（${gotSha.slice(0, 12)} != ${wantSha.slice(0, 12)}）`);
@@ -163,7 +163,7 @@ async function main() {
       problems.push(
         d
           ? `body 差异 @行${d.line}\n      期望: ${d.expected}\n      实际: ${d.actual}`
-          : 'body 长度不同但逐行相同（尾部换行差异）'
+          : 'body 长度不同但逐行相同（尾部换行差异）',
       );
     }
 
@@ -179,7 +179,7 @@ async function main() {
   const total = files.length - skipped;
   console.log(
     `契约比对：${pass}/${total} 通过，${failures.length} 失败` +
-      (skipped ? `，${skipped} 跳过（需要 --token）` : '')
+      (skipped ? `，${skipped} 跳过（需要 --token）` : ''),
   );
   console.log(`目标: ${BASE}`);
 

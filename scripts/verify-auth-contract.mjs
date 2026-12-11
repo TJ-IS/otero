@@ -100,7 +100,10 @@ async function negativeCases(base, validToken) {
 
   // 1) nonce with an invalid address
   let r = await fetchJSON(`${base}/api/auth/nonce?address=not-an-address`);
-  out.push(['nonce invalid address -> 400', r.status === 400 && r.body?.error === 'invalid address']);
+  out.push([
+    'nonce invalid address -> 400',
+    r.status === 400 && r.body?.error === 'invalid address',
+  ]);
 
   // 2) nonce with no address
   r = await fetchJSON(`${base}/api/auth/nonce`);
@@ -117,7 +120,10 @@ async function negativeCases(base, validToken) {
       signature: '0x' + '11'.repeat(65),
     }),
   });
-  out.push(['verify bogus signature -> 401', r.status === 401 && r.body?.error === 'invalid signature']);
+  out.push([
+    'verify bogus signature -> 401',
+    r.status === 401 && r.body?.error === 'invalid signature',
+  ]);
 
   // 4) replaying the same nonce must fail (single-use)
   const sig = await account.signMessage({ message: n.body.message });
@@ -148,12 +154,12 @@ async function negativeCases(base, validToken) {
   // Flip a character in the middle of the signature segment so it always
   // changes, and cannot accidentally reproduce the original when the last
   // character happens to equal the replacement.
-  const parts = validToken.split(".");
-  const sigSeg = parts[2] || "";
+  const parts = validToken.split('.');
+  const sigSeg = parts[2] || '';
   const mid = Math.floor(sigSeg.length / 2);
-  const replacement = sigSeg[mid] === "A" ? "B" : "A";
+  const replacement = sigSeg[mid] === 'A' ? 'B' : 'A';
   const newSig = sigSeg.slice(0, mid) + replacement + sigSeg.slice(mid + 1);
-  const tampered = [parts[0], parts[1], newSig].join(".");
+  const tampered = [parts[0], parts[1], newSig].join('.');
   r = await fetchJSON(`${base}/api/auth/me`, { headers: { authorization: `Bearer ${tampered}` } });
   out.push(['me tampered token -> 401', r.status === 401]);
 
@@ -182,7 +188,7 @@ async function main() {
       check(
         'canEdit matches across implementations',
         la.canEdit === lb.canEdit,
-        `${la.canEdit} vs ${lb.canEdit}`
+        `${la.canEdit} vs ${lb.canEdit}`,
       );
       // A token minted by one implementation must be accepted by the other.
       const cross = await fetchJSON(`${b}/api/auth/me`, {
@@ -191,7 +197,7 @@ async function main() {
       check(
         'token from reference accepted by target',
         cross.status === 200 && cross.body?.address === la.address,
-        `status ${cross.status}`
+        `status ${cross.status}`,
       );
     }
 

@@ -14,14 +14,14 @@
 
 ### 实测基线（2026-12）
 
-| 位置 | 端点 | TTFB |
-|---|---|---|
-| 容器内直连 `127.0.0.1:4321` | `/api/open/v1/articles?pageSize=20` | 510 ms |
-| 同上 | `/api/open/v1/search?q=blockchain` | 550 ms |
-| 同上 | `/api/open/v1/stats/overview` | 597 ms |
-| 同上 | `/api/open/v1/journals` | 674 ms |
-| 同上 | `/api/open/v1/facets` | 776 ms |
-| 公网 `ais-basket.xyz` | 同上区间 | 829–1,754 ms |
+| 位置                        | 端点                                | TTFB         |
+| --------------------------- | ----------------------------------- | ------------ |
+| 容器内直连 `127.0.0.1:4321` | `/api/open/v1/articles?pageSize=20` | 510 ms       |
+| 同上                        | `/api/open/v1/search?q=blockchain`  | 550 ms       |
+| 同上                        | `/api/open/v1/stats/overview`       | 597 ms       |
+| 同上                        | `/api/open/v1/journals`             | 674 ms       |
+| 同上                        | `/api/open/v1/facets`               | 776 ms       |
+| 公网 `ais-basket.xyz`       | 同上区间                            | 829–1,754 ms |
 
 容器内 → 公网差约 **250 ms**，是 Cloudflare 隧道开销；剩下的 **500–780 ms 全部在服务端**。
 
@@ -63,11 +63,11 @@ effective_cache_size 4GB
 
 会话级实测（不改任何 schema、不改任何配置文件，仅设置参数）：
 
-| 场景 | facets 核心聚合 |
-|---|---|
-| 现状（work_mem 4MB） | 232 ms，`Sort Method: external merge Disk: 5000kB` |
-| `work_mem=32MB` | 135 ms，`HashAggregate`，无磁盘溢出 |
-| `work_mem=64MB` + `random_page_cost=1.1` | 180 ms |
+| 场景                                     | facets 核心聚合                                    |
+| ---------------------------------------- | -------------------------------------------------- |
+| 现状（work_mem 4MB）                     | 232 ms，`Sort Method: external merge Disk: 5000kB` |
+| `work_mem=32MB`                          | 135 ms，`HashAggregate`，无磁盘溢出                |
+| `work_mem=64MB` + `random_page_cost=1.1` | 180 ms                                             |
 
 `work_mem=32MB` 是拐点：排序在内存内完成后计划器改用 HashAggregate，省掉 5MB 磁盘溢出。
 
@@ -78,10 +78,10 @@ effective_cache_size 4GB
 
 在沙箱库上实际执行了 D1-B 提出的两条索引：
 
-| 端点 | 加索引前 | 加索引后 | 改善 |
-|---|---|---|---|
-| `facets` | 838 ms | 604–638 ms | **-25%** |
-| `journals` | 446 ms | 430–437 ms | -3% |
+| 端点       | 加索引前 | 加索引后   | 改善     |
+| ---------- | -------- | ---------- | -------- |
+| `facets`   | 838 ms   | 604–638 ms | **-25%** |
+| `journals` | 446 ms   | 430–437 ms | -3%      |
 
 原因：`facets` 的瓶颈是「扫全部 68k 条目的字段值再聚合」，索引只能加速
 「找到期刊名是哪一行」，无法避免「遍历全部 136k 行做分组」。真正解决它的是
@@ -103,39 +103,39 @@ effective_cache_size 4GB
 
 ### 后端（待替换）
 
-| 项 | 数值 |
-|---|---|
-| 代码量 | 15,878 行 ESM JavaScript |
-| 路由处理器 | 23 个（`src/api/routes/*.js`） |
-| Service | 29 个（`src/services/*.js`，8,261 行） |
-| Repository | 8 个（`src/repositories/*.js`，2,969 行） |
+| 项         | 数值                                                                          |
+| ---------- | ----------------------------------------------------------------------------- |
+| 代码量     | 15,878 行 ESM JavaScript                                                      |
+| 路由处理器 | 23 个（`src/api/routes/*.js`）                                                |
+| Service    | 29 个（`src/services/*.js`，8,261 行）                                        |
+| Repository | 8 个（`src/repositories/*.js`，2,969 行）                                     |
 | 最大单文件 | `itemRepo.js` 1,092 行、`adminService.js` 979 行、`fulltextService.js` 868 行 |
-| 对外契约 | `/api/open/v1` 18 个 GET，被 `AGENTS.md` 定义为**稳定契约** |
-| 测试 | 148 个用例，全部需要真 PG |
+| 对外契约   | `/api/open/v1` 18 个 GET，被 `AGENTS.md` 定义为**稳定契约**                   |
+| 测试       | 148 个用例，全部需要真 PG                                                     |
 
 ### 前端（待替换）
 
-| 项 | 数值 |
-|---|---|
-| 代码量 | 16,486 行 JSX |
-| 组件 | 40+ 业务组件 + 22 个 shadcn/ui 基础组件 |
-| 产物体积 | `web/dist` 8.5 MB / 209 个 chunk，主 chunk 540 KB |
-| 依赖 | React 19 + Radix(17 个包) + Tailwind + recharts + d3-force + KaTeX + i18next + viem |
+| 项       | 数值                                                                                |
+| -------- | ----------------------------------------------------------------------------------- |
+| 代码量   | 16,486 行 JSX                                                                       |
+| 组件     | 40+ 业务组件 + 22 个 shadcn/ui 基础组件                                             |
+| 产物体积 | `web/dist` 8.5 MB / 209 个 chunk，主 chunk 540 KB                                   |
+| 依赖     | React 19 + Radix(17 个包) + Tailwind + recharts + d3-force + KaTeX + i18next + viem |
 
 ### 数据库（冻结对象）
 
 PostgreSQL 18.6，36 张表：
 
-| 表 | 行数 |
-|---|---|
-| `items` | 82,654（可见 68,148） |
-| `itemData` | 778,835 |
-| `itemDataValues` | 307,599 |
-| `itemCreators` | 173,208 |
-| `item_identifiers` | 121,725 |
-| `creators` | 66,984 |
-| `itemAttachments` | 14,436 |
-| `itemFullText` | 14,433 |
+| 表                 | 行数                  |
+| ------------------ | --------------------- |
+| `items`            | 82,654（可见 68,148） |
+| `itemData`         | 778,835               |
+| `itemDataValues`   | 307,599               |
+| `itemCreators`     | 173,208               |
+| `item_identifiers` | 121,725               |
+| `creators`         | 66,984                |
+| `itemAttachments`  | 14,436                |
+| `itemFullText`     | 14,433                |
 
 **遗留问题（重构期间只记录、不处理）**：14 张表在生产有真实数据（`journals` 76 行、`item_identifiers` 12 万行）但**没有任何代码读写**，且全盘找不到建表脚本。Go 侧不要顺手实现它们，等业务决定。
 
@@ -143,13 +143,13 @@ PostgreSQL 18.6，36 张表：
 
 ## 2. 约束与设计原则
 
-| # | 约束 | 落实方式 |
-|---|---|---|
-| C1 | 重构完成前不改数据库 | Phase 0 固化快照；Go 只做与 Node 完全相同的 SQL；DDL 变更全部列入 Phase 5 |
-| C2 | `/api/open/v1` 是对外稳定契约 | 用 golden JSON 快照做逐字节比对，先固化再动代码 |
-| C3 | 重构期间站点不停服 | 双跑 + 按路径灰度，Node 保留为回滚路径直到 Phase 5 结束 |
-| C4 | 数据继续只增不减 | Phase 0 之后生产库设为只读（除既有写入路径），重构不写任何业务数据 |
-| C5 | 前端必须用 MUI | MUI 只支持 React → 框架选型收窄为 Next.js / Vite+React |
+| #   | 约束                          | 落实方式                                                                  |
+| --- | ----------------------------- | ------------------------------------------------------------------------- |
+| C1  | 重构完成前不改数据库          | Phase 0 固化快照；Go 只做与 Node 完全相同的 SQL；DDL 变更全部列入 Phase 5 |
+| C2  | `/api/open/v1` 是对外稳定契约 | 用 golden JSON 快照做逐字节比对，先固化再动代码                           |
+| C3  | 重构期间站点不停服            | 双跑 + 按路径灰度，Node 保留为回滚路径直到 Phase 5 结束                   |
+| C4  | 数据继续只增不减              | Phase 0 之后生产库设为只读（除既有写入路径），重构不写任何业务数据        |
+| C5  | 前端必须用 MUI                | MUI 只支持 React → 框架选型收窄为 Next.js / Vite+React                    |
 
 ### 一条不做的事
 
@@ -196,10 +196,10 @@ PostgreSQL 18.6，36 张表：
 
 在沙箱库上实测后，确定的方案是 **D1-C**：
 
-| 方案 | 内容 | 实测后果 |
-|---|---|---|
-| ~~D1-A 严格不动~~ | 不碰 DB | `facets` 838 ms，不达标 |
-| ~~D1-B 仅加 2 个索引~~ | 两条 `CREATE INDEX CONCURRENTLY` | **仅 -25%**（838→630 ms），远不如预期 |
+| 方案                            | 内容                              | 实测后果                                                                         |
+| ------------------------------- | --------------------------------- | -------------------------------------------------------------------------------- |
+| ~~D1-A 严格不动~~               | 不碰 DB                           | `facets` 838 ms，不达标                                                          |
+| ~~D1-B 仅加 2 个索引~~          | 两条 `CREATE INDEX CONCURRENTLY`  | **仅 -25%**（838→630 ms），远不如预期                                            |
 | **D1-C 索引 + PG 参数（采纳）** | 2 条索引 + `work_mem=32MB` 等参数 | 索引 -25%；`work_mem` 再让聚合 232→135 ms。两者叠加约把 `facets` 压到 350–400 ms |
 
 **关键认知修正**：`facets` 的真正瓶颈是「扫全部 68k 条目的字段值再聚合 136k 行」，
@@ -255,34 +255,34 @@ CREATE INDEX CONCURRENTLY IF NOT EXISTS "itemData_field_idx"
 
 ### 4.1 技术选型
 
-| 关注点 | 选型 | 理由 |
-|---|---|---|
-| HTTP | `chi` + `net/http` | 标准库兼容、中间件模型简单；不需要 gin 的绑定魔法 |
-| 数据库 | `pgx/v5` + `pgxpool` | 原生 PG 协议、COPY 批量、`pgx.Rows` 零反射 |
-| 查询层 | `sqlc` | 从 SQL 生成类型化 Go 代码，杜绝字符串拼 SQL；与"查询形状审计"天然契合 |
-| 校验 | `go-playground/validator` | 替代 zod 的 schema 校验 |
-| 鉴权 | `lestrrat-go/jwx/v2`（EIP-191 验签 + JWT）+ `ethereum/go-ethereum` 的 `accounts` | 对应现有 `viem` + `jose` |
-| 对象存储 | `minio-go/v7` | 与现有 `minio` SDK 同协议，R2 兼容 |
-| PDF 元数据 | `pdfcpu`（结构）+ 保留 MinerU HTTP 做全文 | 现有 `pdfjs-dist` 只用于抽取内嵌元数据与首页文本 |
-| 迁移 | `golang-migrate` | **但 Phase 0–4 不启用**，DDL 全部走既有 schema，Phase 5 再接管 |
-| 日志 | `slog` | 标准库，结构化 |
-| 测试 | `go test` + `httptest` + `testcontainers-go` | 契约测试直接吃 §0.2 的 golden |
+| 关注点     | 选型                                                                             | 理由                                                                  |
+| ---------- | -------------------------------------------------------------------------------- | --------------------------------------------------------------------- |
+| HTTP       | `chi` + `net/http`                                                               | 标准库兼容、中间件模型简单；不需要 gin 的绑定魔法                     |
+| 数据库     | `pgx/v5` + `pgxpool`                                                             | 原生 PG 协议、COPY 批量、`pgx.Rows` 零反射                            |
+| 查询层     | `sqlc`                                                                           | 从 SQL 生成类型化 Go 代码，杜绝字符串拼 SQL；与"查询形状审计"天然契合 |
+| 校验       | `go-playground/validator`                                                        | 替代 zod 的 schema 校验                                               |
+| 鉴权       | `lestrrat-go/jwx/v2`（EIP-191 验签 + JWT）+ `ethereum/go-ethereum` 的 `accounts` | 对应现有 `viem` + `jose`                                              |
+| 对象存储   | `minio-go/v7`                                                                    | 与现有 `minio` SDK 同协议，R2 兼容                                    |
+| PDF 元数据 | `pdfcpu`（结构）+ 保留 MinerU HTTP 做全文                                        | 现有 `pdfjs-dist` 只用于抽取内嵌元数据与首页文本                      |
+| 迁移       | `golang-migrate`                                                                 | **但 Phase 0–4 不启用**，DDL 全部走既有 schema，Phase 5 再接管        |
+| 日志       | `slog`                                                                           | 标准库，结构化                                                        |
+| 测试       | `go test` + `httptest` + `testcontainers-go`                                     | 契约测试直接吃 §0.2 的 golden                                         |
 
 ### 4.2 模块映射
 
-| 现行 JS | Go 包 | 行数 | 备注 |
-|---|---|---|---|
-| `src/api/*` | `internal/httpapi/` | 2,190 | 路由 + 中间件 |
-| `src/db/*` | `internal/store/pg/` | 909 | sqlc 生成 |
-| `src/models/*` | `internal/domain/` | 591 | 纯结构体 |
-| `src/repositories/*` | `internal/store/` | 2,969 | 逐文件对应，SQL 原样搬 |
-| `src/services/openApiService.js` | `internal/openapi/` | 519 | 契约相关，最高优先 |
-| `src/services/seoService.js` | **删除**（若选 Next.js）或 `internal/seo/` | 815 | 见 §5.2 |
-| `src/services/fulltext*.js` | `internal/fulltext/` | 1,046 | MinerU 客户端 + worker |
-| `src/services/import/crossref/extract/calibrate/chat` | `internal/ingest/` `internal/llm/` | ~2,000 | |
-| `src/services/merkleService.js` | `internal/merkle/` | 220 | 注意与现有根哈希算法逐字节一致 |
-| `src/services/graphAnalysis.js` | `internal/graph/` | 275 | Louvain → `gonum` 或移植 |
-| 根目录一次性脚本 `*.mjs` | `cmd/` 子命令 | — | 顺带收敛掉 |
+| 现行 JS                                               | Go 包                                      | 行数   | 备注                           |
+| ----------------------------------------------------- | ------------------------------------------ | ------ | ------------------------------ |
+| `src/api/*`                                           | `internal/httpapi/`                        | 2,190  | 路由 + 中间件                  |
+| `src/db/*`                                            | `internal/store/pg/`                       | 909    | sqlc 生成                      |
+| `src/models/*`                                        | `internal/domain/`                         | 591    | 纯结构体                       |
+| `src/repositories/*`                                  | `internal/store/`                          | 2,969  | 逐文件对应，SQL 原样搬         |
+| `src/services/openApiService.js`                      | `internal/openapi/`                        | 519    | 契约相关，最高优先             |
+| `src/services/seoService.js`                          | **删除**（若选 Next.js）或 `internal/seo/` | 815    | 见 §5.2                        |
+| `src/services/fulltext*.js`                           | `internal/fulltext/`                       | 1,046  | MinerU 客户端 + worker         |
+| `src/services/import/crossref/extract/calibrate/chat` | `internal/ingest/` `internal/llm/`         | ~2,000 |                                |
+| `src/services/merkleService.js`                       | `internal/merkle/`                         | 220    | 注意与现有根哈希算法逐字节一致 |
+| `src/services/graphAnalysis.js`                       | `internal/graph/`                          | 275    | Louvain → `gonum` 或移植       |
+| 根目录一次性脚本 `*.mjs`                              | `cmd/` 子命令                              | —      | 顺带收敛掉                     |
 
 ### 4.3 分阶段与出口条件
 
@@ -291,6 +291,7 @@ CREATE INDEX CONCURRENTLY IF NOT EXISTS "itemData_field_idx"
 范围：`/api/open/v1` 全部 18 个端点 + 健康检查。
 方法：SQL 从 `openApiRepo.js` **逐字搬**（D3），sqlc 生成，golden 比对。
 出口：
+
 - [ ] 18 个端点 golden 全部 byte-identical
 - [ ] p95 不劣于 Node（同 SQL 下应更优）
 - [ ] 灰度：Nginx 按 `X-Otero-Backend` header 或 5% 流量分流，线上对比 24h
@@ -299,6 +300,7 @@ CREATE INDEX CONCURRENTLY IF NOT EXISTS "itemData_field_idx"
 
 范围：items / collections / journals / authors / stats / merkle / fulltext 读 / seo
 出口：
+
 - [ ] 钱包签名登录（EIP-191）与 JWT 签发验证通过，旧 token 仍有效
 - [ ] PDF 短链签名（HMAC + TTL）与 Node 版互认
 - [ ] 作者图谱接口返回结果与 Node 完全一致（同构图，节点顺序可比）
@@ -307,6 +309,7 @@ CREATE INDEX CONCURRENTLY IF NOT EXISTS "itemData_field_idx"
 
 范围：import / PDF 上传 / MinerU worker / extract / calibrate / chat(SSE) / admin
 出口：
+
 - [ ] 在沙箱库上跑一轮完整导入（≥1,000 条），与 Node 版结果逐字段 diff
 - [ ] MinerU 任务队列断点续跑
 - [ ] LLM 流式（SSE）行为一致
@@ -327,11 +330,11 @@ CREATE INDEX CONCURRENTLY IF NOT EXISTS "itemData_field_idx"
 
 ### 5.2 框架选型（D2）
 
-| 方案 | 性能 | MUI | SEO | 迁移成本 | 结论 |
-|---|---|---|---|---|---|
-| **Next.js 15 App Router（推荐）** | RSC + 流式 + 自动分包 | ✅ v7 完整支持 | 服务端渲染原生 | 中 | `seoService.js` 全部删掉，sitemap/llms.txt 用 metadata API |
-| Vite + React 19 + React Compiler | 客户端最优，无 RSC | ✅ | 需保留后端 SSR shell | 低 | 改动最小，但 SEO 那 815 行还要留 |
-| SvelteKit / SolidStart | 更优 | ❌ 无 MUI | 好 | 高 | **排除**——与 MUI 要求冲突 |
+| 方案                              | 性能                  | MUI            | SEO                  | 迁移成本 | 结论                                                       |
+| --------------------------------- | --------------------- | -------------- | -------------------- | -------- | ---------------------------------------------------------- |
+| **Next.js 15 App Router（推荐）** | RSC + 流式 + 自动分包 | ✅ v7 完整支持 | 服务端渲染原生       | 中       | `seoService.js` 全部删掉，sitemap/llms.txt 用 metadata API |
+| Vite + React 19 + React Compiler  | 客户端最优，无 RSC    | ✅             | 需保留后端 SSR shell | 低       | 改动最小，但 SEO 那 815 行还要留                           |
+| SvelteKit / SolidStart            | 更优                  | ❌ 无 MUI      | 好                   | 高       | **排除**——与 MUI 要求冲突                                  |
 
 **推荐 Next.js**，决定性理由不是性能，是它能吃掉 `seoService.js` 这 815 行：
 现在的架构是「Node 后端手工拼 sitemap.xml + robots.txt + llms.txt + 11 个页面的 HTML shell 给爬虫」，
@@ -339,18 +342,18 @@ Next.js 的 metadata / `sitemap.ts` / `robots.ts` 让这些变成声明式，且
 
 ### 5.3 组件映射（Radix + Tailwind → MUI）
 
-| 现行 | 目标 |
-|---|---|
-| 22 个 `web/src/components/ui/*.jsx`（shadcn） | MUI 原生组件，删除整层 |
+| 现行                                                | 目标                                           |
+| --------------------------------------------------- | ---------------------------------------------- |
+| 22 个 `web/src/components/ui/*.jsx`（shadcn）       | MUI 原生组件，删除整层                         |
 | Tailwind 主题（`index.css` + `tailwind.config.js`） | `createTheme()` + `ThemeProvider`，CssBaseline |
-| `next-themes` | `useColorScheme` (MUI v7) |
-| `sonner` | `Snackbar` / `Alert` |
-| `@tanstack/react-virtual` | 保留（MUI 无等价物） |
-| `recharts` | 保留或换 MUI X Charts |
-| `d3-force` 作者图谱 | 保留 d3-force，仅换外壳 |
-| `react-markdown` + `katex` | 保留 |
-| `i18next` | 保留 |
-| `viem` | 保留（钱包签名） |
+| `next-themes`                                       | `useColorScheme` (MUI v7)                      |
+| `sonner`                                            | `Snackbar` / `Alert`                           |
+| `@tanstack/react-virtual`                           | 保留（MUI 无等价物）                           |
+| `recharts`                                          | 保留或换 MUI X Charts                          |
+| `d3-force` 作者图谱                                 | 保留 d3-force，仅换外壳                        |
+| `react-markdown` + `katex`                          | 保留                                           |
+| `i18next`                                           | 保留                                           |
+| `viem`                                              | 保留（钱包签名）                               |
 
 `plans/001..010` 里那 10 个动效计划是给当前 shadcn/Tailwind 体系写的，**不能平移**：
 Radix 的 `data-state` 动画钩子在 MUI 里不存在。MUI 用 `theme.transitions` + `Fade/Grow/Zoom`。
@@ -358,14 +361,14 @@ Radix 的 `data-state` 动画钩子在 MUI 里不存在。MUI 用 `theme.transit
 
 ### 5.4 分阶段
 
-| 阶段 | 内容 | 出口条件 |
-|---|---|---|
-| F0 | 契约 golden（与 §0.2 共用）+ 组件清点 | 每个页面依赖的接口字段有快照 |
-| F1 | Next.js 骨架 + MUI 主题 + 布局壳 + i18n | 静态页可渲染，主题与现网视觉对齐 |
-| F2 | 只读页面：`/`、`/library`、`/journals`、`/search`、`/items/:key`、`/authors/:id` | 逐页与现网视觉 diff < 阈值，Lighthouse 达标 |
-| F3 | 仪表盘 + 管理后台 | 图表、图谱、Merkle 视图功能对齐 |
-| F4 | 写路径页：导入、校准、抽取、聊天 | SSE 流式正常 |
-| F5 | SEO 迁移：删 `seoService`，改 Next metadata | sitemap/robots/llms.txt 与旧版等价 |
+| 阶段 | 内容                                                                             | 出口条件                                    |
+| ---- | -------------------------------------------------------------------------------- | ------------------------------------------- |
+| F0   | 契约 golden（与 §0.2 共用）+ 组件清点                                            | 每个页面依赖的接口字段有快照                |
+| F1   | Next.js 骨架 + MUI 主题 + 布局壳 + i18n                                          | 静态页可渲染，主题与现网视觉对齐            |
+| F2   | 只读页面：`/`、`/library`、`/journals`、`/search`、`/items/:key`、`/authors/:id` | 逐页与现网视觉 diff < 阈值，Lighthouse 达标 |
+| F3   | 仪表盘 + 管理后台                                                                | 图表、图谱、Merkle 视图功能对齐             |
+| F4   | 写路径页：导入、校准、抽取、聊天                                                 | SSE 流式正常                                |
+| F5   | SEO 迁移：删 `seoService`，改 Next metadata                                      | sitemap/robots/llms.txt 与旧版等价          |
 
 前端可与 Phase 1 并行（契约已锁）。
 
@@ -383,13 +386,13 @@ Radix 的 `data-state` 动画钩子在 MUI 里不存在。MUI 用 `theme.transit
 
 ### 6.2 Go 侧如何在不改库的前提下保证正确性
 
-| 风险 | 对策 |
-|---|---|
-| sqlc 需要知道列类型 | 对沙箱库跑 `sqlc generate`，生产同构，类型必然一致 |
+| 风险                                        | 对策                                                     |
+| ------------------------------------------- | -------------------------------------------------------- |
+| sqlc 需要知道列类型                         | 对沙箱库跑 `sqlc generate`，生产同构，类型必然一致       |
 | EAV 动态字段（`itemDataValues` 任意字符串） | 保持现有「`fields` 表查 fieldID + 拼 SQL」模式，不改模型 |
-| `tsvector` / `pg_trgm` 全文检索 | 继续用现有 `itemFullText.tsv` + GIN，Go 只改调用方 |
-| 并发写 | Phase 0 后生产只读，不存在并发写入问题 |
-| 现有 schema 里没有的列 | 若 Go 侧发现需要新列，**记入 Phase 5 backlog，不实现** |
+| `tsvector` / `pg_trgm` 全文检索             | 继续用现有 `itemFullText.tsv` + GIN，Go 只改调用方       |
+| 并发写                                      | Phase 0 后生产只读，不存在并发写入问题                   |
+| 现有 schema 里没有的列                      | 若 Go 侧发现需要新列，**记入 Phase 5 backlog，不实现**   |
 
 ### 6.3 Phase 5（重构完成后）才允许做的事
 
@@ -447,15 +450,15 @@ Phase 5 任何 DDL 前置条件：
 
 ## 8. 风险登记
 
-| 风险 | 影响 | 缓解 |
-|---|---|---|
-| **只换语言不换查询，性能未达预期** | 高 | §0 已量化；D1 决策优先解决 |
-| golden 快照不完整，Go 版静默偏离契约 | 高 | §0.2 参数矩阵；双跑期做 body diff 告警 |
-| Merkle 根哈希实现与旧版不一致 | 高 | 用生产现有集合做交叉验证，必须逐字节相同 |
-| `seoService` 逻辑复杂（815 行）迁移遗漏 | 中 | Next.js 方案下按页面枚举 + 快照比对 |
-| 双跑期两份代码各自演化，收敛不可控 | 中 | 冻结 Node 侧，只修 P0 bug |
-| 2 vCPU 主机同时跑 Node + Go + PG 导致压测失真 | 中 | 压测在沙箱库 + 独立机器上做，不在生产主机 |
-| 那 14 张孤儿表后续接入，与 Go 实现冲突 | 低 | 明确本计划不实现它们 |
+| 风险                                          | 影响 | 缓解                                      |
+| --------------------------------------------- | ---- | ----------------------------------------- |
+| **只换语言不换查询，性能未达预期**            | 高   | §0 已量化；D1 决策优先解决                |
+| golden 快照不完整，Go 版静默偏离契约          | 高   | §0.2 参数矩阵；双跑期做 body diff 告警    |
+| Merkle 根哈希实现与旧版不一致                 | 高   | 用生产现有集合做交叉验证，必须逐字节相同  |
+| `seoService` 逻辑复杂（815 行）迁移遗漏       | 中   | Next.js 方案下按页面枚举 + 快照比对       |
+| 双跑期两份代码各自演化，收敛不可控            | 中   | 冻结 Node 侧，只修 P0 bug                 |
+| 2 vCPU 主机同时跑 Node + Go + PG 导致压测失真 | 中   | 压测在沙箱库 + 独立机器上做，不在生产主机 |
+| 那 14 张孤儿表后续接入，与 Go 实现冲突        | 低   | 明确本计划不实现它们                      |
 
 ---
 
