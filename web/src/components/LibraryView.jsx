@@ -33,7 +33,7 @@ function parseYearParam(value) {
 
 export function LibraryView() {
   const { t } = useTranslation(['library', 'common']);
-  const { canEdit } = useAuth();
+  const { canEdit, ready: authReady } = useAuth();
   const [searchParams, setSearchParams] = useSearchParams();
 
   usePageMeta({
@@ -62,6 +62,13 @@ export function LibraryView() {
 
   const refreshItems = useCallback(() => setItemsVersion((v) => v + 1), []);
   const refreshSidebar = useCallback(() => setJournalsVersion((v) => v + 1), []);
+
+  // The first query can run before the stored wallet session is restored.
+  // Refetch once auth is ready so editors see the full library, not the
+  // anonymous Basket-only view.
+  useEffect(() => {
+    if (authReady) refreshItems();
+  }, [authReady, canEdit, refreshItems]);
 
   useEffect(() => {
     const urlYear = parseYearParam(searchParams.get('year'));
