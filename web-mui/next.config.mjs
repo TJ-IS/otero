@@ -23,6 +23,7 @@ const config = {
       '@': path.join(repoRoot, 'web', 'src'),
       'react-router': path.join(appModules, 'react-router'),
       'react-router-dom': path.join(appModules, 'react-router-dom'),
+      sonner: path.join(repoRoot, 'web-mui', 'components', 'ui', 'sonner.jsx'),
     };
     return config;
   },
