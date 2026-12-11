@@ -5,12 +5,10 @@
  * client can verify DOI membership without trusting the server response.
  */
 
-async function sha256Hex(input) {
-  const data = new TextEncoder().encode(input);
-  const buffer = await crypto.subtle.digest('SHA-256', data);
-  return Array.from(new Uint8Array(buffer))
-    .map((b) => b.toString(16).padStart(2, '0'))
-    .join('');
+import { sha256, stringToHex } from 'viem';
+
+function sha256Hex(input) {
+  return sha256(stringToHex(input)).slice(2);
 }
 
 function normalizeDoi(doi) {
@@ -27,12 +25,12 @@ function normalizeDoi(doi) {
  * @returns {Promise<boolean>}
  */
 export async function verifyDoiProof(doi, proof) {
-  let hash = await sha256Hex(normalizeDoi(doi));
+  let hash = sha256Hex(normalizeDoi(doi));
   for (const sib of proof.siblings) {
     if (sib.side === 'left') {
-      hash = await sha256Hex(sib.hash + hash);
+      hash = sha256Hex(sib.hash + hash);
     } else {
-      hash = await sha256Hex(hash + sib.hash);
+      hash = sha256Hex(hash + sib.hash);
     }
   }
   return hash === proof.root;
@@ -50,12 +48,12 @@ export async function verifyDoiProof(doi, proof) {
  */
 export async function verifyDoiProofPath(doi, proof) {
   const results = [];
-  let currentHash = await sha256Hex(normalizeDoi(doi));
+  let currentHash = sha256Hex(normalizeDoi(doi));
 
   for (const step of proof.path) {
     const combined =
       step.siblingSide === 'left' ? step.siblingHash + currentHash : currentHash + step.siblingHash;
-    const recomputed = await sha256Hex(combined);
+    const recomputed = sha256Hex(combined);
     results.push({
       step: step.step,
       inputHash: currentHash,
