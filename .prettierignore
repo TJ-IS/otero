@@ -1,5 +1,8 @@
 node_modules
 web/dist
+web/build
+web-mui/.next
+web-mui/.next-dev
 data
 deps
 package-lock.json

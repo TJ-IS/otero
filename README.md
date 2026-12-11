@@ -124,6 +124,18 @@ OTERO_HOST=127.0.0.1
 
 > `.env` 已在 `.gitignore` 中，勿提交真实密钥。R2 请使用 **S3 API 端点**（`*.r2.cloudflarestorage.com`），不要用公共自定义域名。
 
+## Go 与 MUI 重构
+
+Go 后端和 Next.js + MUI 提供公共文献站，可接入原有文献与管理工作台。启动方式与迁移范围见 [`web-mui/README.md`](web-mui/README.md)。
+
+三进程联调完成后可用冒烟脚本验证同源入口：
+
+```bash
+npm run smoke -- --base http://127.0.0.1:3100
+```
+
+CI 会运行 Go 的 test/vet/build、Next/MUI 的 lint/build，以及这条冒烟链路。逐字节契约任务需要配置 `OTERO_CONTRACT_DATABASE_URL`、`OTERO_CONTRACT_ADMIN_TOKEN` 和 `OTERO_CONTRACT_AUTH_SECRET` 后才会执行。
+
 ## 安装与运行
 
 ### 本地开发

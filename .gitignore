@@ -12,6 +12,7 @@ transfer/
 1
 tmp/
 .env.test
+.env.workbench.local
 
 # Local service runners used while developing the Go server.
 .run-*.sh
