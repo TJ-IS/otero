@@ -48,10 +48,28 @@ const cases = [
   { path: '/api/journals', auth: true },
   { path: '/api/items?pageSize=2', auth: true },
   { path: '/api/items?search=blockchain&pageSize=2', auth: true },
+  { path: '/api/items/export?format=bibtex&pageSize=2', auth: true },
+  { path: '/api/items/keys?pageSize=2', auth: true },
+  { path: '/api/collections' },
   { path: '/api/stats/overview', auth: true },
   { path: '/api/stats/item-types', auth: true },
+  { path: '/api/stats/years', auth: true },
+  { path: '/api/stats/journals', auth: true },
+  { path: '/api/stats/fulltext', auth: true },
+  { path: '/api/stats/ingestion', auth: true },
+  { path: '/api/stats/doi-coverage', auth: true },
+  { path: '/api/stats/doi-coverage/breakdown', auth: true },
+  { path: '/api/stats/doi-coverage/missing?pageSize=2', auth: true },
+  { path: '/api/authors/analytics', auth: true },
+  { path: '/api/authors/graph', auth: true },
+  { path: '/api/merkle/root', auth: true },
+  { path: '/api/fulltext/pending?pageSize=2', auth: true },
+  { path: '/workbench/library' },
   { path: '/api/journals' },
   { path: '/api/items?pageSize=2' },
+  { path: '/api/items', method: 'POST', body: '{}' },
+  { path: '/api/collections', method: 'POST', body: '{}' },
+  { path: '/api/merkle/rebuild', method: 'POST' },
 ];
 
 function normalize(text) {
@@ -63,10 +81,16 @@ function normalize(text) {
   return out.replace(/\n+$/, '');
 }
 
-async function request(base, path, { method = 'GET', token } = {}) {
+async function request(base, path, { method = 'GET', token, body, contentType } = {}) {
   const headers = {};
   if (token) headers.authorization = `Bearer ${token}`;
-  const response = await fetch(`${base}${path}`, { method, headers, redirect: 'manual' });
+  if (body != null) headers['content-type'] = contentType || 'application/json';
+  const response = await fetch(`${base}${path}`, {
+    method,
+    headers,
+    body,
+    redirect: 'manual',
+  });
   return {
     status: response.status,
     contentType: (response.headers.get('content-type') || '').split(';')[0].trim(),
@@ -139,9 +163,75 @@ async function main() {
     throw new Error(`target did not accept the reference token (status ${me.status})`);
   }
 
+  const items = await requestJSON(reference, '/api/items?pageSize=1', {
+    headers: { authorization: `Bearer ${session.token}` },
+  });
+  const item = items.body?.items?.[0];
+  if (!item?.key) throw new Error('parity database has no items');
+
+  const collections = await requestJSON(reference, '/api/collections', {
+    headers: { authorization: `Bearer ${session.token}` },
+  });
+  const collection = collections.body?.collections?.[0];
+
+  const authorID = item.creators?.[0]?.id;
+  const doi = item.fields?.DOI;
+  const replacements = {
+    itemKey: item.key,
+    authorID: authorID ? String(authorID) : null,
+    collectionKey: collection?.key || null,
+    doi: doi || null,
+  };
+  const dynamicCases = [
+    { path: '/api/items/{itemKey}', auth: true },
+    { path: '/api/items/{itemKey}/export?format=bibtex', auth: true },
+    { path: '/api/items/{itemKey}/attachments', auth: true },
+    { path: '/api/items/{itemKey}/fulltext', auth: true },
+    { path: '/api/items/{itemKey}/fulltext/structure', auth: true },
+  ];
+  if (replacements.collectionKey) {
+    dynamicCases.push(
+      { path: '/api/collections/{collectionKey}' },
+      { path: '/api/items?collection={collectionKey}&pageSize=2', auth: true },
+      { path: '/api/items/keys?collection={collectionKey}' },
+    );
+  }
+  if (replacements.authorID) {
+    dynamicCases.push(
+      { path: '/api/authors/{authorID}', auth: true },
+      { path: '/api/authors/{authorID}?includeDeleted=1', auth: true },
+    );
+  }
+  if (replacements.doi) {
+    dynamicCases.push({ path: '/api/merkle/exists?doi={doi}' });
+    const proof = await requestJSON(
+      reference,
+      `/api/merkle/exists?doi=${encodeURIComponent(replacements.doi)}`,
+    );
+    if (proof.body?.proof) {
+      dynamicCases.push({
+        path: '/api/merkle/verify',
+        method: 'POST',
+        body: JSON.stringify({ doi: replacements.doi, proof: proof.body.proof }),
+      });
+    }
+  }
+  for (const testCase of dynamicCases) {
+    let path = testCase.path;
+    for (const [name, value] of Object.entries(replacements)) {
+      if (value) path = path.replaceAll(`{${name}}`, encodeURIComponent(value));
+    }
+    cases.push({ ...testCase, path });
+  }
+
   const failures = [];
   for (const testCase of cases) {
-    const options = { method: testCase.method, token: testCase.auth ? session.token : undefined };
+    const options = {
+      method: testCase.method,
+      token: testCase.auth ? session.token : undefined,
+      body: testCase.body,
+      contentType: testCase.contentType,
+    };
     let expected;
     let actual;
     try {
