@@ -6,17 +6,12 @@ mkdir -p /app/data/storage
 node src/db/migrate.js
 node src/db/seed.js
 
-OTERO_HOST=127.0.0.1 OTERO_PORT=8091 NODE_ENV=production \
-  node src/index.js --serve &
-NODE_PID=$!
-
 OTERO_HOST=127.0.0.1 OTERO_PORT=8090 \
-  OTERO_OPERATIONS_ORIGIN=http://127.0.0.1:8091 \
   /app/otero-go &
 GO_PID=$!
 
 cleanup() {
-  kill "${WEB_PID:-}" "$NODE_PID" "$GO_PID" 2>/dev/null || true
+  kill "${WEB_PID:-}" "$GO_PID" 2>/dev/null || true
 }
 trap cleanup INT TERM EXIT
 
@@ -35,7 +30,6 @@ wait_for_health() {
   return 1
 }
 
-wait_for_health "Node operations service" http://127.0.0.1:8091/health
 wait_for_health "Go API" http://127.0.0.1:8090/health
 
 echo "Otero ready, starting Next.js..."
@@ -46,8 +40,7 @@ echo "Otero ready, starting Next.js..."
 WEB_PID=$!
 
 # Run until any process exits, then let the trap terminate the rest.
-while kill -0 "$NODE_PID" 2>/dev/null &&
-  kill -0 "$GO_PID" 2>/dev/null &&
+while kill -0 "$GO_PID" 2>/dev/null &&
   kill -0 "$WEB_PID" 2>/dev/null; do
   sleep 2
 done

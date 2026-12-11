@@ -1,6 +1,6 @@
-# Otero Go 只读后端
+# Otero Go 后端
 
-Go 后端提供公开数据、题录检索、作者条目、全文与 PDF 读取、引用导出、语料统计、钱包鉴权和部分内部只读接口。启动 MUI 前端见 [web-mui/README.md](../web-mui/README.md)。逐字节契约快照需要匹配的基线数据库。
+Go 是 Otero 唯一常驻 API 进程，提供公开数据、题录检索、作者条目、全文与 PDF 读取、引用导出、语料统计、钱包鉴权、完整工作台写路径、PDF 导入/识别、CrossRef 补全、LLM 抽取/校准/对话，以及 Admin 运维接口。Node 仅用于数据库迁移和 seed；启动 MUI 前端见 [web-mui/README.md](../web-mui/README.md)。逐字节契约快照需要匹配的基线数据库。
 
 ## 结构
 
@@ -14,8 +14,15 @@ internal/store/                PostgreSQL 访问层（SQL 与 Node 逐字对应�
   stats.go                     facets / overview / timeline
   authors.go                   作者搜索
   export.go                    BibTeX / RIS
+  admin.go / admin_status.go   查重、回收站、账号、日志、PG / 对象存储状态
+  metadata_ops.go              工作台账目写入
+  attachments_import.go        PDF 附件与父条目关联
   orderedjson.go               保序 JSON 对象（关键：map 会打乱键序）
-internal/httpapi/              路由与处理器
+internal/httpapi/              路由与处理器（Open API、工作台、Admin、导入、LLM）
+internal/metadata/             PDF / Crossref / arXiv / OpenLibrary 识别
+internal/llm/                  OpenAI-compatible JSON 与流式客户端
+internal/fulltext/             MinerU 全文任务与资产
+internal/storage/              filesystem / S3 对象存储
 ```
 
 ## 关键实现约束

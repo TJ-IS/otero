@@ -33,16 +33,16 @@
 - **LLM 能力**：题录校准、字段抽取、条目对话（OpenAI 兼容 API）。
 - **导出**：BibTeX / RIS。
 - **编辑鉴权**：以太坊钱包签名登录；白名单地址可写，其余只读。
-- **Docker**：单镜像内置 Next.js、Go API 与 Node 运维 API，数据库自备（PostgreSQL 18）。
+- **Docker**：单镜像内置 Next.js 与 Go API；Node 仅用于启动时迁移和 seed，数据库自备（PostgreSQL 18）。
 
 ## 技术栈
 
-| 层   | 技术                                                                           |
-| ---- | ------------------------------------------------------------------------------ |
-| 后端 | Go 1.26 公共 API + Node.js ≥ 22 运维 API（Express、`pg`、pdfjs-dist、`minio`） |
-| 前端 | Next.js 15 + React 19 + MUI 7；recharts / d3-force / KaTeX                     |
-| 数据 | PostgreSQL 18；对象存储 filesystem 或 Cloudflare R2                            |
-| 外部 | MinerU、DeepSeek/OpenAI 兼容 LLM、CrossRef / arXiv / OpenLibrary               |
+| 层   | 技术                                                                 |
+| ---- | -------------------------------------------------------------------- |
+| 后端 | Go 1.26 完整 API；Node.js ≥ 22 用于数据库迁移、seed 与一次性运维脚本 |
+| 前端 | Next.js 15 + React 19 + MUI 7；recharts / d3-force / KaTeX           |
+| 数据 | PostgreSQL 18；对象存储 filesystem 或 Cloudflare R2                  |
+| 外部 | MinerU、DeepSeek/OpenAI 兼容 LLM、CrossRef / arXiv / OpenLibrary     |
 
 ## 目录结构
 
@@ -50,17 +50,17 @@
 data/                 运行时数据（gitignored）
   storage/            STORAGE_TYPE=filesystem 时的 PDF / 全文
 src/
-  db/                 connection、schema.postgres.sql、migrate、seed
-  models/             Item / Collection / Attachment
-  repositories/       SQL 访问层
-  services/           导入、识别、存储、MinerU、全文、校准、抽取、聊天、Merkle…
-  api/                Express + 路由 + 钱包鉴权中间件
+  db/                 schema、migrate、seed（容器启动时由 Node 执行）
+  models/             Node 数据模型参考实现
+  repositories/       Node SQL 参考实现
+  services/           旧 Node 业务参考实现；运行期由 Go 原生实现承接
+  api/                Express 参考路由；生产容器不启动 Node API
   cli/                commander CLI
   config.js           .env + 默认值（DATABASE_URL 必填）
-scripts/
-  import-downloads-to-db.mjs   按 DOI 文件名批量入库（Crossref + 当前存储后端）
+server/               Go API（Open API、工作台、导入、LLM、全文、Admin）
 web-mui/              Next.js + MUI 文献站与工作台
-docs/                 设计参考（Zotero 数据格式与 PDF 识别分析）
+scripts/              parity、smoke、批量导入与维护脚本
+docs/                 设计参考与部署文档
 deps/zotero/          Zotero 参考源码（submodule）
 Dockerfile / docker-compose.yml / docker-entrypoint.sh
 ```
@@ -69,7 +69,8 @@ Dockerfile / docker-compose.yml / docker-entrypoint.sh
 
 ## 环境变量
 
-复制 `.env.example` 为 `.env`。完整键名以 `src/config.js` 为准，常用项：
+复制 `.env.example` 为 `.env`。完整键名以 `.env.example` 和 Go 的
+`server/internal/config/config.go` 为准，常用项：
 
 ```env
 # PostgreSQL 18（必填，唯一数据库配置入口）
@@ -113,9 +114,9 @@ OTERO_HOST=127.0.0.1
 
 ## Go 与 MUI 重构
 
-Go 后端和 Next.js + MUI 提供公共文献站，可接入原有文献与管理工作台。启动方式与迁移范围见 [`web-mui/README.md`](web-mui/README.md)。
+Go 后端和 Next.js + MUI 提供公共文献站与完整管理工作台。Go 是唯一常驻 API 进程，Node 只负责数据库迁移和 seed。启动方式见 [`web-mui/README.md`](web-mui/README.md)。
 
-三进程联调完成后可用冒烟脚本验证同源入口（`/health`、Open API、SEO 与工作台）：
+Go 与 Next.js 启动后可用冒烟脚本验证同源入口（`/health`、Open API、SEO 与工作台）：
 
 ```bash
 npm run smoke -- --base http://127.0.0.1:3100
@@ -139,9 +140,9 @@ npm run migrate                 # 应用 schema.postgres.sql
 npm run seed                    # itemTypes / fields / creatorTypes（幂等）
 ```
 
-随后按 [`web-mui/README.md`](web-mui/README.md) 启动 Node 运维 API、Go API 与
-Next.js 前端。Next.js 是唯一 Web 入口，`/api`、`/.well-known` 和 `/health`
-由 Next 同源代理到 Go。
+随后按 [`web-mui/README.md`](web-mui/README.md) 启动 Go API 与 Next.js 前端。
+Node 只在迁移和 seed 时运行；Next.js 是唯一 Web 入口，`/api`、`/.well-known`
+和 `/health` 由 Next 同源代理到 Go。
 
 测试：`DATABASE_URL=... npm test`（不会 TRUNCATE 业务表）。
 
@@ -154,8 +155,8 @@ docker compose up -d --build
 ```
 
 `./data` 挂载到容器 `/app/data`（含可选 `storage/`，不含数据库）。入口脚本会先
-`migrate` + `seed`，再启动 Node 运维 API、Go API 和 Next.js；对外只暴露 Next
-的 `3000` 端口。任一内部进程退出时容器会整体退出，交由 compose 重启。
+`migrate` + `seed`，再启动 Go API 和 Next.js；对外只暴露 Next 的 `3000`
+端口。任一进程退出时容器会整体退出，交由 compose 重启。
 
 ### 生产部署（Docker 镜像）
 
@@ -220,7 +221,7 @@ node scripts/import-downloads-to-db.mjs --dry-run
 
 ## REST API（摘要）
 
-| 方法                  | 路径                                                          | 说明                                                          |
+| 方法                  | 路径                                                          | 说明（均由 Go 提供）                                          |
 | --------------------- | ------------------------------------------------------------- | ------------------------------------------------------------- |
 | GET                   | `/health`                                                     | 健康检查                                                      |
 | GET/POST              | `/api/auth/nonce`、`/verify`、`/me`                           | 钱包登录                                                      |
