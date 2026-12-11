@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
- * Smoke-test the three-process refactor deployment:
- * Next public site -> Go Open API -> Node operations/workbench.
+ * Smoke-test the two-process deployment:
+ * Next public site/workbench -> complete Go API.
  *
  * Usage:
  *   node scripts/smoke-refactor.mjs --base http://127.0.0.1:3100

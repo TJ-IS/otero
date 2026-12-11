@@ -87,9 +87,17 @@ const cases = [
   { path: '/api/attachments/UNKNOWN/fulltext/missing.md' },
   { path: '/api/attachments/PARITY01/fulltext/full.md' },
   { path: '/api/attachments/PARITY01/fulltext/images/fig.png' },
+  { path: '/api/admin/health', auth: true },
+  { path: '/api/admin/duplicates', auth: true },
+  { path: '/api/admin/trash?pageSize=2', auth: true },
+  { path: '/api/admin/reconcile', auth: true },
+  { path: '/api/admin/accounts?pageSize=2', auth: true },
+  { path: '/api/admin/logs?path=%2F__parity_no_logs__', auth: true },
   { path: '/workbench/library' },
   { path: '/api/journals' },
   { path: '/api/items?pageSize=2' },
+  { path: '/api/admin/health' },
+  { path: '/api/items/UNKNOWN/crossref', method: 'POST', auth: true, body: '{}' },
   { path: '/api/items', method: 'POST', body: '{}' },
   { path: '/api/collections', method: 'POST', body: '{}' },
   { path: '/api/merkle/rebuild', method: 'POST' },
@@ -207,11 +215,16 @@ async function main() {
 
   const authorID = item.creators?.[0]?.id;
   const doi = item.fields?.DOI;
+  const allItems = await requestJSON(reference, '/api/items?pageSize=200', {
+    headers: { authorization: `Bearer ${session.token}` },
+  });
+  const noDoiItem = (allItems.body?.items || []).find((entry) => !entry.fields?.DOI);
   const replacements = {
     itemKey: item.key,
     authorID: authorID ? String(authorID) : null,
     collectionKey: collection?.key || null,
     doi: doi || null,
+    noDoiKey: noDoiItem?.key || null,
   };
   const dynamicCases = [
     { path: '/api/items/{itemKey}', auth: true },
@@ -221,6 +234,9 @@ async function main() {
     { path: '/api/items/{itemKey}/fulltext/structure', auth: true },
     { path: '/api/items/{itemKey}/fulltext/parse', method: 'POST', auth: true, body: '' },
     { path: '/api/items/{itemKey}/fulltext', method: 'DELETE', auth: true },
+    { path: '/api/items/{itemKey}/extract', method: 'POST', auth: true, body: '{}' },
+    { path: '/api/items/{itemKey}/calibrate', method: 'POST', auth: true, body: '{}' },
+    { path: '/api/items/{itemKey}/chat', method: 'POST', body: '{}' },
     {
       path: '/api/fulltext/parse-batch',
       method: 'POST',
@@ -241,6 +257,19 @@ async function main() {
     dynamicCases.push(
       { path: '/api/authors/{authorID}', auth: true },
       { path: '/api/authors/{authorID}?includeDeleted=1', auth: true },
+    );
+  }
+  if (replacements.noDoiKey) {
+    dynamicCases.push(
+      { path: '/api/items/{noDoiKey}/crossref', method: 'POST', auth: true, body: '{}' },
+      { path: '/api/items/{noDoiKey}/chat', method: 'POST', body: '{}' },
+      {
+        path: '/api/items/{noDoiKey}/chat',
+        method: 'POST',
+        body: JSON.stringify({
+          messages: [{ role: 'user', parts: [{ type: 'text', text: 'private?' }] }],
+        }),
+      },
     );
   }
   if (replacements.doi) {

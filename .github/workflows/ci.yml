@@ -176,6 +176,7 @@ jobs:
 
     env:
       DATABASE_URL: postgresql://postgres:postgres@localhost:5432/otero_parity
+      OTERO_TEST_DATABASE_URL: postgresql://postgres:postgres@localhost:5432/otero_parity
       OTERO_AUTH_SECRET: parity-test-secret
       OTERO_EDITOR_WHITELIST: '0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266'
       OTERO_STORAGE_DIR: /tmp/otero-parity-storage
@@ -206,6 +207,10 @@ jobs:
 
       - name: Build Go server
         run: go build -mod=readonly -o /tmp/otero-parity-go ./cmd/otero
+        working-directory: server
+
+      - name: Run Go integration tests
+        run: go test -mod=readonly ./...
         working-directory: server
 
       - name: Start Node and Go
@@ -433,13 +438,8 @@ jobs:
           npm run migrate
           npm run seed
 
-          OTERO_PORT=8091 OTERO_HOST=127.0.0.1 \
-            npm run serve > /tmp/otero-node.log 2>&1 &
-          NODE_PID=$!
-
           (cd server && go build -mod=readonly -o /tmp/otero-go ./cmd/otero)
           OTERO_PORT=8090 OTERO_HOST=127.0.0.1 \
-            OTERO_OPERATIONS_ORIGIN=http://127.0.0.1:8091 \
             /tmp/otero-go > /tmp/otero-go.log 2>&1 &
           GO_PID=$!
 
@@ -448,13 +448,11 @@ jobs:
           NEXT_PID=$!
 
           cleanup() {
-            kill "$NEXT_PID" "$GO_PID" "$NODE_PID" 2>/dev/null || true
+            kill "$NEXT_PID" "$GO_PID" 2>/dev/null || true
           }
           trap cleanup EXIT
 
           if ! npm run smoke -- --base http://127.0.0.1:3100 --timeout 90000; then
-            echo '--- Node ---'
-            tail -100 /tmp/otero-node.log || true
             echo '--- Go ---'
             tail -100 /tmp/otero-go.log || true
             echo '--- Next ---'
