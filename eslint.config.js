@@ -31,8 +31,8 @@ const nodeGlobals = {
 
 export default [
   {
-    // The frontend has its own flat config in web/eslint.config.js.
-    ignores: ['node_modules/**', 'web/**', 'data/**', 'deps/**', 'web/dist/**'],
+    // The frontend has its own Next.js flat config in web-mui.
+    ignores: ['node_modules/**', 'web-mui/**', 'data/**', 'deps/**'],
   },
   js.configs.recommended,
   {

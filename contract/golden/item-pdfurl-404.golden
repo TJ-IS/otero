@@ -1,0 +1,8 @@
+# id: item-pdfurl-404
+# method: GET
+# path: /api/open/v1/items/UNKNOWNKEY/pdf-url
+# status: 404
+# content-type: application/json; charset=utf-8
+# body-bytes: 26
+# --- body ---
+{"error":"item not found"}

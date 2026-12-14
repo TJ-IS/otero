@@ -31,13 +31,21 @@ after(async () => {
   await closeDb();
 });
 
-test('importPdf extracts metadata from PDF Info dict (fallback path)', async () => {
+test('importPdf falls back to PDF metadata when Crossref cannot connect', async (t) => {
+  const network = globalThis.fetch;
+  const requests = t.mock.method(globalThis, 'fetch', (input, options) => {
+    if (new URL(input).hostname === 'api.crossref.org') {
+      return Promise.reject(new TypeError('simulated connection failure'));
+    }
+    return network(input, options);
+  });
   const r = await importPdf(SAMPLE_PDF, { skipRecognize: false });
   assert.ok(r.attachment, 'attachment should be created');
   created.push({ key: r.attachment.key, path: r.attachment.path });
   assert.equal(r.attachment.contentType, 'application/pdf');
   assert.match(r.attachment.path, /\.pdf$/);
 
+  assert.equal(requests.mock.callCount(), 1);
   assert.equal(r.recognized.source, 'fallback');
   assert.ok(r.parent, 'parent item should be created');
   created.push({ key: r.parent.key });

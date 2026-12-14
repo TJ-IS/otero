@@ -1,0 +1,8 @@
+# id: articles-q-none
+# method: GET
+# path: /api/open/v1/articles?q=zzzznotfoundzzzz
+# status: 200
+# content-type: application/json; charset=utf-8
+# body-bytes: 60
+# --- body ---
+{"items":[],"total":0,"page":1,"pageSize":20,"totalPages":0}

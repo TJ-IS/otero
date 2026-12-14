@@ -1,0 +1,50 @@
+# id: articles-export-ris
+# method: GET
+# path: /api/open/v1/articles/export?format=ris&pageSize=5
+# status: 200
+# content-type: application/x-research-info-systems; charset=utf-8
+# body-bytes: 20688962
+# --- body ---
+<large-text sha256=d0873f81cba96bfa3d34ac9823ad5ab3c87c7db5f35d3e9de6208e8779476135 bytes=20688962>
+TY  - GEN
+TI  - Special Issue Editorial – Accumulation and Evolution of Design Knowledge in Design Science Research: A Journey Through Time and Space
+AU  - vom Brocke, Jan
+AU  - Winter, Robert
+AU  - Hevner, Alan
+AU  - Maedche, Alexander
+JO  - Journal of the Association for Information Systems
+VL  - 21
+IS  - 3
+SP  - 520-544
+DO  - 10.17705/1jais.00
+AB  - Sir Isaac Newton (1676) famously said, “If I have seen further, it is by standing on the shoulders of giants.” Research is a collaborative, evolutionary endeavor—and it is no different with design science research (DSR), which builds upon existing design knowledge and creates new design knowledge to pass on to future projects. However, despite the vast, growing body of DSR contributions, scant evidence of the accumulation and evolution of design knowledge has been articulated in an organized DSR body of knowledge. Most contributions rather stand on their own feet than on the shoulders of giants, and this continues to limit how far we can see, curtailing the extent of the broader impacts that can be made through DSR. In this editorial, we aim at providing guidance on how to position design knowledge contributions in wider problem and solution spaces. We propose (1) a model conceptualizing design knowledge as a resilient relationship between problem and solution spaces, (2) a model that demonstrates how individual DSR projects consume and produce design knowledge, (3) a map to position a design knowledge contribution in problem and solution spaces, and (4) principles on how to use this map in a DSR project. We show how fellow researchers, readers, editors, and reviewers, as well as the IS community as a whole, can make use of these proposals, and also illustrate future research opportunities.
+ER  - 
+
+TY  - JOUR
+TI  - Emotionality in Political Social Media Communications: The Moderating Role of Audience Diversity
+AU  - Fossen, Beth L.
+AU  - Schweidel, David A.
+JO  - Information Systems Research
+PY  - 2026
+VL  - 37
+IS  - 1
+SP  - 434-453
+DO  - 10.1287/isre.2022.0064
+PB  - INFORMS Inst.for Operations Res.and the Management Sciences
+AB  - The emotionality expressed in social media posts is a crucial driver of social media engagement. Limited work, however, has considered how features of the target audience moderate the effectiveness of content characteristics such as emotionality. In the political domain, understanding the impacts—and potential limitations—of emotionality in political communications has taken on new urgency because multiple stakeholders stand to benefit from decreased political emotionality. In this research, we investigate how the emotionality expressed in social media posts relates to engagement and follower building for U.S. senators. Although emotionality can spur increased engagement, our analyses show that it does not attract followers. Moreover, valence and audience diversity moderate the impact of emotionality on engagement. Notably, emotionality spurs less engagement when the senator’s audience is more diverse. Overall, our investigation furthers our understanding of how emotionality, valence, and audience diversity relate to social media engagement and follower building, and it showcases when political communications benefit from curbing emotionality. © 2025 INFORMS.
+UR  - https://www.scopus.com/pages/publications/105011883345?origin=resultslist
+ER  - 
+
+TY  - JOUR
+TI  - Does Social Bot Help Socialize? Evidence from a Microblogging Platform
+AU  - Gao, Yang
+AU  - Zhang, Maggie Mengqing
+AU  - Lysyakov, Mikhail
+JO  - Information Systems Research
+PY  - 2026
+VL  - 37
+IS  - 1
+SP  - 416-433
+DO  - 10.1287/isre.2024.1089
+PB  - INFORMS Inst.for Operations Res.and the Management Sciences
+AB  - Leveraging advancements in large language models, social media platforms are increasingly deploying sophisticated chatbots, termed social bots, with the potential to stimulate user interaction. However, concerns linger regarding the socializing value of these bots in public settings. We investigate this phenomenon using data from the launch of CommentRobot on a microblogging 

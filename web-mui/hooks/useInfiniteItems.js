@@ -1,0 +1,157 @@
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { useBrowseHistory } from '@/components/browse-history';
+import { useAuth } from '@/contexts/AuthContext';
+import { api } from '@/api/client';
+
+/**
+ * Infinite-scroll pagination over GET /api/items.
+ *
+ * Fetches page 1 whenever any of `filter` / `sortField` / `sortDir` / `version`
+ * changes (resetting the accumulated list), and appends further pages via
+ * loadMore(). Server-side sort means changing the sort re-queries from page 1
+ * rather than re-ordering a partial in-memory list.
+ *
+ * @returns {{
+ *   items: object[], total: number, loading: boolean, loadingMore: boolean,
+ *   error: Error|null, hasMore: boolean, loadMore: () => void
+ * }}
+ */
+export function useInfiniteItems({
+  filter = {},
+  sortField = 'dateModified',
+  sortDir = 'desc',
+  pageSize = 100,
+  version = 0,
+  enabled = true,
+  restore,
+} = {}) {
+  const history = useBrowseHistory();
+  const { address, canEdit, ready } = useAuth();
+  const { type, journal, collection, search, year, yearFrom, yearTo } = filter;
+  const signature = JSON.stringify([
+    address,
+    canEdit,
+    type,
+    journal,
+    collection,
+    search,
+    year,
+    yearFrom,
+    yearTo,
+    sortField,
+    sortDir,
+    pageSize,
+  ]);
+  const initial = enabled && restore?.signature === signature ? restore : null;
+  const restoring = useRef(Boolean(initial));
+  const [items, setItems] = useState(initial?.items || []);
+  const [total, setTotal] = useState(initial?.total || 0);
+  const [page, setPage] = useState(initial?.page || 1);
+  const [totalPages, setTotalPages] = useState(initial?.totalPages || 0);
+  const [loading, setLoading] = useState(!initial);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const [error, setError] = useState(null);
+
+  // Guards against out-of-order responses when filters/sort change rapidly.
+  const reqIdRef = useRef(0);
+  const abortRef = useRef(null);
+
+  useEffect(() => {
+    const current = history.current;
+    if (!ready || loading || error || !enabled) return;
+    current.results = { signature, items, total, page, totalPages, sortField, sortDir };
+    return () => {
+      current.results = null;
+    };
+  }, [
+    history,
+    ready,
+    loading,
+    error,
+    enabled,
+    signature,
+    items,
+    total,
+    page,
+    totalPages,
+    sortField,
+    sortDir,
+  ]);
+
+  const fetchPage = useCallback(
+    async (pageNum, { append }) => {
+      abortRef.current?.abort();
+      const controller = new AbortController();
+      abortRef.current = controller;
+      const reqId = ++reqIdRef.current;
+      setError(null);
+      if (append) setLoadingMore(true);
+      else setLoading(true);
+      try {
+        const res = await api.listItems({
+          type,
+          journal,
+          collection,
+          search,
+          year,
+          yearFrom,
+          yearTo,
+          page: pageNum,
+          pageSize,
+          sortField,
+          sortDir,
+          signal: controller.signal,
+        });
+        if (reqId !== reqIdRef.current) return; // superseded by a newer request
+        setItems((prev) => (append ? [...prev, ...res.items] : res.items));
+        setTotal(res.total);
+        setTotalPages(res.totalPages);
+        setPage(res.page);
+        setError(null);
+      } catch (e) {
+        if (reqId !== reqIdRef.current || e.name === 'AbortError') return;
+        setError(e);
+      } finally {
+        if (reqId === reqIdRef.current) {
+          setLoading(false);
+          setLoadingMore(false);
+        }
+      }
+    },
+    [type, journal, collection, search, year, yearFrom, yearTo, pageSize, sortField, sortDir],
+  );
+
+  // Reset to page 1 on any filter/sort/version change.
+  useEffect(() => {
+    if (!ready) return;
+    if (restoring.current) {
+      restoring.current = false;
+      return;
+    }
+    if (!enabled) {
+      abortRef.current?.abort();
+      reqIdRef.current++;
+      setError(null);
+      setLoadingMore(false);
+      setItems([]);
+      setTotal(0);
+      setTotalPages(0);
+      setPage(1);
+      setLoading(false);
+      return;
+    }
+    fetchPage(1, { append: false });
+  }, [fetchPage, version, enabled, address, canEdit, ready]);
+
+  useEffect(() => () => abortRef.current?.abort(), []);
+
+  const hasMore = page < totalPages;
+
+  const loadMore = useCallback(() => {
+    if (loading || loadingMore || !hasMore) return;
+    fetchPage(page + 1, { append: true });
+  }, [loading, loadingMore, hasMore, page, fetchPage]);
+
+  const refresh = useCallback(() => fetchPage(1, { append: false }), [fetchPage]);
+  return { items, total, loading, loadingMore, error, hasMore, loadMore, refresh };
+}

@@ -3,7 +3,7 @@ import { JOURNAL_WHITELIST } from './journalWhitelist.js';
 /**
  * Display metadata for the 11 AIS Senior Scholars' Basket journals.
  * Names MUST match JOURNAL_WHITELIST in the same order. The frontend copy
- * lives in `web/src/lib/journal-meta.js` and is asserted in
+ * lives in `web-mui/lib/journal-meta.js` and is asserted in
  * test/journalWhitelist.test.js.
  */
 export const JOURNAL_META = [

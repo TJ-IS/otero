@@ -1,0 +1,8 @@
+# id: internal-stats-overview-anon
+# method: GET
+# path: /api/stats/overview
+# status: 200
+# content-type: application/json; charset=utf-8
+# body-bytes: 99
+# --- body ---
+{"totalItems":14532,"totalCreators":18766,"journalCount":11,"withDoi":14532,"withAttachment":14351}

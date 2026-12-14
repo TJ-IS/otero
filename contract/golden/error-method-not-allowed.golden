@@ -1,0 +1,8 @@
+# id: error-method-not-allowed
+# method: POST
+# path: /api/open/v1/articles
+# status: 401
+# content-type: application/json; charset=utf-8
+# body-bytes: 24
+# --- body ---
+{"error":"unauthorized"}

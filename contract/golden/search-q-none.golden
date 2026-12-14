@@ -1,0 +1,8 @@
+# id: search-q-none
+# method: GET
+# path: /api/open/v1/search?q=zzzznotfoundzzzz
+# status: 200
+# content-type: application/json; charset=utf-8
+# body-bytes: 167
+# --- body ---
+{"q":"zzzznotfoundzzzz","articles":{"items":[],"total":0,"page":1,"pageSize":20,"totalPages":0},"authors":{"items":[],"total":0,"page":1,"pageSize":20,"totalPages":0}}

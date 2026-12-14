@@ -95,14 +95,16 @@ itemsRouter.get(
     if (refuseUnfiledJournal(req, journal)) {
       return res.status(200).send('');
     }
-    const items = await Items.listAll({
-      type,
-      journal,
-      search,
-      includeDeleted: false,
-      topLevelOnly: true,
-      ...publicItemScope(req),
-    });
+    const items = (
+      await Items.listAll({
+        type,
+        journal,
+        search,
+        includeDeleted: false,
+        topLevelOnly: true,
+        ...publicItemScope(req),
+      })
+    ).map((item) => item.toJSON());
     if (format === 'ris') {
       res.setHeader('Content-Type', 'application/x-research-info-systems');
       res.setHeader('Content-Disposition', 'attachment; filename="otero-export.ris"');

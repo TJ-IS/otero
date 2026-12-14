@@ -1,0 +1,8 @@
+# id: internal-journals-admin
+# method: GET
+# path: /api/journals
+# status: 200
+# content-type: application/json; charset=utf-8
+# body-bytes: 717
+# --- body ---
+{"journals":[{"name":"MIS Quarterly","itemCount":1497},{"name":"Information Systems Research","itemCount":1564},{"name":"Journal of Management Information Systems","itemCount":1293},{"name":"Journal of the Association for Information Systems","itemCount":764},{"name":"European Journal of Information Systems","itemCount":879},{"name":"Information Systems Journal","itemCount":821},{"name":"Information and Organization","itemCount":375},{"name":"Decision Support Systems","itemCount":3423},{"name":"Journal of Information Technology","itemCount":891},{"name":"The Journal of Strategic Information Systems","itemCount":537},{"name":"Information & Management","itemCount":2491},{"name":"待归档","itemCount":53613}]}

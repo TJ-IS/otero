@@ -1,0 +1,45 @@
+# id: articles-export-default
+# method: GET
+# path: /api/open/v1/articles/export?pageSize=5
+# status: 200
+# content-type: application/x-bibtex; charset=utf-8
+# body-bytes: 21703217
+# --- body ---
+<large-text sha256=5fad71a813e41b40181d31cc34a67c29b998379865c40c9ac6182a9eacd56051 bytes=21703217>
+@misc{v23zn25t,
+  title = {Special Issue Editorial – Accumulation and Evolution of Design Knowledge in Design Science Research: A Journey Through Time and Space},
+  author = {vom Brocke, Jan and Winter, Robert and Hevner, Alan and Maedche, Alexander},
+  journal = {Journal of the Association for Information Systems},
+  volume = {21},
+  number = {3},
+  pages = {520-544},
+  doi = {10.17705/1jais.00},
+  abstract = {Sir Isaac Newton (1676) famously said, “If I have seen further, it is by standing on the shoulders of giants.” Research is a collaborative, evolutionary endeavor—and it is no different with design science research (DSR), which builds upon existing design knowledge and creates new design knowledge to pass on to future projects. However, despite the vast, growing body of DSR contributions, scant evidence of the accumulation and evolution of design knowledge has been articulated in an organized DSR body of knowledge. Most contributions rather stand on their own feet than on the shoulders of giants, and this continues to limit how far we can see, curtailing the extent of the broader impacts that can be made through DSR. In this editorial, we aim at providing guidance on how to position design knowledge contributions in wider problem and solution spaces. We propose (1) a model conceptualizing design knowledge as a resilient relationship between problem and solution spaces, (2) a model that demonstrates how individual DSR projects consume and produce design knowledge, (3) a map to position a design knowledge contribution in problem and solution spaces, and (4) principles on how to use this map in a DSR project. We show how fellow researchers, readers, editors, and reviewers, as well as the IS community as a whole, can make use of these proposals, and also illustrate future research opportunities.},
+}
+
+@article{64zfd47q,
+  title = {Emotionality in Political Social Media Communications: The Moderating Role of Audience Diversity},
+  author = {Fossen, Beth L. and Schweidel, David A.},
+  journal = {Information Systems Research},
+  year = {2026},
+  volume = {37},
+  number = {1},
+  pages = {434-453},
+  doi = {10.1287/isre.2022.0064},
+  publisher = {INFORMS Inst.for Operations Res.and the Management Sciences},
+  url = {https://www.scopus.com/pages/publications/105011883345?origin=resultslist},
+  abstract = {The emotionality expressed in social media posts is a crucial driver of social media engagement. Limited work, however, has considered how features of the target audience moderate the effectiveness of content characteristics such as emotionality. In the political domain, understanding the impacts—and potential limitations—of emotionality in political communications has taken on new urgency because multiple stakeholders stand to benefit from decreased political emotionality. In this research, we investigate how the emotionality expressed in social media posts relates to engagement and follower building for U.S. senators. Although emotionality can spur increased engagement, our analyses show that it does not attract followers. Moreover, valence and audience diversity moderate the impact of emotionality on engagement. Notably, emotionality spurs less engagement when the senator’s audience is more diverse. Overall, our investigation furthers our understanding of how emotionality, valence, and audience diversity relate to social media engagement and follower building, and it showcases when political communications benefit from curbing emotionality. © 2025 INFORMS.},
+}
+
+@article{dw5pgvc9,
+  title = {Does Social Bot Help Socialize? Evidence from a Microblogging Platform},
+  author = {Gao, Yang and Zhang, Maggie Mengqing and Lysyakov, Mikhail},
+  journal = {Information Systems Research},
+  year = {2026},
+  volume = {37},
+  number = {1},
+  pages = {416-433},
+  doi = {10.1287/isre.2024.1089},
+  publisher = {INFORMS Inst.for Operations Res.and the Management Sciences},
+  url = {https://www.scopus.com/pages/publications/105036416154?origin=resultslist},
+  abstract = {Leveraging advancements in large language models, social media platfor

@@ -1,0 +1,13 @@
+{
+  "collection": "AIS Senior Scholars’ Basket · {{count}} journals",
+  "browse": "Browse Journals",
+  "seeAll": "See All",
+  "more": "More options for {{name}}",
+  "countLabel_one": "{{count, number}} article",
+  "countLabel_other": "{{count, number}} articles",
+  "countUnknown": "Article count unavailable",
+  "openInLibrary": "Browse {{name}} in the library",
+  "homepage": "Journal homepage",
+  "loadFailed": "Couldn’t load article counts.",
+  "browseLibrary": "Browse the library"
+}

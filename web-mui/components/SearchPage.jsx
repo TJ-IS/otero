@@ -1,0 +1,209 @@
+'use client';
+
+import { useBrowseReturn } from './browse-history';
+import { ArticleRow } from './ArticleRow';
+import { Progress, EmptyState, ErrorState } from '@/components/glass/data';
+import { Action, QueryField } from '@/components/glass/actions';
+import { toast } from '@/components/liquid-glass/glass-toast';
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useSearchParams } from '@/lib/router';
+import { useTranslation } from 'react-i18next';
+import { ArrowRight } from 'lucide-react';
+import { useInfiniteItems } from '@/hooks/useInfiniteItems';
+import { usePageMeta } from '@/hooks/usePageMeta';
+import { ItemDetail } from '@/components/ItemDetail';
+import { ArticleInspector } from '@/components/ArticleInspector';
+import { SearchLanding } from './SearchLanding';
+
+export const SearchPage = memo(function SearchPage() {
+  const { t } = useTranslation('common');
+  const [searchParams] = useSearchParams();
+  const submitted = searchParams.get('q')?.trim() || '';
+  const [focus, setFocus] = useState(false);
+  usePageMeta({
+    title: t('seo.searchTitle'),
+    description: t('seo.searchDescription'),
+    canonicalPath: '/search',
+    robots: searchParams.size ? 'noindex, follow' : 'index, follow',
+  });
+
+  function submit(value) {
+    const next = value.trim();
+    if (next === submitted) return;
+    setFocus(!next);
+    const url = new URL(window.location.href);
+    url.search = next ? new URLSearchParams({ q: next }).toString() : '';
+    window.history.replaceState(null, '', url);
+  }
+
+  return submitted ? (
+    <SearchResults key={submitted} submitted={submitted} onSubmit={submit} />
+  ) : (
+    <SearchLanding onSubmit={submit} focus={focus} />
+  );
+});
+
+function SearchResults({ submitted, onSubmit }) {
+  const { t } = useTranslation(['library', 'common']);
+  const [input, setInput] = useState(submitted);
+  const sentinelRef = useRef(null);
+  const point = useBrowseReturn();
+  const shouldPreview = useRef(!point);
+  const [selectedKey, setSelectedKey] = useState(point?.key || null);
+  const [detailOpen, setDetailOpen] = useState(Boolean(point));
+  const [detailDirty, setDetailDirty] = useState(false);
+
+  const filter = useMemo(() => ({ search: submitted }), [submitted]);
+  const { items, total, error, loading, loadingMore, hasMore, loadMore, refresh } =
+    useInfiniteItems({
+      filter,
+      pageSize: 50,
+      restore: point?.results,
+    });
+
+  useEffect(() => {
+    if (!loading && items[0] && shouldPreview.current) {
+      shouldPreview.current = false;
+      if (window.matchMedia('(min-width: 768px)').matches) {
+        setSelectedKey(items[0].key);
+        setDetailOpen(true);
+      }
+    }
+  }, [loading, items]);
+
+  const onSelect = useCallback(
+    (key) => {
+      if (key === selectedKey) return;
+      if (detailDirty) {
+        toast.info(t('common:unsavedChangesToast'), {
+          description: t('common:unsavedSwitchToastDesc'),
+        });
+        return;
+      }
+      setSelectedKey(key);
+      setDetailOpen(true);
+    },
+    [selectedKey, detailDirty, t],
+  );
+
+  const onItemDeleted = useCallback(() => {
+    setSelectedKey(null);
+    setDetailDirty(false);
+    setDetailOpen(false);
+    refresh();
+    toast.success(t('itemDeleted'));
+  }, [refresh, t]);
+
+  const closeDetail = useCallback(() => {
+    if (detailDirty) {
+      toast.info(t('common:unsavedChangesToast'), { description: t('common:unsavedCloseDesc') });
+      return;
+    }
+    setDetailOpen(false);
+    setSelectedKey(null);
+  }, [detailDirty, t]);
+
+  useEffect(() => {
+    const node = sentinelRef.current;
+    if (!node || !hasMore || loading || loadingMore) return;
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((entry) => entry.isIntersecting)) loadMore();
+      },
+      { rootMargin: '600px 0px' },
+    );
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, [hasMore, loading, loadingMore, loadMore]);
+
+  const resultCount = total || 0;
+
+  return (
+    <div className="browser search-page" data-inspecting={detailOpen}>
+      <div className="browser-column">
+        <header className="search-header">
+          <h1 className="sr-only">{submitted}</h1>
+          <form
+            role="search"
+            className="search-bar"
+            onSubmit={(event) => {
+              event.preventDefault();
+              if (!detailDirty) onSubmit(input);
+            }}
+          >
+            <QueryField
+              disabled={detailDirty}
+              size="md"
+              enterKeyHint="search"
+              placeholder={t('search.placeholder')}
+              aria-label={t('search.label')}
+              value={input}
+              onValueChange={(value) => (value ? setInput(value) : onSubmit(''))}
+              onKeyDown={(event) => {
+                if (event.nativeEvent.isComposing || event.keyCode === 229) return;
+                if (event.key === 'Escape') {
+                  event.preventDefault();
+                  onSubmit('');
+                }
+              }}
+            />
+            {!detailDirty && input.trim() && input.trim() !== submitted && (
+              <Action compact type="submit" primary title={t('search.label')}>
+                <ArrowRight aria-hidden />
+              </Action>
+            )}
+          </form>
+        </header>
+
+        <div className="search-body">
+          {error ? (
+            <ErrorState
+              message={t('search.failed', { message: error.message })}
+              onRetry={refresh}
+            />
+          ) : loading && items.length === 0 ? (
+            <Progress />
+          ) : resultCount === 0 ? (
+            <EmptyState title={t('search.noResults', { query: submitted })} />
+          ) : (
+            <>
+              <p className="search-summary" role="status">
+                {t('search.foundApprox')} <strong>{resultCount.toLocaleString()}</strong>{' '}
+                {t('search.results')}
+              </p>
+              <div className="list">
+                {items.map((it) => (
+                  <ArticleRow
+                    showSnippet
+                    selected={it.key === selectedKey}
+                    key={it.key}
+                    item={it}
+                    query={submitted}
+                    onSelect={onSelect}
+                  />
+                ))}
+              </div>
+              <div ref={sentinelRef} className="search-sentinel" aria-hidden="true" />
+              {(loading || loadingMore) && <Progress />}
+            </>
+          )}
+        </div>
+      </div>
+      <ArticleInspector
+        inline
+        open={detailOpen && !!selectedKey}
+        hasResults={!loading && !error && resultCount > 0}
+        onClose={closeDetail}
+      >
+        <ItemDetail
+          key={selectedKey}
+          itemKey={selectedKey}
+          initialAbstractOpen={point?.key === selectedKey && point?.abstractOpen}
+          onDeleted={onItemDeleted}
+          onChanged={refresh}
+          onDirtyChange={setDetailDirty}
+        />
+      </ArticleInspector>
+    </div>
+  );
+}

@@ -93,7 +93,7 @@ export const config = {
    * origin. Off by default so local/dev and in-container probes keep working.
    */
   enforceCanonicalHost: /^(1|true|yes)$/i.test(process.env.OTERO_ENFORCE_CANONICAL_HOST || ''),
-  storageDir: path.join(projectRoot, 'data', 'storage'),
+  storageDir: process.env.OTERO_STORAGE_DIR || path.join(projectRoot, 'data', 'storage'),
   schemaVersion: 6,
   storage: {
     // 'filesystem' keeps PDFs on disk; 's3' uses any S3-compatible API

@@ -1,0 +1,8 @@
+# id: stats-timeline-range
+# method: GET
+# path: /api/open/v1/stats/timeline?yearFrom=2010&yearTo=2015
+# status: 200
+# content-type: application/json; charset=utf-8
+# body-bytes: 167
+# --- body ---
+{"years":[{"year":2010,"count":417},{"year":2011,"count":457},{"year":2012,"count":512},{"year":2013,"count":522},{"year":2014,"count":533},{"year":2015,"count":446}]}

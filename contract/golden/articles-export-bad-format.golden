@@ -1,0 +1,8 @@
+# id: articles-export-bad-format
+# method: GET
+# path: /api/open/v1/articles/export?format=docx
+# status: 400
+# content-type: application/json; charset=utf-8
+# body-bytes: 40
+# --- body ---
+{"error":"format must be bibtex or ris"}

@@ -4,7 +4,7 @@
 //
 // This is the SINGLE backend source of truth for the basket list.
 // `src/services/calibrateService.js` imports from here, and the frontend copy
-// in `web/src/lib/items.js` MUST stay in sync (kept separate because the web
+// in `web-mui/lib/items.js` MUST stay in sync (kept separate because the web
 // bundle has no shared module path with the Node backend).
 //
 // Classification is virtual: the original publicationTitle value is never

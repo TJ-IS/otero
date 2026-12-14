@@ -1,0 +1,85 @@
+'use client';
+
+import { ArticleRow } from './ArticleRow';
+import { Progress, EmptyState, ErrorState } from '@/components/glass/data';
+import { Action } from '@/components/glass/actions';
+import { memo, useEffect } from 'react';
+import { useTranslation } from 'react-i18next';
+import { BookOpen } from 'lucide-react';
+import { useInfiniteItems } from '@/hooks/useInfiniteItems';
+import { useAuth } from '@/contexts/AuthContext';
+
+export const LibraryList = memo(function LibraryList({
+  filter,
+  version,
+  restore,
+  selectedKey,
+  onSelect,
+  onStatusChange,
+}) {
+  const { t } = useTranslation(['library', 'common']);
+  const { canEdit } = useAuth();
+  const { items, total, loading, loadingMore, error, hasMore, loadMore, refresh } =
+    useInfiniteItems({
+      filter,
+      sortField: 'dateModified',
+      sortDir: 'desc',
+      pageSize: 100,
+      version,
+      restore,
+    });
+  const query = filter?.search || '';
+
+  useEffect(() => {
+    onStatusChange?.({ total: total || 0, loading, firstKey: items[0]?.key });
+  }, [loading, onStatusChange, total, items]);
+
+  if (error) {
+    return (
+      <div className="list">
+        <ErrorState
+          message={t('common:loadFailed', { message: error.message })}
+          onRetry={refresh}
+        />
+      </div>
+    );
+  }
+
+  if (loading && items.length === 0) return <Progress />;
+
+  if (!loading && items.length === 0) {
+    const filtered = Object.values(filter).some(Boolean);
+    const emptyMessage = t(
+      filtered ? 'table.emptyFiltered' : canEdit ? 'table.emptyImport' : 'table.empty',
+    );
+    return (
+      <div className="list">
+        <EmptyState icon={BookOpen} title={emptyMessage} />
+      </div>
+    );
+  }
+
+  return (
+    <div className="library-list">
+      {loading && <Progress />}
+      <div className="list">
+        {items.map((item) => (
+          <ArticleRow
+            key={item.key}
+            item={item}
+            query={query}
+            selected={selectedKey === item.key}
+            onSelect={onSelect}
+          />
+        ))}
+      </div>
+      {hasMore ? (
+        <div className="load-more">
+          <Action size="sm" onClick={loadMore} loading={loadingMore}>
+            {loadingMore ? t('common:loading') : t('search.loadMore')}
+          </Action>
+        </div>
+      ) : null}
+    </div>
+  );
+});

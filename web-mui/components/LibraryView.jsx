@@ -1,0 +1,318 @@
+'use client';
+
+import {
+  GlassDialog,
+  GlassDialogContent,
+  GlassDialogClose,
+  GlassDialogTitle,
+  GlassDialogDescription,
+  GlassDialogFooter,
+} from '@/components/liquid-glass/glass-dialog';
+import { toast } from '@/components/liquid-glass/glass-toast';
+import { useState, useCallback, useRef, useEffect } from 'react';
+import { useTranslation } from 'react-i18next';
+import { useSearchParams } from '@/lib/router';
+import { usePageMeta } from '@/hooks/usePageMeta';
+import { websiteJsonLd } from '@/lib/seo';
+import { ItemTable } from '@/components/ItemTable';
+import { LibraryList } from '@/components/LibraryList';
+import { ItemDetail } from '@/components/ItemDetail';
+import { LibraryToolbar } from '@/components/LibraryToolbar';
+import { LibraryWorkbench } from '@/components/LibraryWorkbench';
+import { ArticleInspector } from '@/components/ArticleInspector';
+import { ITEM_TYPE_LABELS } from '@/lib/items';
+import { useAuth } from '@/contexts/AuthContext';
+import { useBrowseReturn } from './browse-history';
+import { useIsMobile } from '@/hooks/useMediaQuery';
+
+function parseYearParam(value) {
+  if (value == null || value === '') return null;
+  if (!/^\d+$/.test(String(value))) return null;
+  const year = Number(value);
+  if (!Number.isSafeInteger(year) || year < 1500 || year > 2099) return null;
+  return year;
+}
+
+export function LibraryView() {
+  const { t } = useTranslation(['library', 'common']);
+  const { canEdit } = useAuth();
+  const isMobile = useIsMobile();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const point = useBrowseReturn();
+  const [viewMode, setViewMode] = useState(point?.table ? 'table' : 'list');
+
+  usePageMeta({
+    title: t('common:seo.libraryTitle'),
+    description: t('common:seo.libraryDescription'),
+    canonicalPath: '/library',
+    jsonLd: websiteJsonLd(),
+  });
+
+  const [filter, setFilter] = useState(() => ({
+    type: null,
+    journal: searchParams.get('journal') || null,
+    collection: searchParams.get('collection') || null,
+    search: searchParams.get('search') || null,
+    year: parseYearParam(searchParams.get('year')),
+  }));
+  const initialItemKey = point?.key || searchParams.get('item');
+  const requestedItemKey = /^[a-z0-9]{8}$/i.test(initialItemKey || '') ? initialItemKey : null;
+  const [selectedKey, setSelectedKey] = useState(requestedItemKey);
+  const [itemsVersion, setItemsVersion] = useState(0);
+  const [journalsVersion, setJournalsVersion] = useState(0);
+  const shouldPreview = useRef(!requestedItemKey);
+  const [tableStatus, setTableStatus] = useState({ total: 0, loading: true });
+  const [detailOpen, setDetailOpen] = useState(Boolean(requestedItemKey));
+  const [detailDirty, setDetailDirty] = useState(false);
+  const editingDraft = useRef(false);
+  const trackDraft = useCallback((dirty) => {
+    editingDraft.current = dirty;
+    setDetailDirty(dirty);
+  }, []);
+  const [confirmSwitchTarget, setConfirmSwitchTarget] = useState(null);
+
+  useEffect(() => {
+    try {
+      const stored = localStorage.getItem('otero:library-view');
+      if (stored === 'table' || stored === 'list') setViewMode(stored);
+    } catch {}
+  }, []);
+
+  const canUseTable = canEdit && !isMobile;
+  const effectiveView = canUseTable && viewMode === 'table' ? 'table' : 'list';
+  const changeView = useCallback((next) => {
+    setViewMode(next);
+    try {
+      localStorage.setItem('otero:library-view', next);
+    } catch {}
+  }, []);
+
+  const refreshItems = useCallback(() => setItemsVersion((version) => version + 1), []);
+  const refreshSidebar = useCallback(() => setJournalsVersion((version) => version + 1), []);
+
+  useEffect(() => {
+    const urlYear = parseYearParam(searchParams.get('year'));
+    const journal = searchParams.get('journal') || null;
+    const search = searchParams.get('search') || null;
+    const collection = searchParams.get('collection') || null;
+    setFilter((previous) =>
+      previous.year === urlYear &&
+      previous.journal === journal &&
+      previous.search === search &&
+      previous.collection === collection
+        ? previous
+        : { ...previous, year: urlYear, journal, search, collection },
+    );
+  }, [searchParams]);
+
+  const onFilterChange = useCallback(
+    (next) => {
+      if (Object.entries(next).every(([field, value]) => filter[field] === value)) return;
+      if (detailDirty) {
+        toast.warning(t('common:unsavedChangesToast'));
+        return;
+      }
+      shouldPreview.current = true;
+      document.getElementById('library-items')?.scrollTo(0, 0);
+      setFilter((previous) => ({ ...previous, ...next }));
+      const nextParams = new URLSearchParams(searchParams);
+      nextParams.delete('item');
+      for (const field of ['year', 'journal', 'search', 'collection']) {
+        if (field in next) {
+          if (next[field]) nextParams.set(field, next[field]);
+          else nextParams.delete(field);
+        }
+      }
+      if (nextParams.toString() !== searchParams.toString()) setSearchParams(nextParams);
+      setSelectedKey(null);
+      setDetailOpen(false);
+    },
+    [filter, searchParams, setSearchParams, detailDirty, t],
+  );
+
+  const onSearch = useCallback(
+    (search) => onFilterChange({ search: search || null }),
+    [onFilterChange],
+  );
+
+  const selectItem = useCallback((key) => {
+    setSelectedKey(key);
+    setDetailOpen(Boolean(key));
+    const url = new URL(window.location.href);
+    if (key) url.searchParams.set('item', key);
+    else url.searchParams.delete('item');
+    if (url.href !== window.location.href) window.history.replaceState(null, '', url);
+  }, []);
+
+  const onImported = useCallback(
+    (result, toastId) => {
+      toast.success(
+        t('import.success', { title: result.parent?.fields?.title || t('import.unrecognized') }),
+        {
+          id: toastId,
+          description: t('import.type', {
+            type: ITEM_TYPE_LABELS[result.parent?.itemType] || result.parent?.itemType || '—',
+          }),
+        },
+      );
+      refreshItems();
+      refreshSidebar();
+      if (result.parent?.key && !editingDraft.current) selectItem(result.parent.key);
+    },
+    [refreshItems, refreshSidebar, selectItem, t],
+  );
+
+  const onItemDeleted = useCallback(() => {
+    selectItem(null);
+    trackDraft(false);
+    refreshItems();
+    refreshSidebar();
+    toast.success(t('itemDeleted'));
+  }, [refreshItems, refreshSidebar, selectItem, trackDraft, t]);
+
+  const onSelect = useCallback(
+    (key) => {
+      if (key === selectedKey) return;
+      if (detailDirty) {
+        setConfirmSwitchTarget(key);
+        return;
+      }
+      selectItem(key);
+    },
+    [selectedKey, detailDirty, selectItem],
+  );
+
+  const confirmSwitch = useCallback(() => {
+    if (confirmSwitchTarget) {
+      trackDraft(false);
+      selectItem(confirmSwitchTarget);
+      setConfirmSwitchTarget(null);
+    }
+  }, [confirmSwitchTarget, selectItem, trackDraft]);
+
+  const reportResults = useCallback(({ total, loading, firstKey }) => {
+    setTableStatus({ total, loading });
+    if (!loading && firstKey && shouldPreview.current) {
+      shouldPreview.current = false;
+      if (window.matchMedia('(min-width: 768px)').matches) {
+        setSelectedKey(firstKey);
+        setDetailOpen(true);
+      }
+    }
+  }, []);
+
+  const fileInputRef = useRef(null);
+
+  useEffect(() => {
+    const handleKeyDown = (event) => {
+      if ((event.ctrlKey || event.metaKey) && event.key === 'i') {
+        event.preventDefault();
+        if (!canEdit) {
+          toast.error(t('common:connectWhitelistFirst'));
+          return;
+        }
+        if (!detailDirty) fileInputRef.current?.click();
+      }
+    };
+
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [detailOpen, detailDirty, canEdit, t]);
+
+  return (
+    <div className="browser library" data-view={effectiveView} data-inspecting={detailOpen}>
+      <div className="browser-column">
+        <LibraryToolbar
+          locked={detailDirty}
+          filter={filter}
+          onImported={onImported}
+          refreshItems={refreshItems}
+          onSearch={onSearch}
+          onFilterChange={onFilterChange}
+          journalsVersion={journalsVersion}
+          fileInputRef={fileInputRef}
+          onSelectItem={onSelect}
+          total={tableStatus.total}
+          loading={tableStatus.loading}
+          viewMode={effectiveView}
+          onViewModeChange={changeView}
+          canUseTable={canUseTable}
+          tools={
+            <LibraryWorkbench
+              filter={filter}
+              onFilterChange={onFilterChange}
+              onImport={() => fileInputRef.current?.click()}
+              onItemCreated={(item) => onImported({ parent: item })}
+            />
+          }
+        />
+
+        <div className="library-results" id="library-items">
+          {effectiveView === 'table' ? (
+            <ItemTable
+              filter={filter}
+              version={itemsVersion}
+              restore={point?.results}
+              selectedKey={selectedKey}
+              onSelect={onSelect}
+              onStatusChange={reportResults}
+            />
+          ) : (
+            <LibraryList
+              filter={filter}
+              version={itemsVersion}
+              restore={point?.results}
+              selectedKey={selectedKey}
+              onSelect={onSelect}
+              onStatusChange={reportResults}
+            />
+          )}
+        </div>
+      </div>
+      <ArticleInspector
+        inline
+        open={detailOpen && !!selectedKey}
+        hasResults={!tableStatus.loading && tableStatus.total > 0}
+        onClose={() => {
+          if (detailDirty) {
+            toast.info(t('common:unsavedChangesToast'), {
+              description: t('common:unsavedCloseDesc'),
+            });
+            return;
+          }
+          selectItem(null);
+        }}
+      >
+        <ItemDetail
+          key={selectedKey}
+          itemKey={selectedKey}
+          initialAbstractOpen={point?.key === selectedKey && point?.abstractOpen}
+          onDeleted={onItemDeleted}
+          onChanged={refreshItems}
+          onDirtyChange={trackDraft}
+        />
+      </ArticleInspector>
+
+      <GlassDialog
+        alert
+        open={Boolean(confirmSwitchTarget)}
+        onOpenChange={(open) => {
+          if (!open) setConfirmSwitchTarget(null);
+        }}
+      >
+        <GlassDialogContent>
+          <header>
+            <GlassDialogTitle>{t('common:unsavedSwitchTitle')}</GlassDialogTitle>
+            <GlassDialogDescription>{t('common:unsavedSwitchDesc')}</GlassDialogDescription>
+          </header>
+          <GlassDialogFooter>
+            <GlassDialogClose>{t('common:continueEditing')}</GlassDialogClose>
+            <GlassDialogClose variant="destructive" onClick={confirmSwitch}>
+              {t('common:discardAndSwitch')}
+            </GlassDialogClose>
+          </GlassDialogFooter>
+        </GlassDialogContent>
+      </GlassDialog>
+    </div>
+  );
+}

@@ -1,0 +1,8 @@
+# id: stats-timeline-journal
+# method: GET
+# path: /api/open/v1/stats/timeline?journal=MIS%20Quarterly
+# status: 200
+# content-type: application/json; charset=utf-8
+# body-bytes: 935
+# --- body ---
+{"years":[{"year":1990,"count":26},{"year":1991,"count":23},{"year":1992,"count":19},{"year":1993,"count":15},{"year":1994,"count":19},{"year":1995,"count":20},{"year":1996,"count":11},{"year":1997,"count":17},{"year":1998,"count":15},{"year":1999,"count":17},{"year":2000,"count":24},{"year":2001,"count":16},{"year":2002,"count":8},{"year":2003,"count":15},{"year":2004,"count":14},{"year":2005,"count":23},{"year":2006,"count":40},{"year":2007,"count":23},{"year":2008,"count":34},{"year":2009,"count":36},{"year":2010,"count":30},{"year":2011,"count":39},{"year":2012,"count":48},{"year":2013,"count":46},{"year":2014,"count":46},{"year":2015,"count":35},{"year":2016,"count":40},{"year":2017,"count":49},{"year":2018,"count":56},{"year":2019,"count":54},{"year":2020,"count":59},{"year":2021,"count":62},{"year":2022,"count":77},{"year":2023,"count":60},{"year":2024,"count":64},{"year":2025,"count":55},{"year":2026,"count":26}]}

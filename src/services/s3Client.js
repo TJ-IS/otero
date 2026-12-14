@@ -1,5 +1,6 @@
 import { Client } from 'minio';
 import { config } from '../config.js';
+import { withS3Overlay } from './s3Overlay.js';
 
 let _client = null;
 let _bucketReady = false;
@@ -11,7 +12,7 @@ let _bucketReady = false;
 export function getS3Client() {
   if (!_client) {
     const { endpoint, port, useSSL, accessKey, secretKey, region } = config.storage.s3;
-    _client = new Client({
+    const client = new Client({
       endPoint: endpoint,
       port,
       useSSL,
@@ -20,6 +21,8 @@ export function getS3Client() {
       // Cloudflare R2 signing expects "auto"; harmless for other S3 APIs.
       region: region || 'auto',
     });
+    const overlay = process.env.OTERO_STORAGE_OVERLAY_DIR;
+    _client = overlay ? withS3Overlay(client, overlay) : client;
   }
   return _client;
 }
@@ -29,7 +32,7 @@ export function getS3Client() {
  * On R2 (and most hosted S3), do not auto-create — only verify access.
  */
 export async function ensureBucket() {
-  if (_bucketReady) return;
+  if (_bucketReady || process.env.OTERO_STORAGE_OVERLAY_DIR) return;
   const client = getS3Client();
   const { bucket, createBucket } = config.storage.s3;
   const exists = await client.bucketExists(bucket);
@@ -76,8 +79,8 @@ export async function deleteObject(objectName) {
   try {
     const client = getS3Client();
     await client.removeObject(config.storage.s3.bucket, objectName);
-  } catch {
-    /* ignore */
+  } catch (error) {
+    if (process.env.OTERO_STORAGE_OVERLAY_DIR) throw error;
   }
 }
 

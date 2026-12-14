@@ -1,0 +1,12 @@
+{
+  "collection": "AIS Senior Scholars’ Basket · {{count}} 本期刊",
+  "browse": "浏览期刊",
+  "seeAll": "查看全部",
+  "more": "{{name}} 的更多操作",
+  "countLabel": "{{count, number}} 篇",
+  "countUnknown": "篇数暂不可用",
+  "openInLibrary": "在文库中浏览 {{name}}",
+  "homepage": "期刊主页",
+  "loadFailed": "暂时无法获取收录篇数。",
+  "browseLibrary": "打开文库"
+}
