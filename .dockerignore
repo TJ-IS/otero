@@ -1,6 +1,11 @@
 node_modules
 .git
 .gitmodules
+.env*
+.run-*.sh
+web-mui/.env*
+web/node_modules
+web/dist
 data
 test
 docs
@@ -8,5 +13,8 @@ deps
 web-mui/node_modules
 web-mui/.next
 web-mui/.next-dev
+artifacts
+web-mui/tsconfig.tsbuildinfo
+web-mui/next-env.d.ts
 *.md
 .DS_Store

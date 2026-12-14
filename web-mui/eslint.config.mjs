@@ -8,7 +8,14 @@ const compat = new FlatCompat({ baseDirectory: directory });
 const config = [
   ...compat.extends('next/core-web-vitals'),
   {
-    ignores: ['.next/**', '.next-dev/**'],
+    files: ['**/*.jsx'],
+    rules: {
+      'react/jsx-no-undef': 'error',
+      'react/jsx-no-duplicate-props': 'error',
+    },
+  },
+  {
+    ignores: ['.next*/**', 'components/liquid-glass/**'],
   },
 ];
 
