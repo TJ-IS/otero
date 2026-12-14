@@ -2,7 +2,7 @@
 
 本文介绍如何在一台干净的服务器上用 **Docker Hub 上的预构建镜像** 部署 Otero。服务器只需要 Docker Engine 和 Docker Compose 插件，**不需要安装 Node.js，也不需要 `git clone` 源码或在本地构建镜像**。
 
-镜像由 GitHub Actions 在每次推送到 `main` 或打 `v*` 标签时自动构建，并同时发布 `linux/amd64` 与 `linux/arm64` 两个架构；服务器是 x86 还是 ARM（如 Oracle Cloud aarch64）都会自动拉取匹配的版本。镜像内置 Next.js 前端与完整 Go API；Node 只在容器启动时执行迁移和 seed，容器外只需要访问 Next 的 `3000` 端口。
+GitHub Actions 在推送到 `main` 或打 `v*` 标签时自动构建并发布 `linux/amd64` 与 `linux/arm64` 镜像。Docker 根据服务器架构拉取对应版本。容器启动时，Node 脚本先执行迁移和 seed，随后启动 Go API 和 Next.js 前端。容器外只需要访问 Next.js 的 `3000` 端口。
 
 - 镜像：`sitdownkevin/otero`
 - 标签：`latest`、`main`、`sha-<短 SHA>`，以及 `1.2.3` / `1.2` / `1` 等语义化版本（由 git tag `v1.2.3` 生成，镜像标签会去掉 `v`）

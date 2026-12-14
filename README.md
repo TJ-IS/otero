@@ -26,23 +26,23 @@
 - **PDF 导入**：抽取内嵌元数据与首页文本，再按 DOI / arXiv / ISBN 向 CrossRef、arXiv、OpenLibrary 补全。
 - **对象存储**：`STORAGE_TYPE=filesystem` 或 `s3`（Cloudflare R2 / 任意 S3 兼容端点）。
 - **MinerU 全文**：PDF → Markdown + 图片；批量提交、配额感知、429 退避、后台 Worker 轮询落盘。
-- **期刊侧栏 / 全文阅读 / 任务日志**：按期刊浏览；Markdown 渲染；MinerU 队列状态与失败重试。
+- **期刊筛选 / 全文阅读 / 任务日志**：按期刊浏览；Markdown 渲染；MinerU 队列状态与失败重试。
 - **仪表盘**：概览、期刊、时间线、DOI 覆盖、入库与全文统计。
 - **作者图谱**：合作网络与作者详情页。
 - **Merkle 完整性**：文献集合 Merkle 根查询、存在性证明与重建。
 - **LLM 能力**：题录校准、字段抽取、条目对话（OpenAI 兼容 API）。
 - **导出**：BibTeX / RIS。
 - **编辑鉴权**：以太坊钱包签名登录；白名单地址可写，其余只读。
-- **Docker**：单镜像内置 Next.js 与 Go API；Node 仅用于启动时迁移和 seed，数据库自备（PostgreSQL 18）。
+- **Docker**：单镜像运行 Next.js 与 Go API，启动时由 Node 脚本执行迁移和 seed，数据库自备（PostgreSQL 18）。
 
 ## 技术栈
 
-| 层   | 技术                                                                 |
-| ---- | -------------------------------------------------------------------- |
-| 后端 | Go 1.26 完整 API；Node.js ≥ 22 用于数据库迁移、seed 与一次性运维脚本 |
-| 前端 | Next.js 15 + React 19 + MUI 7；recharts / d3-force / KaTeX           |
-| 数据 | PostgreSQL 18；对象存储 filesystem 或 Cloudflare R2                  |
-| 外部 | MinerU、DeepSeek/OpenAI 兼容 LLM、CrossRef / arXiv / OpenLibrary     |
+| 层   | 技术                                                                           |
+| ---- | ------------------------------------------------------------------------------ |
+| 后端 | Go 1.26 完整 API，Node.js ≥ 22 用于数据库迁移、seed 与一次性运维脚本           |
+| 前端 | Next.js 15 + React 19 + OneMoreThink Liquid Glass，Recharts / d3-force / KaTeX |
+| 数据 | PostgreSQL 18，对象存储 filesystem 或 Cloudflare R2                            |
+| 外部 | MinerU、DeepSeek/OpenAI 兼容 LLM、CrossRef / arXiv / OpenLibrary               |
 
 ## 目录结构
 
@@ -58,7 +58,7 @@ src/
   cli/                commander CLI
   config.js           .env + 默认值（DATABASE_URL 必填）
 server/               Go API（Open API、工作台、导入、LLM、全文、Admin）
-web-mui/              Next.js + MUI 文献站与工作台
+web-mui/              Next.js + Liquid Glass 文献站与工作台
 scripts/              parity、smoke、批量导入与维护脚本
 docs/                 设计参考与部署文档
 deps/zotero/          Zotero 参考源码（submodule）
@@ -112,9 +112,9 @@ OTERO_HOST=127.0.0.1
 
 > `.env` 已在 `.gitignore` 中，勿提交真实密钥。R2 请使用 **S3 API 端点**（`*.r2.cloudflarestorage.com`），不要用公共自定义域名。
 
-## Go 与 MUI 重构
+## Go 与 Liquid Glass
 
-Go 后端和 Next.js + MUI 提供统一的 locale-first 文献站与管理台。公共页面、读者列表、仪表盘和 Admin 共用同一个站点外壳、导航、主题与语言切换。Go 是唯一常驻 API 进程，Node 只负责数据库迁移和 seed。启动方式见 [`web-mui/README.md`](web-mui/README.md)。
+Go 后端和 Next.js 提供统一的双语文献站与管理台。公共页面、文献库、仪表盘和管理页面共用 OneMoreThink Liquid Glass 控件、导航、主题与语言切换。Go 提供 API。Next.js 负责页面渲染，数据库迁移和 seed 由 Node 脚本执行。启动方式见 [`web-mui/README.md`](web-mui/README.md)，组件清单见 [013](plans/013-liquid-glass-migration.md)。
 
 Go 与 Next.js 启动后可用冒烟脚本验证同源入口（`/health`、Open API、双语页面、404、重定向与 SEO）：
 
@@ -122,7 +122,7 @@ Go 与 Next.js 启动后可用冒烟脚本验证同源入口（`/health`、Open 
 npm run smoke -- --base http://127.0.0.1:3100
 ```
 
-CI 会运行 Node 测试、Go 的 test/vet/build、PostgreSQL 18 上的 Go 集成与 parity、Next/MUI 的 lint/build、
+CI 会运行 Node 测试、Go 的 test/vet/build、PostgreSQL 18 上的 Go 集成与 parity、前端 lint、组件检查、类型检查与构建、
 Docker 镜像构建，以及这条冒烟链路。逐字节契约任务需要配置
 `OTERO_CONTRACT_DATABASE_URL`、`OTERO_CONTRACT_ADMIN_TOKEN` 和
 `OTERO_CONTRACT_AUTH_SECRET` 后才会执行。
@@ -212,7 +212,7 @@ node scripts/import-downloads-to-db.mjs --dry-run
 
 | 路径                                            | 说明                              |
 | ----------------------------------------------- | --------------------------------- |
-| `/`、`/en`、`/zh-CN`                            | 根据语言偏好进入对应语言首页      |
+| `/`、`/en`、`/zh-CN`                            | 按语言跳转至文库，保留查询参数    |
 | `/{locale}/library`、`/{locale}/journals`       | 阅读列表、筛选与期刊浏览          |
 | `/{locale}/search`                              | 检索                              |
 | `/{locale}/items/:key`、`/{locale}/authors/:id` | 条目与作者详情                    |

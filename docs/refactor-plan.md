@@ -1,7 +1,7 @@
 # Otero 重构实施计划（Go 后端 + MUI 前端）
 
 状态：草案 v1　｜　编写依据：2026-12 对生产库 `82,654 items` 与线上服务的实测
-适用范围：`/mnt/data_sdb1/projects/otero` → 新一代实现
+本文记录最初的重构方案。当前实现见 [Go 后端](../server/README.md) 和 [Next.js 与 Liquid Glass 前端](../web-mui/README.md)。
 
 ---
 

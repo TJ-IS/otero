@@ -1,16 +1,22 @@
 # Otero 文献站与管理台
 
-Next.js + MUI 提供统一的 locale-first 文献站与管理台。公共页面、读者列表、仪表盘和 Admin 共用同一个全局导航、主题、语言切换与响应式外壳；业务页面、hooks、API 客户端、SEO 路由和基础组件都位于本目录。Go 提供完整 API（Open API、读写接口、导入、LLM、全文、Admin、健康检查和签名 PDF 下载）；Node 只用于数据库迁移和 seed。
+Next.js + React 19 使用 [OneMoreThink Liquid Glass](https://liquidglass.onemorethink.dev/docs/slide-to-confirm) 统一文献库、阅读器、仪表盘、管理台和文档。`web-mui` 是沿用的目录名。Go 提供 API，Next.js 渲染双语页面，数据库迁移与 seed 使用 Node 脚本。
 
 | 入口                                          | 功能                                                         |
 | --------------------------------------------- | ------------------------------------------------------------ |
-| `/en`、`/zh-CN`                               | 双语首页；`/` 按 cookie 与 `Accept-Language` 协商语言        |
-| `/{locale}/library`、`/{locale}/journals`     | 阅读列表、期刊与年份筛选、公开检索                           |
-| `/{locale}/search`、`/{locale}/authors/:id`   | 全文检索与作者详情                                           |
+| `/en`、`/zh-CN`                               | 以 `307` 跳转至对应语言的文库，保留查询参数                  |
+| `/{locale}/library`、`/{locale}/journals`     | 阅读列表、期刊与年份筛选、期刊书架                           |
+| `/{locale}/search`、`/{locale}/authors/:id`   | 全文检索、期刊联想与作者详情                                 |
 | `/{locale}/items/:key`                        | 摘要、全文、目录、图表、签名 PDF、BibTeX/RIS 与文献对话      |
 | `/{locale}/dashboard/*`                       | 覆盖率、入库统计、详细时间线、作者网络与统计、Merkle         |
 | `/{locale}/admin/*`                           | 登录钱包后按权限访问状态、账号、日志、查重、存储对账、回收站 |
 | `/{locale}/docs/api`、`/{locale}/docs/agents` | Open API 与 Agent skill 文档                                 |
+
+访问 `/` 时，服务器根据语言 cookie 和 `Accept-Language` 直接进入文库。桌面侧栏通过工具栏或 ⌘/Ctrl + B 切换。手机端使用悬浮的 Liquid Glass 底部导航，列表末项可滚动到导航上方。进入文献预览或专注阅读时，底部导航自动隐藏。
+
+检索页默认展示六本期刊。输入关键词后，按回车检索文献，或用方向键选中匹配的期刊再按回车。期刊名称和缩写在本地匹配。点击「查看全部」可浏览 11 本期刊，点击封面进入按刊筛选的文库。书架显示 `/api/open/v1/journals` 返回的收录篇数。公开文章检索会排除缺少 DOI 的 `journalArticle`，因此结果数可能略少。
+
+在文库或检索结果中选中论文后，桌面右栏和手机详情页直接显示全文。优先显示 Markdown，缺少排版文件时显示已索引的纯文本。摘要可以单独展开，没有全文时自动展示。右下角的专注阅读按钮在当前标签页打开独立阅读页，返回时恢复结果、选中条目、摘要展开状态和滚动位置。浏览快照仅保存在当前标签页的内存中，切换账户后清除。
 
 已移除独立的 `/workbench` SPA。旧地址会以 `308` 重定向到对应 locale 路由，查询参数保持不变。
 
@@ -19,10 +25,9 @@ Next.js + MUI 提供统一的 locale-first 文献站与管理台。公共页面�
 需要 Go 1.26、Node.js 22 或更高版本，以及 PostgreSQL 18。两个常驻进程（Go 与 Next.js）使用同一开发库。使用下面的命令前，在各终端设置所需环境变量。
 
 ```sh
-# 在仓库根目录安装依赖并生成 Tailwind 基础样式
+# 在仓库根目录安装依赖
 npm ci
 npm --prefix web-mui ci
-npm --prefix web-mui run build:workbench-css
 
 # 终端一。Node 只运行一次迁移和 seed，随后可退出。
 npm run migrate
@@ -35,29 +40,36 @@ npm run seed
 npm --prefix web-mui run dev
 ```
 
-MUI 地址默认是 `http://localhost:3100`。可以用 `OTERO_GO_ORIGIN` 自定义 Go 地址，用 `PUBLIC_BASE_URL` 设置显示在站点元数据和 Agent 文档里的外部地址。
+前端默认地址为 `http://localhost:3100`。可以用 `OTERO_GO_ORIGIN` 自定义 Go 地址，用 `PUBLIC_BASE_URL` 设置显示在站点元数据和 Agent 文档里的外部地址。生产构建和启动时保持这两个变量一致。
 
 本地文件存储由 Go 使用绝对 `OTERO_STORAGE_DIR`。S3/R2 沿用 `STORAGE_TYPE=s3` 和 `S3_*`。开发场景可以设置 `OTERO_STORAGE_OVERLAY_DIR`，读取从本地覆盖层回退到源桶，上传、删除和任务产物只保存在覆盖层中。存储对账比较工作台当前可见的对象列表。
 
 账户权限沿用当前数据库中的角色与 `OTERO_EDITOR_WHITELIST`。PDF 解析需要 `OTERO_MINERU_TOKEN`，校准、抽取和对话需要 `OPENAI_API_KEY` 以及对应的模型设置。
+
+## 组件及样式
+
+`components/liquid-glass` 按上游源码方式引入，固定在 [ce60ac1](https://github.com/bilalgursen/liquid-glass/tree/ce60ac1563d41a28db965233eeb793e6608b7774/src/components/liquid-glass)。保留上游 MIT 许可。升级时同步控件、引擎、相对导入与 `@ui-sdk` 依赖，重新验证键盘、触屏、WebGL 及降级显示。
+
+`components/glass/actions.jsx` 组合操作控件、搜索、菜单、多行输入与弹窗。`components/glass/data.jsx` 提供语义表格、指标、状态与图表提示。`SearchLanding.jsx` 使用上游 `GlassSearch`，与期刊页共用 `JournalShelf.jsx` 和 `JournalCover.jsx`。`app/glass.css` 引入基础主题和 `library.css`、`discovery.css`、`reading.css`、`workspace.css`。Tailwind 4 经 PostCSS 随 Next.js 编译。详细映射见 [组件清单](../plans/013-liquid-glass-migration.md)。
+
+浏览器禁用 WebGL2 时，复选框与范围滑块通过 `app/glass.css` 显示选中标记和滑块位置。升级上游后运行 `smoke:ui`，检查深色菜单、图谱缩放、复选框与滑块。再在启用 WebGL 的浏览器检查玻璃渲染效果与高对比度模式。当前布局和阅读返回验收步骤见 [014](../plans/014-library-workspace.md)。
 
 ## 验证
 
 ```sh
 (cd server && go test -mod=readonly ./... && go vet -mod=readonly ./...)
 npm --prefix web-mui run lint
-npm --prefix web-mui run build:workbench-css
-git diff --exit-code -- web-mui/app/workbench.css
+npm --prefix web-mui run check:ui
 npm --prefix web-mui run build
 ```
 
-交互控件、对话框、菜单、表单和反馈组件由 MUI 实现，业务组件继续复用 `app/workbench.source.css` 生成的 Tailwind 基础样式。该文件名是历史约定，不代表存在独立工作台。
-
-Go 与 Next.js 启动后，也可以从仓库根目录执行：
+启动 Go 和 Next.js 后，从仓库根目录运行冒烟测试。
 
 ```sh
 npm run smoke -- --base http://127.0.0.1:3100 --timeout 90000
-npm run smoke:ui -- --base http://127.0.0.1:3100
+npm run smoke:ui -- --base http://127.0.0.1:3100 --artifacts artifacts/glass/smoke
 ```
 
 冒烟链路会检查 `/health`、`/api/open/v1/journals`、`/en`、`/zh-CN/library`、缺失条目的真实 `404`、旧 `/workbench/*` 的 `308`、`/en/docs` 重定向和 SEO 端点。
+
+`smoke:ui` 需要 Chrome 或 Chromium，可以设置 `CHROME` 指定浏览器。默认通过公开 API 读取样本，浏览器拦截私有数据与写操作并模拟编辑权限。空库会使用本地示例条目，跳过依赖真实条目的独立阅读页与作者页。CI 的 `--require-auth` 另在一次性测试库中校验钱包登录和会话恢复。滑动提交始终在浏览器拦截，测试不会启动解析任务。
