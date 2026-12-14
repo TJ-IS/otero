@@ -86,11 +86,20 @@ const checks = [
       return null;
     },
   },
-  {
-    path: '/en',
-    label: 'English shell',
-    check: (result) => htmlCheck(result, { lang: 'en' }),
-  },
+  ...['en', 'zh-CN'].map((locale) => ({
+    path: '/' + locale + '?year=2022&search=design',
+    label: locale + ' library redirect',
+    check({ response, location }) {
+      const target = new URL(location, base);
+      if (response.status !== 307) return 'status ' + response.status;
+      if (
+        target.pathname !== '/' + locale + '/library' ||
+        target.search !== '?year=2022&search=design'
+      )
+        return 'redirects to ' + location;
+      return null;
+    },
+  })),
   {
     path: '/en/library',
     label: 'English library',
@@ -110,8 +119,8 @@ const checks = [
     path: '/',
     label: 'root locale redirect',
     check({ response, location }) {
-      if (![307, 308].includes(response.status)) return `status ${response.status}`;
-      if (new URL(location, base).pathname !== '/en') return `redirects to ${location}`;
+      if (response.status !== 307) return `status ${response.status}`;
+      if (new URL(location, base).pathname !== '/en/library') return `redirects to ${location}`;
       return null;
     },
   },
@@ -190,6 +199,7 @@ const checks = [
     check({ response, body }) {
       if (response.status !== 200) return `status ${response.status}`;
       if (!body.includes('/en/library')) return 'missing English library URL';
+      if (/<loc>[^<]*\/(?:en|zh-CN)\/?<\/loc>/.test(body)) return 'obsolete locale root';
       if (!body.includes('/zh-CN/library')) return 'missing Chinese library URL';
       return null;
     },
