@@ -1,22 +1,27 @@
-import { memo, useCallback, useEffect, useRef, useState } from 'react';
+import { Status, EmptyState, ErrorState, Progress } from '@/components/glass/data';
+import { Action, Spinner } from '@/components/glass/actions';
+import {
+  GlassDialog,
+  GlassDialogContent,
+  GlassDialogTitle,
+  GlassDialogDescription,
+  GlassDialogFooter,
+  GlassDialogClose,
+} from '@/components/liquid-glass/glass-dialog';
+import { toast } from '@/components/liquid-glass/glass-toast';
+import { memo, useCallback, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Button } from '@/components/ui/button';
-import { Badge } from '@/components/ui/badge';
-import { FileText, RefreshCw, Trash2, Loader2, AlertCircle, CheckCircle2 } from 'lucide-react';
-import { toast } from '@/components/ui/sonner';
+import { FileText, RefreshCw, Trash2 } from 'lucide-react';
 import { api } from '@/api/client';
 import { useAsync } from '@/hooks/useAsync';
 import { useAuth } from '@/contexts/AuthContext';
-import { FulltextMarkdown } from './FulltextMarkdown';
-
-const POLL_INTERVAL_MS = 3000;
-const ACTIVE_STATES = new Set(['submitting', 'pending', 'running', 'converting']);
+import { ArticleBody } from './ArticleBody';
 
 function ProgressInfo({ row }) {
   const { t } = useTranslation('item');
-  if (row.state === 'running' && row.totalPages) {
+  if (row?.state === 'running' && row.totalPages) {
     return (
-      <span className="text-xs text-muted-foreground">
+      <span className="meta-text">
         {t('fulltext.pages', { extracted: row.extractedPages ?? 0, total: row.totalPages })}
       </span>
     );
@@ -35,37 +40,22 @@ function StateBadge({ state }) {
     failed: 'destructive',
   };
   return (
-    <Badge variant={map[state] || 'secondary'}>
+    <Status variant={map[state] || 'secondary'}>
       {t(`fulltextStatus.${state}`, { defaultValue: state })}
-    </Badge>
+    </Status>
   );
 }
 
-export const FullTextView = memo(function FullTextView({ itemKey, hasPdf }) {
+export const FullTextView = memo(function FullTextView({ itemKey, fulltext }) {
   const { t } = useTranslation(['item', 'common']);
   const { canEdit } = useAuth();
-  const {
-    data: row,
-    error,
-    loading,
-    refresh,
-  } = useAsync((signal) => api.getFulltext(itemKey, { signal }), [itemKey]);
+  const { data: row, error, loading, refresh, active: isActive, state } = fulltext;
   const { data: structure } = useAsync(
     (signal) => api.getFulltextStructure(itemKey, { signal }),
     [itemKey],
   );
   const [busy, setBusy] = useState(false);
-  const refreshTimer = useRef(null);
-
-  const state = row?.state || 'idle';
-  const isActive = ACTIVE_STATES.has(state);
-
-  // Poll while active. Stable interval; clears on unmount / state change.
-  useEffect(() => {
-    if (!isActive) return;
-    refreshTimer.current = setInterval(refresh, POLL_INTERVAL_MS);
-    return () => clearInterval(refreshTimer.current);
-  }, [isActive, refresh]);
+  const [confirmDelete, setConfirmDelete] = useState(false);
 
   const triggerParse = useCallback(
     async ({ force = false } = {}) => {
@@ -104,133 +94,101 @@ export const FullTextView = memo(function FullTextView({ itemKey, hasPdf }) {
     }
   }, [itemKey, refresh, canEdit, t]);
 
-  if (loading) {
-    return (
-      <div className="flex h-full items-center justify-center text-sm text-muted-foreground">
-        {t('common:loadingDots')}
-      </div>
-    );
-  }
+  if (loading && !isActive) return <Progress />;
   if (error) {
-    return (
-      <div className="flex h-full items-center justify-center p-4 text-sm text-destructive">
-        {t('common:loadFailed', { message: error.message })}
-      </div>
-    );
-  }
-  if (!hasPdf) {
-    return (
-      <div className="flex h-full flex-col items-center justify-center gap-2 p-6 text-center text-sm text-muted-foreground">
-        <FileText className="size-8 opacity-40" />
-        <p>{t('fulltext.noPdf')}</p>
-      </div>
-    );
+    return <ErrorState message={t('fulltext.loadFailed')} onRetry={refresh} />;
   }
 
   return (
-    <div className="flex h-full flex-col">
+    <div className="fulltext-view">
       {/* Toolbar */}
-      <div className="flex flex-wrap items-center gap-2 border-b px-3 py-2">
+      <div className="fulltext-toolbar">
         <StateBadge state={state} />
         <ProgressInfo row={row} />
-        <div className="ml-auto flex items-center gap-1.5">
+        <div className="fulltext-actions">
           {canEdit && state === 'done' && (
             <>
-              <Button
+              <Action
                 size="sm"
-                variant="outline"
                 onClick={() => triggerParse({ force: true })}
                 disabled={busy}
                 title={t('fulltext.reparse')}
               >
                 <RefreshCw className="size-3.5" /> {t('fulltext.reparse')}
-              </Button>
-              <Button
+              </Action>
+              <Action
                 size="sm"
-                variant="outline"
-                onClick={removeFulltext}
+                danger
+                onClick={() => setConfirmDelete(true)}
                 disabled={busy}
                 title={t('fulltext.delete')}
               >
                 <Trash2 className="size-3.5" />
-              </Button>
+              </Action>
+              <GlassDialog alert open={confirmDelete} onOpenChange={setConfirmDelete}>
+                <GlassDialogContent>
+                  <GlassDialogTitle>{t('fulltext.delete')}</GlassDialogTitle>
+                  <GlassDialogDescription>{t('fulltext.deleteConfirm')}</GlassDialogDescription>
+                  <GlassDialogFooter>
+                    <GlassDialogClose>{t('common:cancel')}</GlassDialogClose>
+                    <GlassDialogClose variant="destructive" onClick={removeFulltext}>
+                      {t('common:delete')}
+                    </GlassDialogClose>
+                  </GlassDialogFooter>
+                </GlassDialogContent>
+              </GlassDialog>
             </>
           )}
           {canEdit && state === 'idle' && (
-            <Button size="sm" onClick={() => triggerParse()} disabled={busy}>
+            <Action size="sm" onClick={() => triggerParse()} disabled={busy}>
               <FileText className="size-3.5" /> {t('fulltext.parse')}
-            </Button>
+            </Action>
           )}
           {canEdit && state === 'failed' && (
-            <Button size="sm" onClick={() => triggerParse({ force: true })} disabled={busy}>
+            <Action size="sm" onClick={() => triggerParse({ force: true })} disabled={busy}>
               <RefreshCw className="size-3.5" /> {t('common:retry')}
-            </Button>
+            </Action>
           )}
           {isActive && (
-            <Button size="sm" variant="outline" disabled>
-              <Loader2 className="size-3.5 animate-spin" /> {t('fulltext.processing')}
-            </Button>
+            <Action size="sm" disabled>
+              <Spinner size="sm" /> {t('fulltext.processing')}
+            </Action>
           )}
         </div>
       </div>
 
       {/* Body */}
-      <div className="min-h-0 flex-1 overflow-hidden">
+      <div className="fulltext-body">
         {state === 'idle' && (
-          <div className="flex h-full flex-col items-center justify-center gap-2 p-6 text-center text-sm text-muted-foreground">
-            <FileText className="size-8 opacity-40" />
-            <p>{t('fulltext.idleHint')}</p>
-            <p className="text-xs">{t('fulltext.idleHint2')}</p>
-          </div>
+          <EmptyState
+            icon={FileText}
+            title={t('fulltext.idleHint')}
+            description={t('fulltext.idleHint2')}
+          />
         )}
 
         {isActive && (
-          <div className="flex h-full flex-col items-center justify-center gap-3 p-6 text-center text-sm text-muted-foreground">
-            <Loader2 className="size-8 animate-spin opacity-60" />
-            <p>{t(`fulltextStatus.${state}`)}…</p>
-            {row?.totalPages && (
-              <p className="text-xs">
-                {t('fulltext.pages', { extracted: row.extractedPages ?? 0, total: row.totalPages })}
-              </p>
-            )}
-            <p className="text-xs">{t('fulltext.autoRefresh')}</p>
-          </div>
+          <Progress
+            variant="message"
+            label={
+              <>
+                <strong>{t(`fulltextStatus.${state}`)}…</strong>
+                <span className="meta-text">{t('fulltext.autoRefresh')}</span>
+              </>
+            }
+          />
         )}
 
         {state === 'failed' && (
-          <div className="flex h-full flex-col items-center justify-center gap-2 p-6 text-center text-sm text-destructive">
-            <AlertCircle className="size-8" />
-            <p>{t('fulltext.parseFailed')}</p>
-            <p className="text-xs text-muted-foreground max-w-md">
-              {row?.errMsg || t('common:unknownError')}
-            </p>
-            <Button
-              size="sm"
-              variant="outline"
-              onClick={() => triggerParse({ force: true })}
-              disabled={busy}
-              className="mt-2"
-            >
-              <RefreshCw className="size-3.5" /> {t('fulltext.reparse')}
-            </Button>
-          </div>
+          <ErrorState
+            message={t('fulltext.parseFailed')}
+            description={row?.errMsg || t('common:unknownError')}
+          />
         )}
 
-        {state === 'done' && row?.markdown && (
-          <div className="h-full overflow-y-auto overflow-x-hidden">
-            <FulltextMarkdown
-              markdown={row.markdown}
-              imagesBaseUrl={row.imagesBaseUrl}
-              references={structure?.references || []}
-              className="px-6 py-4 max-w-none"
-            />
-          </div>
-        )}
-
-        {state === 'done' && !row?.markdown && (
-          <div className="flex h-full flex-col items-center justify-center gap-2 p-6 text-center text-sm text-muted-foreground">
-            <CheckCircle2 className="size-8 opacity-40" />
-            <p>{t('fulltext.mdMissing')}</p>
+        {state === 'done' && (
+          <div className="fulltext-scroll">
+            <ArticleBody fulltext={fulltext} references={structure?.references} />
           </div>
         )}
       </div>

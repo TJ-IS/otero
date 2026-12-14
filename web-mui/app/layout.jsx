@@ -1,13 +1,7 @@
-import '@fontsource-variable/geist';
-import '@fontsource/instrument-serif/latin-400.css';
-import '@fontsource/noto-serif-sc/chinese-simplified-400.css';
-import '@fontsource/noto-serif-sc/chinese-simplified-600.css';
+import './glass.css';
 import 'katex/dist/katex.min.css';
-import './workbench.css';
-import './site.css';
 import { headers } from 'next/headers';
-import InitColorSchemeScript from '@mui/material/InitColorSchemeScript';
-import { Theme } from '@/components/theme';
+import { ThemeBootScript, ThemeProvider } from '@/components/theme-provider';
 import { AppProviders } from '@/components/app-providers';
 import { AppShell } from '@/components/app-shell';
 import { normalizeLocale } from '@/lib/locales';
@@ -27,13 +21,15 @@ export default async function RootLayout({ children }) {
 
   return (
     <html lang={locale} suppressHydrationWarning>
+      <head>
+        <ThemeBootScript />
+      </head>
       <body>
-        <InitColorSchemeScript attribute="data-mui-color-scheme" defaultMode="system" />
-        <Theme>
+        <ThemeProvider>
           <AppProviders locale={locale}>
             <AppShell>{children}</AppShell>
           </AppProviders>
-        </Theme>
+        </ThemeProvider>
       </body>
     </html>
   );

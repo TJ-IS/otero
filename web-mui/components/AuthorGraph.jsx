@@ -1,18 +1,19 @@
+import { GlassButtonGroupItem } from '@/components/liquid-glass/glass-button-group';
+import { Status, Progress, EmptyState, ErrorState, Notice } from '@/components/glass/data';
+import { Action, PanelDialog } from '@/components/glass/actions';
+import { GlassCard } from '@/components/liquid-glass/glass-card';
+import {
+  GlassDialog,
+  GlassDialogClose,
+  GlassDialogTitle,
+} from '@/components/liquid-glass/glass-dialog';
+import { GlassInput } from '@/components/glass/actions';
+import { GlassSelect } from '@/components/liquid-glass/glass-select';
+import { RangeSlider } from '@/components/liquid-glass/controls/RangeSlider';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useNavigate } from '@/lib/router';
 import { useTranslation } from 'react-i18next';
-import { AlertTriangle, BarChart3, Scan, Search, SlidersHorizontal } from 'lucide-react';
-import { Button } from '@/components/ui/button';
-import { Badge } from '@/components/ui/badge';
-import { Input } from '@/components/ui/input';
-import { Skeleton } from '@/components/ui/skeleton';
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '@/components/ui/select';
+import { Network, BarChart3, Scan, SlidersHorizontal } from 'lucide-react';
 import { api } from '@/api/client';
 import { AIS_BASKET_JOURNALS } from '@/lib/items';
 import { AuthorGraphCanvas } from '@/components/AuthorGraphCanvas';
@@ -43,31 +44,40 @@ function parseYear(value) {
   return year >= 1500 && year <= 2099 ? year : undefined;
 }
 
-function LoadingGraph() {
-  const { t } = useTranslation('dashboard');
+function CompactField({ label, children, className = '' }) {
   return (
-    <div className="flex min-h-0 flex-1 items-center justify-center">
-      <div className="w-72 space-y-4" aria-label={t('authors.computing')}>
-        <div className="flex items-center justify-center gap-4">
-          <Skeleton className="size-12 rounded-full" />
-          <Skeleton className="size-20 rounded-full" />
-          <Skeleton className="size-9 rounded-full" />
-        </div>
-        <Skeleton className="mx-auto h-2 w-52" />
-        <p className="text-center text-xs text-muted-foreground">{t('authors.computingHint')}</p>
-      </div>
+    <div className={`graph-field ${className}`}>
+      <span className="graph-field-label">{label}</span>
+      {children}
     </div>
   );
 }
 
-function CompactField({ label, children, className = '' }) {
+function GraphFilters({ children }) {
+  const [open, setOpen] = useState(false);
+  const { t } = useTranslation(['dashboard', 'common']);
   return (
-    <label className={`grid shrink-0 gap-1 ${className}`}>
-      <span className="text-[10px] font-medium uppercase tracking-wide text-muted-foreground">
-        {label}
-      </span>
-      {children}
-    </label>
+    <>
+      <Action
+        compact
+        title={t('authors.filters')}
+        onClick={() => setOpen(true)}
+        aria-label={t('authors.filters')}
+      >
+        <SlidersHorizontal size={17} />
+      </Action>
+      <GlassDialog open={open} onOpenChange={setOpen}>
+        <PanelDialog className="graph-options">
+          <header className="dialog-heading">
+            <GlassDialogTitle>{t('authors.filters')}</GlassDialogTitle>
+          </header>
+          {children}
+          <div className="dialog-footer">
+            <GlassDialogClose variant="solid">{t('common:close')}</GlassDialogClose>
+          </div>
+        </PanelDialog>
+      </GlassDialog>
+    </>
   );
 }
 
@@ -153,89 +163,84 @@ export function AuthorGraph() {
   }, []);
 
   const meta = graph?.meta;
-  const visibleError = yearError || error?.message;
+  const visibleError = yearError || (graph && error?.message);
 
   return (
-    <div className="relative mx-auto flex h-full w-full max-w-page flex-col overflow-hidden bg-background px-4 sm:px-6 lg:px-8">
-      <header className="shrink-0">
-        <div className="flex flex-wrap items-end gap-3 pb-4 pt-6">
+    <div className="page wide author-graph-page relative flex flex-col overflow-hidden">
+      <header className="graph-header">
+        <div className="graph-title-row">
           <div className="mr-1 min-w-0 flex-1">
-            <p className="text-[11px] font-medium uppercase tracking-[0.16em] text-brand">
-              {t('common:nav.dashboard')}
-            </p>
-            <h1 className="mt-1 font-display text-2xl font-semibold tracking-tight">
-              {t('authors.graphTitle')}
-            </h1>
-            <p className="mt-1 hidden text-sm text-muted-foreground lg:block">
-              {t('authors.graphSubtitle')}
-            </p>
+            <h1>{t('authors.graphTitle')}</h1>
+            <p className="muted mt-1 hidden text-[12.5px] lg:block">{t('authors.graphSubtitle')}</p>
           </div>
 
           {meta ? (
             <div className="hidden items-center gap-1.5 pb-1 md:flex">
-              <Badge variant="secondary" className="font-normal tabular-nums">
+              <Status variant="secondary" className="font-normal tabular-nums">
                 {t('authors.nScholars', { count: meta.nodeCount })}
-              </Badge>
-              <Badge variant="secondary" className="font-normal tabular-nums">
+              </Status>
+              <Status variant="secondary" className="font-normal tabular-nums">
                 {t('authors.nEdges', { count: meta.edgeCount })}
-              </Badge>
-              <Badge variant="outline" className="font-normal tabular-nums">
-                {t('authors.nCommunities', { count: meta.communityCount })}
-              </Badge>
+              </Status>
+              {meta.communityCount != null && (
+                <Status variant="secondary" className="font-normal tabular-nums">
+                  {t('authors.nCommunities', { count: meta.communityCount })}
+                </Status>
+              )}
             </div>
           ) : null}
         </div>
 
-        <div className="flex items-center gap-2 pb-3">
+        <div className="toolbar">
           <div
-            className="relative w-full sm:w-64"
+            className="graph-search"
             onFocus={() => setSearchOpen(true)}
             onBlur={(event) => {
               if (!event.currentTarget.contains(event.relatedTarget)) setSearchOpen(false);
             }}
           >
-            <Search className="pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
-            <Input
+            <GlassInput
+              clearable={false}
+              type="search"
               value={searchQuery}
-              onChange={(event) => {
-                setSearchQuery(event.target.value);
+              onValueChange={(nextValue) => {
+                setSearchQuery(nextValue);
                 setSearchOpen(true);
               }}
               onKeyDown={(event) => {
                 if (event.key === 'Enter' && searchMatches[0]) chooseAuthor(searchMatches[0].id);
                 if (event.key === 'Escape') setSearchOpen(false);
               }}
-              className="h-8 pl-8 text-xs"
+              className="h-8 text-xs"
               placeholder={t('authors.searchPlaceholder')}
               aria-label={t('authors.searchPlaceholder')}
             />
             {searchOpen && searchQuery.trim() ? (
-              <div className="absolute left-0 right-0 top-[calc(100%+4px)] z-20 overflow-hidden rounded-sm border bg-popover shadow-sm">
+              <GlassCard className="graph-results" tint={0.95}>
                 {searchMatches.length ? (
                   searchMatches.map((node) => (
-                    <button
+                    <GlassButtonGroupItem
+                      data-inline-action=""
                       key={node.id}
-                      type="button"
-                      className="flex w-full items-center justify-between gap-3 border-b px-3 py-2 text-left text-xs last:border-0 hover:bg-muted/60 focus:bg-muted/60 focus:outline-none"
+                      className="graph-result"
                       onClick={() => chooseAuthor(node.id)}
                     >
                       <span className="min-w-0 truncate">{node.name}</span>
-                      <span className="shrink-0 font-mono tabular-nums text-muted-foreground">
+                      <span className="graph-result-meta">
                         {t('authors.nPapersShort', { count: node.paperCount })}
                       </span>
-                    </button>
+                    </GlassButtonGroupItem>
                   ))
                 ) : (
-                  <div className="px-3 py-2 text-xs text-muted-foreground">
+                  <p className="muted p-3" role="status">
                     {t('authors.noMatchScholars')}
-                  </div>
+                  </p>
                 )}
-              </div>
+              </GlassCard>
             ) : null}
           </div>
 
-          <Button
-            variant="outline"
+          <Action
             size="sm"
             className="ml-auto h-8"
             onClick={() => navigate('/dashboard/authors/stats')}
@@ -243,60 +248,57 @@ export function AuthorGraph() {
           >
             <BarChart3 className="size-4" />
             <span className="hidden lg:inline">{t('authors.stats')}</span>
-          </Button>
-          <Button
-            variant="outline"
-            size="icon"
+          </Action>
+          <Action
+            compact
             className="size-8"
             onClick={() => setResetToken((token) => token + 1)}
             title={t('authors.fitCanvas')}
             aria-label={t('authors.fitCanvas')}
           >
             <Scan className="size-4" />
-          </Button>
+          </Action>
         </div>
 
-        <div className="overflow-x-auto border-y border-border/80 py-3">
-          <div className="flex min-w-max items-end gap-3">
+        <GraphFilters>
+          <div className="graph-filters">
             <CompactField label={t('authors.journal')} className="w-64">
-              <Select
+              <GlassSelect
+                className="picker"
+                label={t('authors.allBasketJournals')}
+                options={[
+                  { value: 'all', label: t('authors.allBasketJournals') },
+                  ...AIS_BASKET_JOURNALS.map((journal) => ({ value: journal, label: journal })),
+                ]}
                 value={filters.journal || 'all'}
                 onValueChange={(value) => updateFilter('journal', value === 'all' ? '' : value)}
-              >
-                <SelectTrigger className="h-8 text-xs">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="all">{t('authors.allBasketJournals')}</SelectItem>
-                  {AIS_BASKET_JOURNALS.map((journal) => (
-                    <SelectItem key={journal} value={journal}>
-                      {journal}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
+              />
             </CompactField>
 
             <CompactField label={t('authors.yearFrom')} className="w-24">
-              <Input
+              <GlassInput
+                clearable={false}
                 type="number"
+                aria-label={t('authors.yearFrom')}
                 min="1500"
                 max="2099"
                 inputMode="numeric"
                 value={filters.yearFrom}
-                onChange={(event) => updateFilter('yearFrom', event.target.value)}
+                onValueChange={(nextValue) => updateFilter('yearFrom', nextValue)}
                 className="h-8 text-xs tabular-nums"
                 placeholder={t('authors.unlimited')}
               />
             </CompactField>
             <CompactField label={t('authors.yearTo')} className="w-24">
-              <Input
+              <GlassInput
+                clearable={false}
                 type="number"
+                aria-label={t('authors.yearTo')}
                 min="1500"
                 max="2099"
                 inputMode="numeric"
                 value={filters.yearTo}
-                onChange={(event) => updateFilter('yearTo', event.target.value)}
+                onValueChange={(nextValue) => updateFilter('yearTo', nextValue)}
                 className="h-8 text-xs tabular-nums"
                 placeholder={t('authors.unlimited')}
               />
@@ -306,15 +308,16 @@ export function AuthorGraph() {
               label={t('authors.minPapers', { count: filters.minPapers })}
               className="w-36"
             >
-              <input
-                type="range"
-                min="1"
-                max="20"
+              <RangeSlider
+                min={1}
+                max={20}
+                step={1}
+                label={t('authors.minPapersAria')}
+                showValue={false}
+                startIcon="none"
+                endIcon="none"
                 value={filters.minPapers}
-                onChange={(event) => updateFilter('minPapers', Number(event.target.value))}
-                className="h-8 w-full accent-primary"
-                aria-label={t('authors.minPapersAria')}
-                aria-valuetext={t('authors.nPapersValue', { count: filters.minPapers })}
+                onChange={(value) => updateFilter('minPapers', value)}
               />
             </CompactField>
 
@@ -322,90 +325,78 @@ export function AuthorGraph() {
               label={t('authors.minCollab', { count: filters.minCollaborations })}
               className="w-36"
             >
-              <input
-                type="range"
-                min="1"
-                max="5"
+              <RangeSlider
+                min={1}
+                max={5}
+                step={1}
+                label={t('authors.minCollabAria')}
+                showValue={false}
+                startIcon="none"
+                endIcon="none"
                 value={filters.minCollaborations}
-                onChange={(event) => updateFilter('minCollaborations', Number(event.target.value))}
-                className="h-8 w-full accent-primary"
-                aria-label={t('authors.minCollabAria')}
-                aria-valuetext={t('authors.nPapersValue', { count: filters.minCollaborations })}
+                onChange={(value) => updateFilter('minCollaborations', value)}
               />
             </CompactField>
 
             <CompactField label={t('authors.nodeSize')} className="w-36">
-              <Select value={sizeMetric} onValueChange={setSizeMetric}>
-                <SelectTrigger className="h-8 text-xs">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  {SIZE_METRIC_IDS.map((id) => (
-                    <SelectItem key={id} value={id}>
-                      {t(`authors.sizeBy.${id}`)}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
+              <GlassSelect
+                className="picker"
+                label={t('authors.sizeBy.' + sizeMetric)}
+                options={SIZE_METRIC_IDS.map((metric) => ({
+                  value: metric,
+                  label: t('authors.sizeBy.' + metric),
+                }))}
+                value={sizeMetric}
+                onValueChange={setSizeMetric}
+              />
             </CompactField>
 
-            <Button
-              variant="ghost"
-              size="sm"
-              className="h-8 active:scale-[0.98]"
-              onClick={resetFilters}
-            >
+            <Action size="sm" className="h-8" onClick={resetFilters}>
               <SlidersHorizontal className="size-4" />
               {t('authors.resetFilters')}
-            </Button>
+            </Action>
           </div>
-        </div>
+        </GraphFilters>
       </header>
 
       {visibleError ? (
-        <div className="flex shrink-0 items-center gap-2 border-b border-destructive/30 bg-destructive/5 px-4 py-2 text-xs text-destructive">
-          <AlertTriangle className="size-4 shrink-0" />
+        <Notice tone="error" className="mx-1 mt-1">
           {visibleError}
-        </div>
+        </Notice>
       ) : null}
 
       {meta?.truncated ? (
-        <div className="flex shrink-0 items-center gap-2 border-b border-warning/30 bg-warning/5 px-4 py-2 text-xs text-warning">
-          <AlertTriangle className="size-4 shrink-0" />
+        <Notice tone="warning" className="mx-1 mt-1">
           {t('authors.truncatedNote', {
             eligible: meta.eligibleNodeCount.toLocaleString(i18n.language),
             shown: meta.nodeCount.toLocaleString(i18n.language),
           })}
-        </div>
+        </Notice>
       ) : null}
 
-      {!graph && loading ? <LoadingGraph /> : null}
+      {loading && <Progress label={t(graph ? 'authors.updating' : 'authors.computing')} />}
 
       {!graph && !loading && error ? (
-        <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-3 px-6 text-center">
-          <AlertTriangle className="size-6 text-destructive" />
-          <div>
-            <p className="text-sm font-medium">{t('authors.loadFailed')}</p>
-            <p className="mt-1 text-xs text-muted-foreground">{error.message}</p>
-          </div>
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={() => setFilters((current) => ({ ...current }))}
-          >
-            {t('common:retry')}
-          </Button>
-        </div>
+        <ErrorState
+          className="flex-1"
+          message={t('authors.loadFailed')}
+          description={error.message}
+          onRetry={() => setFilters((current) => ({ ...current }))}
+        />
       ) : null}
 
       {graph && nodes.length === 0 ? (
-        <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-2 px-6 text-center">
-          <p className="text-sm font-medium">{t('authors.emptyNetwork')}</p>
-          <p className="text-xs text-muted-foreground">{t('authors.emptyHint')}</p>
-          <Button variant="outline" size="sm" className="mt-2" onClick={resetFilters}>
-            {t('authors.resetFilters')}
-          </Button>
-        </div>
+        <EmptyState
+          className="flex-1"
+          icon={Network}
+          title={t('authors.emptyNetwork')}
+          description={t('authors.emptyHint')}
+          action={
+            <Action size="sm" onClick={resetFilters}>
+              {t('authors.resetFilters')}
+            </Action>
+          }
+        />
       ) : null}
 
       {graph && nodes.length > 0 ? (
@@ -422,12 +413,6 @@ export function AuthorGraph() {
           resetToken={resetToken}
           focusToken={focusToken}
         />
-      ) : null}
-
-      {loading && graph ? (
-        <div className="pointer-events-none absolute bottom-3 left-1/2 -translate-x-1/2 rounded-sm border bg-background/90 px-3 py-1.5 text-[11px] text-muted-foreground shadow-sm backdrop-blur-sm">
-          {t('authors.updating')}
-        </div>
       ) : null}
     </div>
   );

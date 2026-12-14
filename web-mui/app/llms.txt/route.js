@@ -19,7 +19,6 @@ Otero does not modify the corpus through its public Open API. All open endpoints
 
 ## Site
 
-- [Research portal](${origin}/en): Overview, statistics, journals, and recently added literature
 - [AIS Basket journals](${origin}/en/journals): The 11 AIS Senior Scholars' Basket journals
 - [Library](${origin}/en/library): Browse Basket literature
 - [Search](${origin}/en/search): Full-text and metadata search

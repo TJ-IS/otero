@@ -1,31 +1,18 @@
+import { GlassButtonGroupItem } from '@/components/liquid-glass/glass-button-group';
+import { Progress } from '@/components/glass/data';
+import { ArticleImage, ImageLightbox } from './ArticleImage';
 import { lazy, memo, Suspense, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import rehypeRaw from 'rehype-raw';
 import DOMPurify from 'dompurify';
-import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog';
 import { headingId } from '@/lib/fulltext';
 import { buildReferenceIndex, rehypeCitations } from '@/lib/citations';
 import { CitationRef } from './CitationRef';
 
 // KaTeX CSS — imported once for this view. Next.js bundles it.
 import 'katex/dist/katex.min.css';
-
-/**
- * Lightweight "image lightbox" using the existing Dialog primitive.
- */
-function ImageLightbox({ src, alt, open, onOpenChange }) {
-  const { t } = useTranslation('item');
-  return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-[90vw] max-h-[90vh] p-2 overflow-hidden flex flex-col items-center justify-center">
-        <DialogTitle className="sr-only">{alt || t('page.imagePreview')}</DialogTitle>
-        <img src={src} alt={alt || ''} className="max-w-full max-h-[85vh] object-contain rounded" />
-      </DialogContent>
-    </Dialog>
-  );
-}
 
 const MathMarkdown = lazy(() =>
   import('./MathMarkdown').then((module) => ({ default: module.MathMarkdown })),
@@ -35,12 +22,22 @@ function containsMath(markdown) {
   return /\$\$|\$[^$\n]+\$|\\\(|\\\[/.test(markdown);
 }
 
+function MarkdownHeading({ node, children, ...props }) {
+  const Heading = node.tagName;
+  return (
+    <Heading id={headingId(children)} {...props}>
+      {children}
+    </Heading>
+  );
+}
+
 export const FulltextMarkdown = memo(function FulltextMarkdown({
   markdown,
   imagesBaseUrl,
   className = '',
   references,
   onCiteJump,
+  contentRef,
 }) {
   const { t } = useTranslation('item');
   const [lightbox, setLightbox] = useState({ open: false, src: '', alt: '' });
@@ -63,54 +60,27 @@ export const FulltextMarkdown = memo(function FulltextMarkdown({
 
   const mdComponents = useMemo(
     () => ({
-      h1: ({ children, ...rest }) => (
-        <h1 id={headingId(children)} {...rest}>
-          {children}
-        </h1>
-      ),
-      h2: ({ children, ...rest }) => (
-        <h2 id={headingId(children)} {...rest}>
-          {children}
-        </h2>
-      ),
-      h3: ({ children, ...rest }) => (
-        <h3 id={headingId(children)} {...rest}>
-          {children}
-        </h3>
-      ),
-      h4: ({ children, ...rest }) => (
-        <h4 id={headingId(children)} {...rest}>
-          {children}
-        </h4>
-      ),
-      h5: ({ children, ...rest }) => (
-        <h5 id={headingId(children)} {...rest}>
-          {children}
-        </h5>
-      ),
-      h6: ({ children, ...rest }) => (
-        <h6 id={headingId(children)} {...rest}>
-          {children}
-        </h6>
-      ),
-      img: ({ src, alt, ...rest }) => {
+      h1: MarkdownHeading,
+      h2: MarkdownHeading,
+      h3: MarkdownHeading,
+      h4: MarkdownHeading,
+      h5: MarkdownHeading,
+      h6: MarkdownHeading,
+      img: ({ src, alt }) => {
         const fullSrc =
           src?.startsWith('http') || src?.startsWith('/')
             ? src
             : `${imagesBaseUrl || ''}/${String(src).replace(/^\.\//, '')}`;
         return (
-          <span className="block my-4">
-            <img
-              src={fullSrc}
-              alt={alt || ''}
-              loading="lazy"
-              className="max-w-full rounded-md border cursor-zoom-in hover:opacity-90 transition-opacity mx-auto"
+          <span className="markdown-image">
+            <GlassButtonGroupItem
+              data-inline-action=""
+              className="markdown-image-button"
               onClick={() => setLightbox({ open: true, src: fullSrc, alt: alt || '' })}
-              {...rest}
-            />
-            {alt && (
-              <span className="block text-center text-xs text-muted-foreground mt-1">{alt}</span>
-            )}
+            >
+              <ArticleImage src={fullSrc} alt={alt} />
+            </GlassButtonGroupItem>
+            {alt && <span className="markdown-image-caption">{alt}</span>}
           </span>
         );
       },
@@ -130,19 +100,13 @@ export const FulltextMarkdown = memo(function FulltextMarkdown({
           }
         }
         return (
-          <a
-            href={href}
-            target="_blank"
-            rel="noreferrer"
-            className={linkClass || 'text-brand hover:underline'}
-            {...rest}
-          >
+          <a href={href} target="_blank" rel="noreferrer" className={linkClass} {...rest}>
             {children}
           </a>
         );
       },
       table: ({ children, ...rest }) => (
-        <div className="overflow-x-auto my-4">
+        <div className="markdown-table">
           <table {...rest}>{children}</table>
         </div>
       ),
@@ -152,29 +116,28 @@ export const FulltextMarkdown = memo(function FulltextMarkdown({
 
   return (
     <>
-      <article
-        className={`fulltext-prose min-w-0 max-w-full overflow-x-hidden ${className}`.trim()}
-      >
-        {hasMath ? (
-          <Suspense
-            fallback={<p className="py-4 text-sm text-muted-foreground">{t('page.loadingMath')}</p>}
-          >
+      <Suspense fallback={<Progress label={t('page.loadingMath')} />}>
+        <article
+          ref={contentRef}
+          className={`fulltext-prose min-w-0 max-w-full overflow-x-hidden ${className}`.trim()}
+        >
+          {hasMath ? (
             <MathMarkdown
               markdown={safeMarkdown}
               components={mdComponents}
               extraRehypePlugins={extraRehypePlugins}
             />
-          </Suspense>
-        ) : (
-          <ReactMarkdown
-            remarkPlugins={[remarkGfm]}
-            rehypePlugins={[rehypeRaw, ...extraRehypePlugins]}
-            components={mdComponents}
-          >
-            {safeMarkdown}
-          </ReactMarkdown>
-        )}
-      </article>
+          ) : (
+            <ReactMarkdown
+              remarkPlugins={[remarkGfm]}
+              rehypePlugins={[rehypeRaw, ...extraRehypePlugins]}
+              components={mdComponents}
+            >
+              {safeMarkdown}
+            </ReactMarkdown>
+          )}
+        </article>
+      </Suspense>
       <ImageLightbox
         src={lightbox.src}
         alt={lightbox.alt}

@@ -1,21 +1,24 @@
+'use client';
+
+import { Notice, TintLayer } from '@/components/glass/data';
+import { Action, PanelDialog, GlassInput, OptionsMenu } from '@/components/glass/actions';
+import { GlassSelect } from '@/components/liquid-glass/glass-select';
+import {
+  GlassDialog,
+  GlassDialogContent,
+  GlassDialogClose,
+  GlassDialogTitle,
+  GlassDialogFooter,
+} from '@/components/liquid-glass/glass-dialog';
 import { useEffect, useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import Alert from '@mui/material/Alert';
-import Button from '@mui/material/Button';
-import Dialog from '@mui/material/Dialog';
-import DialogActions from '@mui/material/DialogActions';
-import DialogContent from '@mui/material/DialogContent';
-import DialogTitle from '@mui/material/DialogTitle';
-import MenuItem from '@mui/material/MenuItem';
-import Stack from '@mui/material/Stack';
-import TextField from '@mui/material/TextField';
-import { BookPlus, FolderOpen } from 'lucide-react';
+import { BookPlus, FolderOpen, FolderPlus, Plus, Upload } from 'lucide-react';
 import { api } from '@/api/client';
 import { useAuth } from '@/contexts/AuthContext';
 import { useAsync } from '@/hooks/useAsync';
 import { AIS_BASKET_JOURNALS, ITEM_TYPE_LABELS } from '@/lib/items';
 
-export function LibraryWorkbench({ filter, onFilterChange, onItemCreated }) {
+export function LibraryWorkbench({ filter, onFilterChange, onItemCreated, onImport }) {
   const { t } = useTranslation('library');
   const { canEdit } = useAuth();
   const [panel, setPanel] = useState(null);
@@ -23,8 +26,8 @@ export function LibraryWorkbench({ filter, onFilterChange, onItemCreated }) {
   const [selected, setSelected] = useState('');
   const [pending, setPending] = useState(false);
   const [message, setMessage] = useState(null);
-  const dialogTitle = useId();
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const collectionNameId = useId();
   const showCollections = panel === 'collections';
   const {
     data: collections,
@@ -54,7 +57,7 @@ export function LibraryWorkbench({ filter, onFilterChange, onItemCreated }) {
     try {
       await action();
     } catch (error) {
-      setMessage({ severity: 'error', text: error.message });
+      setMessage({ tone: 'error', text: error.message });
     } finally {
       setPending(false);
     }
@@ -63,14 +66,13 @@ export function LibraryWorkbench({ filter, onFilterChange, onItemCreated }) {
   function createItem(event) {
     event.preventDefault();
     const form = new FormData(event.currentTarget);
-    const itemType = form.get('type');
     const fields = Object.fromEntries(
       ['title', 'publicationTitle', 'DOI', 'date']
         .map((key) => [key, form.get(key)?.trim()])
         .filter(([, value]) => value),
     );
     if (!fields.title) {
-      setMessage({ severity: 'error', text: t('workbench.titleRequired') });
+      setMessage({ tone: 'error', text: t('workbench.titleRequired') });
       return;
     }
     perform(async () => {
@@ -89,7 +91,7 @@ export function LibraryWorkbench({ filter, onFilterChange, onItemCreated }) {
       const collection = await api.createCollection({ name, parentKey: selected || undefined });
       setSelected(collection.key);
       refresh();
-      setMessage({ severity: 'success', text: t('workbench.createdCollection') });
+      setMessage({ tone: 'success', text: t('workbench.createdCollection') });
     });
   }
 
@@ -97,183 +99,192 @@ export function LibraryWorkbench({ filter, onFilterChange, onItemCreated }) {
     onFilterChange({ collection: selected || null, journal: null });
     setPanel(null);
   };
+
   const deleteCollection = () =>
     perform(async () => {
       await api.deleteCollection(selected);
       if (filter?.collection === selected) onFilterChange({ collection: null });
       setSelected('');
       refresh();
-      setMessage({ severity: 'success', text: t('workbench.deletedCollection') });
+      setMessage({ tone: 'success', text: t('workbench.deletedCollection') });
     });
+
   const collectionLabel = collections?.find(({ key }) => key === selected)?.name;
   const collectionValid = Boolean(selected && collectionLabel);
+  const collectionItems = [
+    { value: '', label: t('workbench.allCollections') },
+    ...(collections || []).map(({ key, name }) => ({ value: key, label: name })),
+  ];
 
   return (
     <>
-      <Button
-        size="small"
-        variant="outlined"
-        onClick={() => show('collections')}
-        startIcon={<FolderOpen size={16} />}
-      >
-        {t('workbench.collections')}
-      </Button>
+      <Action compact title={t('workbench.collections')} onClick={() => show('collections')}>
+        <FolderOpen />
+      </Action>
       {canEdit && (
-        <Button
-          size="small"
-          variant="outlined"
-          onClick={() => show('new')}
-          startIcon={<BookPlus size={16} />}
-        >
-          {t('workbench.newItem')}
-        </Button>
+        <OptionsMenu
+          label={t('common:add')}
+          icon={<Plus />}
+          items={[
+            { label: t('importPdf'), icon: <Upload />, onSelect: onImport },
+            { label: t('workbench.newItem'), icon: <BookPlus />, onSelect: () => show('new') },
+          ]}
+        />
       )}
-      <Dialog
-        fullWidth
-        maxWidth="sm"
+      <GlassDialog
         open={Boolean(panel)}
-        onClose={() => {
-          if (!pending) {
+        onOpenChange={(open) => {
+          if (!open && !pending) {
             setPanel(null);
             setConfirmDelete(false);
           }
         }}
-        aria-labelledby={dialogTitle}
       >
-        <DialogTitle id={dialogTitle}>
-          {t(showCollections ? 'workbench.collections' : 'workbench.newItem')}
-        </DialogTitle>
-        {showCollections ? (
-          <>
-            <DialogContent dividers>
-              <Stack spacing={2}>
-                {error && <Alert severity="error">{error.message}</Alert>}
-                {message && <Alert severity={message.severity}>{message.text}</Alert>}
-                <TextField
-                  select
-                  size="small"
-                  label={t('workbench.collection')}
-                  value={collectionValid ? selected : ''}
-                  onChange={(event) => {
-                    setSelected(event.target.value);
-                    setConfirmDelete(false);
-                  }}
-                  disabled={loading || pending}
-                >
-                  <MenuItem value="">{t('workbench.allCollections')}</MenuItem>
-                  {collections?.map(({ key, name }) => (
-                    <MenuItem key={key} value={key}>
-                      {name}
-                    </MenuItem>
-                  ))}
-                </TextField>
-                {canEdit && (
-                  <Stack spacing={1.5} component="form" onSubmit={createCollection}>
-                    <TextField
-                      size="small"
-                      name="name"
-                      label={t('workbench.collectionName')}
-                      required
-                      disabled={pending}
-                    />
-                    <Button variant="outlined" type="submit" disabled={pending}>
+        <PanelDialog className="max-w-xl">
+          <header className="dialog-heading">
+            <GlassDialogTitle>
+              {t(showCollections ? 'workbench.collections' : 'workbench.newItem')}
+            </GlassDialogTitle>
+          </header>
+          {showCollections ? (
+            <>
+              <div className="form-stack">
+                {error ? <Notice tone="error">{error.message}</Notice> : null}
+                {message ? <Notice tone={message.tone}>{message.text}</Notice> : null}
+                <div className="form-field">
+                  <label>{t('workbench.collection')}</label>
+                  <GlassSelect
+                    className="picker"
+                    options={collectionItems}
+                    value={selected}
+                    onValueChange={(value) => {
+                      setSelected(value);
+                      setConfirmDelete(false);
+                    }}
+                    disabled={loading || pending}
+                    label={t('workbench.collection')}
+                  />
+                </div>
+                {canEdit ? (
+                  <form className="form-inline" onSubmit={createCollection}>
+                    <div className="form-field">
+                      <label htmlFor={collectionNameId}>{t('workbench.collectionName')}</label>
+                      <GlassInput
+                        clearable={false}
+                        id={collectionNameId}
+                        name="name"
+                        required
+                        disabled={pending}
+                      />
+                    </div>
+                    <Action primary type="submit" disabled={pending}>
                       {t(collectionValid ? 'workbench.createNested' : 'workbench.createCollection')}
-                    </Button>
-                  </Stack>
-                )}
-                {canEdit &&
-                  collectionValid &&
-                  (confirmDelete ? (
-                    <Alert
-                      severity="warning"
-                      action={
-                        <Button
-                          onClick={() => {
-                            setConfirmDelete(false);
-                            deleteCollection();
-                          }}
-                          color="error"
-                          disabled={pending}
-                        >
-                          {t('workbench.delete')}
-                        </Button>
-                      }
+                    </Action>
+                  </form>
+                ) : null}
+                {canEdit && collectionValid ? (
+                  <div>
+                    <GlassDialog alert open={confirmDelete} onOpenChange={setConfirmDelete}>
+                      <GlassDialogContent>
+                        <GlassDialogTitle>
+                          {t('workbench.confirmDelete', { name: collectionLabel })}
+                        </GlassDialogTitle>
+                        <GlassDialogFooter>
+                          <GlassDialogClose>{t('common:cancel')}</GlassDialogClose>
+                          <GlassDialogClose variant="destructive" onClick={deleteCollection}>
+                            {t('workbench.delete')}
+                          </GlassDialogClose>
+                        </GlassDialogFooter>
+                      </GlassDialogContent>
+                    </GlassDialog>
+                    <Action
+                      danger
+                      size="sm"
+                      disabled={pending}
+                      onClick={() => setConfirmDelete(true)}
                     >
-                      {t('workbench.confirmDelete', { name: collectionLabel })}
-                    </Alert>
-                  ) : (
-                    <Button color="error" disabled={pending} onClick={() => setConfirmDelete(true)}>
                       {t('workbench.delete')}
-                    </Button>
-                  ))}
-              </Stack>
-            </DialogContent>
-            <DialogActions>
-              <Button onClick={() => setPanel(null)} disabled={pending}>
-                {t('workbench.close')}
-              </Button>
-              <Button variant="contained" onClick={pickCollection} disabled={pending || loading}>
-                {t('workbench.showItems')}
-              </Button>
-            </DialogActions>
-          </>
-        ) : (
-          <form onSubmit={createItem}>
-            <DialogContent dividers>
-              <Stack spacing={2}>
-                {message && <Alert severity={message.severity}>{message.text}</Alert>}
-                <TextField
+                    </Action>
+                  </div>
+                ) : null}
+              </div>
+              <div className="dialog-footer">
+                <Action onClick={() => setPanel(null)} disabled={pending}>
+                  {t('workbench.close')}
+                </Action>
+                <Action primary onClick={pickCollection} disabled={pending || loading}>
+                  {t('workbench.showItems')}
+                </Action>
+              </div>
+            </>
+          ) : (
+            <form className="form-stack" onSubmit={createItem}>
+              {message ? <Notice tone={message.tone}>{message.text}</Notice> : null}
+              <div className="form-field">
+                <label htmlFor="new-item-title">{t('table.title')}</label>
+                <GlassInput
+                  clearable={false}
+                  id="new-item-title"
                   name="title"
-                  label={t('table.title')}
                   required
                   autoFocus
                   disabled={pending}
                 />
-                <TextField
-                  select
+              </div>
+              <div className="form-field">
+                <label>{t('table.type')}</label>
+                <GlassSelect
+                  className="picker"
                   name="type"
-                  label={t('table.type')}
+                  options={['journalArticle', 'document'].map((type) => ({
+                    value: type,
+                    label: ITEM_TYPE_LABELS[type],
+                  }))}
                   value={itemType}
-                  onChange={(event) => setItemType(event.target.value)}
+                  onValueChange={setItemType}
                   disabled={pending}
-                >
-                  {['journalArticle', 'document'].map((type) => (
-                    <MenuItem key={type} value={type}>
-                      {ITEM_TYPE_LABELS[type]}
-                    </MenuItem>
-                  ))}
-                </TextField>
-                {itemType === 'journalArticle' && (
-                  <TextField
-                    select
+                  label={t('table.type')}
+                />
+              </div>
+              {itemType === 'journalArticle' ? (
+                <div className="form-field">
+                  <label>{t('workbench.journal')}</label>
+                  <GlassSelect
+                    className="picker"
                     name="publicationTitle"
-                    label={t('workbench.journal')}
+                    options={[
+                      { value: '', label: t('workbench.noJournal') },
+                      ...AIS_BASKET_JOURNALS.map((journal) => ({
+                        value: journal,
+                        label: journal,
+                      })),
+                    ]}
                     defaultValue=""
                     disabled={pending}
-                  >
-                    <MenuItem value="">{t('workbench.noJournal')}</MenuItem>
-                    {AIS_BASKET_JOURNALS.map((journal) => (
-                      <MenuItem key={journal} value={journal}>
-                        {journal}
-                      </MenuItem>
-                    ))}
-                  </TextField>
-                )}
-                <TextField name="DOI" label="DOI" disabled={pending} />
-                <TextField name="date" label={t('workbench.date')} disabled={pending} />
-              </Stack>
-            </DialogContent>
-            <DialogActions>
-              <Button onClick={() => setPanel(null)} disabled={pending}>
-                {t('workbench.close')}
-              </Button>
-              <Button variant="contained" type="submit" disabled={pending}>
-                {t('workbench.save')}
-              </Button>
-            </DialogActions>
-          </form>
-        )}
-      </Dialog>
+                    label={t('workbench.journal')}
+                  />
+                </div>
+              ) : null}
+              <div className="form-field">
+                <label htmlFor="new-item-doi">DOI</label>
+                <GlassInput clearable={false} id="new-item-doi" name="DOI" disabled={pending} />
+              </div>
+              <div className="form-field">
+                <label htmlFor="new-item-date">{t('workbench.date')}</label>
+                <GlassInput clearable={false} id="new-item-date" name="date" disabled={pending} />
+              </div>
+              <div className="dialog-footer">
+                <Action onClick={() => setPanel(null)} disabled={pending}>
+                  {t('workbench.close')}
+                </Action>
+                <Action primary type="submit" loading={pending}>
+                  {t('workbench.save')}
+                </Action>
+              </div>
+            </form>
+          )}
+        </PanelDialog>
+      </GlassDialog>
     </>
   );
 }
@@ -288,56 +299,63 @@ export function CollectionAdder({ itemKey }) {
     (signal) => (open ? api.listCollections({ signal }) : Promise.resolve(null)),
     [open],
   );
+
   async function add(event) {
     event.preventDefault();
     if (!collection) return;
     setPending(true);
     try {
       await api.addItemToCollection(collection, itemKey);
-      setMessage({ severity: 'success', text: t('workbench.addedToCollection') });
+      setMessage({ tone: 'success', text: t('workbench.addedToCollection') });
     } catch (error) {
-      setMessage({ severity: 'error', text: error.message });
+      setMessage({ tone: 'error', text: error.message });
     } finally {
       setPending(false);
     }
   }
+
+  const items = [
+    { value: '', label: t('workbench.chooseCollection') },
+    ...(data || []).map(({ key, name }) => ({ value: key, label: name })),
+  ];
+
   return (
-    <div className="w-full">
-      <Button size="small" onClick={() => setOpen((value) => !value)} aria-expanded={open}>
-        {t('workbench.addSelected')}
-      </Button>
-      {open && (
-        <Stack spacing={1} component="form" onSubmit={add}>
-          {(message || error) && (
-            <Alert severity={message?.severity || 'error'}>{message?.text || error.message}</Alert>
-          )}
-          {!loading && !error && (!data || !data.length) && (
-            <Alert severity="info">{t('workbench.noCollections')}</Alert>
-          )}
-          <TextField
-            size="small"
-            select
-            label={t('workbench.collection')}
+    <div className="collection-adder">
+      <Action
+        size="sm"
+        onClick={() => setOpen((value) => !value)}
+        compact
+        aria-label={t('workbench.addSelected')}
+        title={t('workbench.addSelected')}
+        aria-expanded={open}
+      >
+        <FolderPlus />
+      </Action>
+      {open ? (
+        <form data-glass-host="" className="collection-form" onSubmit={add}>
+          <TintLayer />
+          {message || error ? (
+            <Notice tone={message?.tone || 'error'}>{message?.text || error.message}</Notice>
+          ) : null}
+          {!loading && !error && (!data || !data.length) ? (
+            <Notice tone="info">{t('workbench.noCollections')}</Notice>
+          ) : null}
+          <GlassSelect
+            className="picker"
+            options={items}
             value={collection}
-            onChange={(event) => {
-              setCollection(event.target.value);
+            onValueChange={(value) => {
+              setCollection(value);
               setMessage(null);
             }}
             disabled={loading || pending || !data?.length}
-            slotProps={{ select: { native: true }, inputLabel: { shrink: true } }}
-          >
-            <option value="">{t('workbench.chooseCollection')}</option>
-            {data?.map(({ key, name }) => (
-              <option key={key} value={key}>
-                {name}
-              </option>
-            ))}
-          </TextField>
-          <Button type="submit" variant="outlined" size="small" disabled={!collection || pending}>
+            label={t('workbench.collection')}
+          />
+          <Action primary type="submit" size="sm" disabled={!collection || pending}>
             {t('workbench.add')}
-          </Button>
-        </Stack>
-      )}
+          </Action>
+        </form>
+      ) : null}
     </div>
   );
 }

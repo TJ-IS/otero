@@ -3,7 +3,7 @@
   "toggleTheme": "切换主题",
   "nav": {
     "api": "API",
-    "agents": "AGENTS.md"
+    "agents": "SKILL.md"
   },
   "api": {
     "answerHeading": "什么是 Otero 开放 API？",
@@ -15,8 +15,8 @@
     "ruleKey": "搜索结果中的 key 可直接用于条目、全文和导出接口",
     "rulePaging": "分页：page（默认 1）、pageSize（默认 20，最大 100）",
     "listResponse": "列表响应：",
-    "filterTitle": "Filter 参数",
-    "filterApplies": "适用于 /articles、/authors、/search、/export/articles、/facets 和 /stats/timeline。",
+    "filterTitle": "筛选参数",
+    "filterApplies": "适用于 /articles、/authors、/search、/articles/export、/facets 和 /stats/timeline。",
     "colParam": "参数",
     "colDesc": "说明",
     "filterJournal": "单刊精确名（须为 Basket 白名单）",

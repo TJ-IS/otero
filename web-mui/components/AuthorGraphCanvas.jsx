@@ -1,7 +1,13 @@
+import {
+  GlassButtonGroup,
+  GlassButtonGroupItem,
+} from '@/components/liquid-glass/glass-button-group';
+import { GlassCard } from '@/components/liquid-glass/glass-card';
+import { Action } from '@/components/glass/actions';
+import { Metric, Progress } from '@/components/glass/data';
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ArrowUpRight, LocateFixed, Minus, Network, Plus, X } from 'lucide-react';
-import { Button } from '@/components/ui/button';
 import { CATEGORICAL_COLORS } from '@/lib/chartColors';
 import { useForceLayout } from '@/lib/authorGraph';
 import { GRAPH_MIN_ZOOM, useGraphViewport } from '@/hooks/useGraphViewport';
@@ -104,7 +110,7 @@ const GraphScene = memo(function GraphScene({
               x2={target.x}
               y2={target.y}
               stroke="hsl(var(--muted-foreground))"
-              strokeWidth={Math.min(3.5, 0.55 + Math.sqrt(edge.weight) * 0.7)}
+              strokeWidth={Math.min(2.5, 0.45 + Math.sqrt(edge.weight) * 0.45)}
               strokeOpacity={dimmed ? 0.035 : Math.min(0.58, 0.12 + edge.weight * 0.1)}
             />
           );
@@ -212,10 +218,11 @@ const GraphScene = memo(function GraphScene({
                 <text
                   textAnchor="middle"
                   dy="0.32em"
-                  fontSize={Math.min(12, Math.max(9, position.radius * 0.38))}
+                  fontSize={Math.min(14, Math.max(12, position.radius * 0.45))}
                   fill="hsl(var(--foreground))"
                   stroke="hsl(var(--background))"
-                  strokeWidth="3"
+                  strokeWidth="1.8"
+                  fontWeight="550"
                   paintOrder="stroke"
                   opacity={dimmed ? 0.18 : 1}
                   style={{ pointerEvents: 'none' }}
@@ -238,96 +245,73 @@ function AuthorDetails({ node, neighbors, onClose, onOpenAuthor }) {
   const { t, i18n } = useTranslation('dashboard');
   if (!node) return null;
   return (
-    <aside className="absolute inset-x-3 bottom-3 max-h-[44%] overflow-auto rounded-sm border bg-background/95 p-4 shadow-sm backdrop-blur-md md:inset-x-auto md:bottom-auto md:right-3 md:top-3 md:max-h-[calc(100%-1.5rem)] md:w-80">
+    <GlassCard className="graph-detail" role="complementary" aria-label={node.name} tint={0.95}>
       <div className="flex items-start gap-3">
         <div className="min-w-0 flex-1">
-          <div className="mb-1 flex items-center gap-1.5 text-[11px] text-muted-foreground">
-            <span
-              className="size-2 rounded-full"
-              style={{ background: communityColor(node.community) }}
-            />
+          <div className="graph-detail-kicker">
+            <span className="graph-swatch" style={{ background: communityColor(node.community) }} />
             {node.community >= 0
               ? t('authors.communityN', { n: node.community + 1 })
               : t('authors.unconnected')}
           </div>
-          <h2 className="truncate text-sm font-semibold" title={node.name}>
+          <h2 className="graph-detail-title" title={node.name}>
             {node.name}
           </h2>
-          <p className="mt-1 text-xs text-muted-foreground">{t('authors.metricsNote')}</p>
+          <p className="muted mt-1 text-[11px]">{t('authors.metricsNote')}</p>
         </div>
-        <Button
-          variant="ghost"
-          size="icon"
-          className="size-9 shrink-0"
+        <Action
+          compact
+          className="size-8 shrink-0"
           onClick={onClose}
           title={t('authors.closeDetail')}
-        >
-          <X className="size-4" />
-        </Button>
+          aria-label={t('authors.closeDetail')}
+          icon={<X />}
+        />
       </div>
 
-      <dl className="mt-4 grid grid-cols-2 border-y py-3 text-xs">
-        <div className="border-r pr-3">
-          <dt className="text-muted-foreground">{t('authors.metricPapers')}</dt>
-          <dd className="mt-1 font-mono text-base font-semibold tabular-nums">{node.paperCount}</dd>
-        </div>
-        <div className="pl-3">
-          <dt className="text-muted-foreground">{t('authors.metricDegree')}</dt>
-          <dd className="mt-1 font-mono text-base font-semibold tabular-nums">
-            {node.metrics?.degree || 0}
-          </dd>
-        </div>
-        <div className="mt-3 border-r pr-3">
-          <dt className="text-muted-foreground">{t('authors.metricStrength')}</dt>
-          <dd className="mt-1 font-mono text-base font-semibold tabular-nums">
-            {node.metrics?.weightedDegree || 0}
-          </dd>
-        </div>
-        <div className="mt-3 pl-3">
-          <dt className="text-muted-foreground">{t('authors.metricBetweenness')}</dt>
-          <dd className="mt-1 font-mono text-base font-semibold tabular-nums">
-            {formatMetric(node.metrics?.betweenness, 'betweenness', i18n.language)}
-          </dd>
-        </div>
-      </dl>
+      <div className="graph-metrics">
+        <Metric label={t('authors.metricPapers')} value={node.paperCount} />
+        <Metric label={t('authors.metricDegree')} value={node.metrics?.degree || 0} />
+        <Metric label={t('authors.metricStrength')} value={node.metrics?.weightedDegree || 0} />
+        <Metric
+          label={t('authors.metricBetweenness')}
+          value={formatMetric(node.metrics?.betweenness, 'betweenness', i18n.language)}
+        />
+      </div>
 
       <div className="mt-3">
-        <div className="mb-2 flex items-center justify-between text-xs">
+        <div className="mb-2 flex items-center justify-between text-[11px]">
           <span className="font-medium">{t('authors.strongestTies')}</span>
-          <span className="text-muted-foreground">k-core {node.metrics?.core || 0}</span>
+          <span className="muted">k-core {node.metrics?.core || 0}</span>
         </div>
         {neighbors.length ? (
-          <ol className="space-y-1.5">
+          <ol className="graph-links">
             {neighbors.slice(0, 5).map((entry) => (
-              <li key={entry.node.id} className="flex items-center justify-between gap-3 text-xs">
-                <button
-                  type="button"
-                  className="min-w-0 truncate text-left hover:underline"
+              <li key={entry.node.id}>
+                <GlassButtonGroupItem
+                  data-inline-action=""
+                  className="graph-link text-left"
                   onClick={() => onOpenAuthor(entry.node.id)}
                   title={entry.node.name}
                 >
                   {entry.node.name}
-                </button>
-                <span className="shrink-0 font-mono tabular-nums text-muted-foreground">
+                </GlassButtonGroupItem>
+                <span className="graph-link-meta">
                   {t('authors.nPapersUnit', { count: entry.weight })}
                 </span>
               </li>
             ))}
           </ol>
         ) : (
-          <p className="text-xs text-muted-foreground">{t('authors.noTies')}</p>
+          <p className="muted text-[11px]">{t('authors.noTies')}</p>
         )}
       </div>
 
-      <Button
-        className="mt-4 w-full active:scale-[0.98]"
-        size="sm"
-        onClick={() => onOpenAuthor(node.id)}
-      >
+      <Action className="mt-4 w-full" size="sm" onClick={() => onOpenAuthor(node.id)}>
         {t('authors.viewAuthorPapers')}
         <ArrowUpRight className="size-4" />
-      </Button>
-    </aside>
+      </Action>
+    </GlassCard>
   );
 }
 
@@ -653,7 +637,7 @@ export function AuthorGraphCanvas({
   const visibleCommunities = communities.slice(0, MAX_COLORED_COMMUNITIES);
 
   return (
-    <div ref={containerRef} className="relative min-h-0 flex-1 overflow-hidden bg-background">
+    <div ref={containerRef} className="graph-stage">
       <svg
         ref={svgRef}
         width={size.width}
@@ -696,34 +680,30 @@ export function AuthorGraphCanvas({
         </g>
       </svg>
 
-      {reducedMotion && positions.size !== nodes.length ? (
-        <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
-          <span className="rounded-sm border bg-background/90 px-3 py-1.5 text-xs text-muted-foreground shadow-sm">
-            {t('authors.layouting')}
-          </span>
-        </div>
-      ) : null}
+      {reducedMotion && positions.size !== nodes.length && (
+        <Progress label={t('authors.layouting')} />
+      )}
 
-      <div
-        className={`absolute top-3 flex items-center overflow-hidden rounded-sm border bg-background/90 shadow-sm backdrop-blur-md ${selectedNode ? 'right-3 md:right-[21rem]' : 'right-3'}`}
-        role="group"
+      <GlassButtonGroup
+        size="sm"
+        material="clear"
+        className="graph-zoom"
+        data-detail={selectedNode ? '' : undefined}
         aria-label={t('authors.zoomAria')}
       >
-        <Button
-          variant="ghost"
-          size="icon"
-          className="size-11 rounded-none border-r active:scale-[0.96] sm:size-9"
+        <GlassButtonGroupItem
           onClick={() => {
             markUserInteraction();
             zoomAt({ x: size.width / 2, y: size.height / 2 }, 1 / 1.25, { animated: true });
           }}
           title={t('authors.zoomOut')}
+          aria-label={t('authors.zoomOut')}
         >
-          <Minus className="size-4" />
-        </Button>
-        <button
-          type="button"
-          className="h-11 min-w-14 border-r px-2 font-mono text-[11px] tabular-nums text-muted-foreground hover:bg-muted/60 active:bg-muted sm:h-9"
+          <Minus />
+        </GlassButtonGroupItem>
+        <GlassButtonGroupItem
+          data-inline-action=""
+          className="graph-zoom-readout"
           onClick={() => {
             markUserInteraction();
             userInteractedRef.current = false;
@@ -732,74 +712,63 @@ export function AuthorGraphCanvas({
           title={t('authors.fitCanvas')}
         >
           {Math.round(view.k * 100)}%
-        </button>
-        <Button
-          variant="ghost"
-          size="icon"
-          className="size-11 rounded-none border-r active:scale-[0.96] sm:size-9"
+        </GlassButtonGroupItem>
+        <GlassButtonGroupItem
           onClick={() => {
             markUserInteraction();
             zoomAt({ x: size.width / 2, y: size.height / 2 }, 1.25, { animated: true });
           }}
           title={t('authors.zoomIn')}
+          aria-label={t('authors.zoomIn')}
         >
-          <Plus className="size-4" />
-        </Button>
-        <Button
-          variant="ghost"
-          size="icon"
-          className="size-11 rounded-none active:scale-[0.96] sm:size-9"
+          <Plus />
+        </GlassButtonGroupItem>
+        <GlassButtonGroupItem
           onClick={() => {
             markUserInteraction();
             userInteractedRef.current = false;
             animateTo(fittedView());
           }}
           title={t('authors.fitCanvas')}
+          aria-label={t('authors.fitCanvas')}
         >
-          <LocateFixed className="size-4" />
-        </Button>
-      </div>
+          <LocateFixed />
+        </GlassButtonGroupItem>
+      </GlassButtonGroup>
 
       {hoveredNode && hoveredId !== selectedId ? (
-        <div className="pointer-events-none absolute left-3 top-3 rounded-sm border bg-popover/95 px-3 py-2 text-sm shadow-sm backdrop-blur-sm">
-          <div className="max-w-64 truncate font-medium">
-            {hoveredNode.name || t('authors.unnamed')}
-          </div>
-          <div className="mt-0.5 text-xs text-muted-foreground">
+        <GlassCard className="graph-hover" tint={0.9}>
+          <div className="graph-hover-title">{hoveredNode.name || t('authors.unnamed')}</div>
+          <div className="graph-hover-meta">
             {t('authors.hoverPapers', {
               papers: hoveredNode.paperCount,
               degree: hoveredNode.metrics?.degree || 0,
             })}
           </div>
-        </div>
+        </GlassCard>
       ) : null}
 
       {!selectedNode && visibleCommunities.length ? (
-        <div className="pointer-events-none absolute bottom-3 left-3 hidden max-w-sm rounded-sm border bg-background/90 px-3 py-2 backdrop-blur-sm sm:block">
-          <div className="mb-1.5 flex items-center gap-1.5 text-[11px] font-medium text-muted-foreground">
+        <GlassCard className="graph-legend hidden sm:block" tint={0.9}>
+          <div className="graph-legend-title">
             <Network className="size-3.5" />
             {t('authors.mainCommunities')}
           </div>
-          <div className="flex flex-wrap gap-x-3 gap-y-1">
+          <div className="graph-legend-items">
             {visibleCommunities.map((community) => (
-              <span
-                key={community.id}
-                className="inline-flex items-center gap-1 text-[11px] text-muted-foreground"
-              >
+              <span key={community.id} className="graph-legend-item">
                 <span
-                  className="size-2 rounded-full"
+                  className="graph-swatch"
                   style={{ background: communityColor(community.id) }}
                 />
                 {t('authors.communityPeople', { id: community.id + 1, count: community.nodeCount })}
               </span>
             ))}
             {communities.length > visibleCommunities.length ? (
-              <span className="text-[11px] text-muted-foreground">
-                {t('authors.otherCommunitiesGray')}
-              </span>
+              <span className="graph-legend-item">{t('authors.otherCommunitiesGray')}</span>
             ) : null}
           </div>
-        </div>
+        </GlassCard>
       ) : null}
 
       <AuthorDetails

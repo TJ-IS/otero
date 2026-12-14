@@ -1,21 +1,18 @@
+import { EmptyState, ErrorState, Progress, Status } from '@/components/glass/data';
+import { Action, Tick, PanelDialog } from '@/components/glass/actions';
+import {
+  GlassDialog,
+  GlassDialogTitle,
+  GlassDialogDescription,
+} from '@/components/liquid-glass/glass-dialog';
+import { toast } from '@/components/liquid-glass/glass-toast';
 import { memo, useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import {
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-  DialogDescription,
-} from '@/components/ui/dialog';
-import { Checkbox } from '@/components/ui/checkbox';
-import { Button } from '@/components/ui/button';
-import { Badge } from '@/components/ui/badge';
-import { toast } from '@/components/ui/sonner';
-import { Globe, Loader2, CheckCircle2, AlertCircle, Users } from 'lucide-react';
+import { Globe, CheckCircle2, Users } from 'lucide-react';
 
 const STATUS_VARIANTS = {
-  match: { variant: 'secondary' },
-  missing: { variant: 'outline', cls: 'text-amber-600 dark:text-amber-500' },
+  match: { variant: 'success' },
+  missing: { variant: 'warning' },
   conflict: { variant: 'destructive' },
 };
 
@@ -23,9 +20,9 @@ function StatusBadge({ status }) {
   const { t } = useTranslation('item');
   const m = STATUS_VARIANTS[status] || STATUS_VARIANTS.match;
   return (
-    <Badge variant={m.variant} className={`font-normal ${m.cls || ''}`}>
+    <Status variant={m.variant} className="font-normal">
       {t(`crossref.status.${status}`, { defaultValue: status })}
-    </Badge>
+    </Status>
   );
 }
 
@@ -34,36 +31,27 @@ function FieldRow({ field, checked, onToggle }) {
   const changeable = field.status === 'missing' || field.status === 'conflict';
   const fieldLabel = t(`field.${field.field}`, field.field);
   return (
-    <label
-      className={`flex items-start gap-3 py-2.5 transition-colors ${
-        changeable ? 'hover:bg-accent/40 -mx-2 px-2 rounded-sm' : 'opacity-60'
-      }`}
-    >
-      <Checkbox
-        checked={checked}
-        onCheckedChange={onToggle}
-        disabled={!changeable}
-        className="mt-0.5"
-      />
-      <div className="min-w-0 flex-1">
-        <div className="flex flex-wrap items-center gap-2">
-          <span className="text-sm font-medium">{fieldLabel}</span>
+    <div className="selection-row" data-disabled={!changeable ? '' : undefined}>
+      <Tick label={fieldLabel} checked={checked} onChange={onToggle} disabled={!changeable} />
+      <div className="selection-copy">
+        <div className="selection-title">
+          <span>{fieldLabel}</span>
           <StatusBadge status={field.status} />
         </div>
-        <div className="mt-1 space-y-0.5 text-xs">
-          <div className="text-muted-foreground">
-            <span className="text-muted-foreground/80">{t('crossref.current')}</span>
+        <div className="comparison-fields">
+          <div className="selection-detail">
+            <span className="muted">{t('crossref.current')}</span>
             <span className="break-all">{field.current || <em>{t('crossref.empty')}</em>}</span>
           </div>
           {changeable && (
-            <div className="text-foreground">
-              <span className="text-muted-foreground/80">{t('crossref.suggestedSource')}</span>
-              <span className="break-all font-medium">{field.suggested}</span>
+            <div className="selection-detail">
+              <span className="muted">{t('crossref.suggestedSource')}</span>
+              <strong className="break-all">{field.suggested}</strong>
             </div>
           )}
         </div>
       </div>
-    </label>
+    </div>
   );
 }
 
@@ -166,114 +154,86 @@ export const CrossrefPanel = memo(function CrossrefPanel({
     (result.creators.status === 'missing' || result.creators.status === 'conflict');
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-3xl max-h-[85vh] flex flex-col p-0">
-        <DialogHeader className="px-6 pt-6 pb-3 border-b">
-          <DialogTitle className="flex items-center gap-2">
+    <GlassDialog open={open} onOpenChange={onOpenChange}>
+      <PanelDialog className="max-w-3xl max-h-[85vh] flex flex-col p-0">
+        <header className="dialog-heading px-6 pt-6 pb-3 border-b">
+          <GlassDialogTitle className="flex items-center gap-2">
             <Globe className="size-5" /> {t('crossref.title')}
-          </DialogTitle>
-          <DialogDescription>
+          </GlassDialogTitle>
+          <GlassDialogDescription>
             {result ? (
               <>
-                DOI <span className="font-mono text-foreground">{result.doi}</span>
+                DOI <span className="font-mono text-current">{result.doi}</span>
                 {' · '}
-                <span className="text-amber-600 dark:text-amber-500">
+                <span className="text-[var(--orange)]">
                   {t('crossref.summaryMissing', { count: result.summary?.missing || 0 })}
                 </span>
                 {' · '}
-                <span className="text-destructive">
+                <span className="text-[var(--red)]">
                   {t('crossref.summaryConflict', { count: result.summary?.conflict || 0 })}
                 </span>
                 {' · '}
-                <span className="text-muted-foreground">
+                <span className="muted">
                   {t('crossref.summaryMatch', { count: result.summary?.match || 0 })}
                 </span>
               </>
             ) : (
               t('crossref.hint')
             )}
-          </DialogDescription>
-        </DialogHeader>
+          </GlassDialogDescription>
+        </header>
 
         {loading ? (
-          <div className="flex h-40 items-center justify-center gap-3 text-sm text-muted-foreground">
-            <Loader2 className="size-5 animate-spin" />
-            {t('crossref.loading')}
-          </div>
+          <Progress variant="message" label={t('crossref.loading')} />
         ) : error ? (
-          <div className="flex h-40 flex-col items-center justify-center gap-3 text-center px-6">
-            <AlertCircle className="size-5 text-destructive" />
-            <span className="text-sm text-destructive">{error}</span>
-            <Button variant="outline" size="sm" onClick={() => onOpenChange(false)}>
-              {t('common:close')}
-            </Button>
-          </div>
+          <ErrorState message={error} />
         ) : result ? (
           <>
-            <div className="flex items-center justify-between px-6 py-2 border-b">
-              <div className="text-xs text-muted-foreground">
+            <div className="dialog-toolbar">
+              <div>
                 {changeableFields.length === 0 && !creatorsChangeable
                   ? t('crossref.allMatch')
                   : t('crossref.reviewConflicts')}
               </div>
-              <div className="flex items-center gap-1">
-                <Button
-                  size="sm"
-                  variant="ghost"
-                  className="h-7 px-2 text-xs"
-                  onClick={selectFillable}
-                >
+              <div className="flex flex-wrap items-center gap-1">
+                <Action size="sm" className="h-7 px-2" onClick={selectFillable}>
                   {t('crossref.selectFillable')}
-                </Button>
+                </Action>
                 {conflictFields.length > 0 && (
-                  <Button
-                    size="sm"
-                    variant="ghost"
-                    className="h-7 px-2 text-xs"
-                    onClick={selectConflicts}
-                  >
+                  <Action size="sm" className="h-7 px-2" onClick={selectConflicts}>
                     {t('crossref.includeConflicts')}
-                  </Button>
+                  </Action>
                 )}
-                <Button
-                  size="sm"
-                  variant="ghost"
-                  className="h-7 px-2 text-xs text-muted-foreground"
-                  onClick={selectNone}
-                >
+                <Action size="sm" className="h-7 px-2" onClick={selectNone}>
                   {t('crossref.clear')}
-                </Button>
+                </Action>
               </div>
             </div>
 
-            <div className="flex-1 overflow-auto px-6 py-3">
+            <div className="dialog-scroll">
               {result.suggestedItemType && result.suggestedItemType !== result.itemType && (
-                <label className="flex items-start gap-3 py-2.5 mb-2 hover:bg-accent/40 -mx-2 px-2 rounded-sm">
-                  <Checkbox
+                <div className="selection-row mb-2">
+                  <Tick
+                    label={t('crossref.type')}
                     checked={applyItemType}
-                    onCheckedChange={(v) => setApplyItemType(!!v)}
-                    className="mt-0.5"
+                    onChange={(v) => setApplyItemType(!!v)}
                   />
-                  <div className="min-w-0 flex-1 text-xs">
-                    <div className="flex items-center gap-2">
-                      <span className="text-sm font-medium">{t('crossref.type')}</span>
+                  <div className="selection-copy">
+                    <div className="selection-title">
+                      <span>{t('crossref.type')}</span>
                       <StatusBadge status="conflict" />
                     </div>
-                    <div className="mt-1 text-muted-foreground">
+                    <div className="selection-detail">
                       {t('crossref.currentType', { type: result.itemType })}
                       <span className="mx-1.5">→</span>
-                      <span className="font-medium text-foreground">
-                        {result.suggestedItemType}
-                      </span>
+                      <strong>{result.suggestedItemType}</strong>
                     </div>
                   </div>
-                </label>
+                </div>
               )}
 
-              <h3 className="mb-1 text-xs font-medium uppercase tracking-wider text-muted-foreground">
-                {t('crossref.fields')}
-              </h3>
-              <div className="divide-y">
+              <h3 className="dialog-section-title">{t('crossref.fields')}</h3>
+              <div className="selection-list">
                 {(result.fields || []).map((f) => (
                   <FieldRow
                     key={f.field}
@@ -286,27 +246,26 @@ export const CrossrefPanel = memo(function CrossrefPanel({
 
               {result.creators && (
                 <>
-                  <h3 className="mb-1 mt-5 text-xs font-medium uppercase tracking-wider text-muted-foreground flex items-center gap-1.5">
+                  <h3 className="dialog-section-title mt-5">
                     <Users className="size-3.5" /> {t('crossref.authors')}
                   </h3>
-                  <label
-                    className={`flex items-start gap-3 py-2.5 ${
-                      creatorsChangeable ? 'hover:bg-accent/40 -mx-2 px-2 rounded-sm' : 'opacity-60'
-                    }`}
+                  <div
+                    className="selection-row"
+                    data-disabled={!creatorsChangeable ? '' : undefined}
                   >
-                    <Checkbox
+                    <Tick
+                      label={t('crossref.authorList')}
                       checked={applyCreators}
-                      onCheckedChange={(v) => setApplyCreators(!!v)}
+                      onChange={(v) => setApplyCreators(!!v)}
                       disabled={!creatorsChangeable}
-                      className="mt-0.5"
                     />
-                    <div className="min-w-0 flex-1 text-xs space-y-1.5">
-                      <div className="flex items-center gap-2">
-                        <span className="text-sm font-medium">{t('crossref.authorList')}</span>
+                    <div className="selection-copy">
+                      <div className="selection-title">
+                        <span>{t('crossref.authorList')}</span>
                         <StatusBadge status={result.creators.status} />
                       </div>
-                      <div className="text-muted-foreground">
-                        <span className="text-muted-foreground/80">{t('crossref.current')}</span>
+                      <div className="selection-detail">
+                        <span className="muted">{t('crossref.current')}</span>
                         {result.creators.current?.length ? (
                           result.creators.current.map((c) => c.label).join('; ')
                         ) : (
@@ -314,45 +273,39 @@ export const CrossrefPanel = memo(function CrossrefPanel({
                         )}
                       </div>
                       {creatorsChangeable && (
-                        <div className="text-foreground">
-                          <span className="text-muted-foreground/80">
-                            {t('crossref.suggestedSource')}
-                          </span>
-                          <span className="font-medium">
+                        <div className="selection-detail">
+                          <span className="muted">{t('crossref.suggestedSource')}</span>
+                          <strong>
                             {result.creators.suggested.map((c) => c.label).join('; ')}
-                          </span>
+                          </strong>
                         </div>
                       )}
                       {applyCreators && (
-                        <p className="text-amber-600 dark:text-amber-500">
-                          {t('crossref.replaceAuthors')}
-                        </p>
+                        <p className="text-[var(--orange)]">{t('crossref.replaceAuthors')}</p>
                       )}
                     </div>
-                  </label>
+                  </div>
                 </>
               )}
             </div>
 
-            <div className="flex items-center justify-between px-6 py-3 border-t">
-              <span className="text-xs text-muted-foreground">{t('crossref.applyDraftHint')}</span>
+            <div className="dialog-footerbar">
+              <span className="muted text-[11px]">{t('crossref.applyDraftHint')}</span>
               <div className="flex items-center gap-2">
-                <Button variant="outline" size="sm" onClick={() => onOpenChange(false)}>
+                <Action size="sm" onClick={() => onOpenChange(false)}>
                   {t('common:cancel')}
-                </Button>
-                <Button size="sm" onClick={handleApply} disabled={totalSelected === 0}>
+                </Action>
+                <Action primary size="sm" onClick={handleApply} disabled={totalSelected === 0}>
                   <CheckCircle2 className="size-3.5" />
                   {t('crossref.applyDraft', { count: totalSelected })}
-                </Button>
+                </Action>
               </div>
             </div>
           </>
         ) : (
-          <div className="flex h-40 items-center justify-center text-sm text-muted-foreground">
-            {t('crossref.noResult')}
-          </div>
+          <EmptyState title={t('crossref.noResult')} />
         )}
-      </DialogContent>
-    </Dialog>
+      </PanelDialog>
+    </GlassDialog>
   );
 });

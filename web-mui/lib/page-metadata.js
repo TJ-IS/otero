@@ -72,13 +72,3 @@ export function pageMetadata({
     },
   };
 }
-
-export function localeAlternates(locale) {
-  return {
-    canonical: `/${locale}`,
-    languages: {
-      en: '/en',
-      'zh-CN': '/zh-CN',
-    },
-  };
-}

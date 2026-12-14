@@ -1,24 +1,19 @@
+import ReactMarkdown from 'react-markdown';
+import remarkGfm from 'remark-gfm';
+import { GlassTabs } from './liquid-glass/glass-tabs';
+import { Action } from '@/components/glass/actions';
+import { Progress, EmptyState } from '@/components/glass/data';
+import { toast } from '@/components/liquid-glass/glass-toast';
 import { copyText } from '@/lib/clipboard';
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Check, Copy, ExternalLink } from 'lucide-react';
-import { Button } from '@/components/ui/button';
-import { toast } from '@/components/ui/sonner';
 import { cn } from '@/lib/utils';
 import { usePageMeta } from '@/hooks/usePageMeta';
 import { PageHeader } from '@/components/PageHeader';
 
 function CodeBlock({ children, className }) {
-  return (
-    <pre
-      className={cn(
-        'overflow-x-auto rounded-sm border border-border/80 bg-muted/30 px-3 py-2 text-[12px] leading-relaxed font-mono whitespace-pre-wrap break-all',
-        className,
-      )}
-    >
-      {children}
-    </pre>
-  );
+  return <pre className={cn('code', className)}>{children}</pre>;
 }
 
 function currentOrigin() {
@@ -28,11 +23,12 @@ function currentOrigin() {
 
 export function AgentsMdPage() {
   const { t } = useTranslation(['docs', 'common']);
+  const [view, setView] = useState('preview');
   const [agentsMd, setAgentsMd] = useState('');
   const [loading, setLoading] = useState(true);
   const [copied, setCopied] = useState(false);
   const [copiedCommand, setCopiedCommand] = useState(false);
-  const [origin, setOrigin] = useState(currentOrigin);
+  const [origin, setOrigin] = useState('');
 
   usePageMeta({
     title: t('common:seo.docsAgentsTitle'),
@@ -97,55 +93,76 @@ export function AgentsMdPage() {
   };
 
   return (
-    <div className="mx-auto w-full max-w-page space-y-8 px-4 py-8 sm:px-6 lg:px-8">
+    <div className="page page-stack">
       <PageHeader
         eyebrow={t('common:nav.openApi')}
         title={t('agents.answerHeading')}
         description={t('agents.answer')}
       />
-      <section className="space-y-3">
+      <section className="doc-section">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <h3 className="text-sm font-semibold tracking-tight">{t('agents.installHeading')}</h3>
-          <Button variant="outline" size="sm" onClick={handleCopyCommand}>
+          <Action size="sm" onClick={handleCopyCommand}>
             {copiedCommand ? <Check className="size-4" /> : <Copy className="size-4" />}
             {copiedCommand ? t('agents.copied') : t('agents.copyCommand')}
-          </Button>
+          </Action>
         </div>
         <CodeBlock>{installCommand}</CodeBlock>
       </section>
-      <section className="space-y-3">
+      <section className="doc-section">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="space-y-1">
             <h3 className="text-sm font-semibold tracking-tight">{t('agents.previewHeading')}</h3>
-            <p className="max-w-measure text-sm text-muted-foreground">{t('agents.hint')}</p>
+            <p className="doc-markdown">{t('agents.hint')}</p>
           </div>
           <div className="flex items-center gap-1.5">
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={handleCopy}
-              disabled={!agentsMd || loading}
-            >
+            <Action size="sm" onClick={handleCopy} disabled={!agentsMd || loading}>
               {copied ? <Check className="size-4" /> : <Copy className="size-4" />}
               {copied ? t('agents.copied') : t('agents.copy')}
-            </Button>
-            <Button variant="ghost" size="sm" asChild>
+            </Action>
+            <Action size="sm" asChild>
               <a href="/api/open/v1/SKILL.md" target="_blank" rel="noreferrer">
                 <ExternalLink className="size-4" />
                 {t('agents.rawFile')}
               </a>
-            </Button>
+            </Action>
           </div>
         </div>
 
+        <GlassTabs
+          size="sm"
+          aria-label="SKILL.md"
+          value={view}
+          onValueChange={setView}
+          options={[
+            { value: 'preview', label: t('common:preview') },
+            { value: 'source', label: t('common:source') },
+          ]}
+        />
         {loading ? (
-          <div className="border border-border/80 px-3 py-8 text-center text-sm text-muted-foreground">
-            {t('agents.loading')}
-          </div>
+          <Progress variant="message" label={t('agents.loading')} />
+        ) : !agentsMd ? (
+          <EmptyState title={t('agents.empty')} />
+        ) : view === 'preview' ? (
+          <article className="skill-text fulltext-prose">
+            <ReactMarkdown
+              remarkPlugins={[remarkGfm]}
+              skipHtml
+              disallowedElements={['img', 'input']}
+              components={{
+                h1: ({ children }) => <h2>{children}</h2>,
+                table: ({ children }) => (
+                  <div className="data-scroll">
+                    <table>{children}</table>
+                  </div>
+                ),
+              }}
+            >
+              {agentsMd.replace(/^---\r?\n[\s\S]*?\r?\n---\r?\n/, '')}
+            </ReactMarkdown>
+          </article>
         ) : (
-          <CodeBlock className="max-h-[calc(100dvh-12rem)] overflow-y-auto">
-            {agentsMd || t('agents.empty')}
-          </CodeBlock>
+          <CodeBlock className="max-h-[calc(100dvh-12rem)] overflow-y-auto">{agentsMd}</CodeBlock>
         )}
       </section>
     </div>

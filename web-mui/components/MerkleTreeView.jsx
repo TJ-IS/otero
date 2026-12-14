@@ -1,16 +1,17 @@
+import { DataPanel, Progress, EmptyState, Notice } from '@/components/glass/data';
+import { Action, GlassInput } from '@/components/glass/actions';
+import { copyText } from '@/lib/clipboard';
+import { toast } from '@/components/liquid-glass/glass-toast';
 import { useState, useCallback } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useAsync } from '@/hooks/useAsync';
 import { api } from '@/api/client';
 import { verifyDoiProofPath } from '@/lib/merkle';
-import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
-import { Badge } from '@/components/ui/badge';
-import { toast } from '@/components/ui/sonner';
+import { PageHeader } from '@/components/PageHeader';
 import {
-  Search,
   GitBranch,
   RefreshCw,
+  Copy,
   ShieldX,
   Hash,
   ArrowRight,
@@ -19,12 +20,6 @@ import {
   CheckCircle2,
 } from 'lucide-react';
 import { useAuth } from '@/contexts/AuthContext';
-
-function shortHash(hash) {
-  if (!hash) return '—';
-  if (hash.length <= 16) return hash;
-  return `${hash.slice(0, 8)}…${hash.slice(-8)}`;
-}
 
 export function MerkleTreeView() {
   const { t } = useTranslation(['dashboard', 'common']);
@@ -37,7 +32,8 @@ export function MerkleTreeView() {
 
   const handleVerify = useCallback(async () => {
     const doi = doiInput.trim();
-    if (!doi) return;
+    if (!doi || verifying) return;
+    setResult(null);
 
     setVerifying(true);
     setClientVerification(null);
@@ -54,10 +50,15 @@ export function MerkleTreeView() {
     } finally {
       setVerifying(false);
     }
-  }, [doiInput, t]);
+  }, [doiInput, t, verifying]);
 
-  const handleKeyDown = (e) => {
-    if (e.key === 'Enter') handleVerify();
+  const copyRoot = async () => {
+    try {
+      await copyText(rootInfo.root);
+      toast.success(t('common:copied'));
+    } catch {
+      toast.error(t('common:copyFailed'));
+    }
   };
 
   const handleRebuild = async () => {
@@ -81,85 +82,76 @@ export function MerkleTreeView() {
   };
 
   return (
-    <div className="relative mx-auto flex h-full w-full max-w-page flex-col overflow-hidden bg-background px-4 sm:px-6 lg:px-8">
-      <div className="shrink-0 pb-4 pt-6">
-        <p className="text-[11px] font-medium uppercase tracking-[0.16em] text-brand">
-          {t('common:nav.dashboard')}
-        </p>
-        <h1 className="mt-1 font-display text-2xl font-semibold tracking-tight">
-          {t('nav.merkle')}
-        </h1>
-      </div>
-      <header className="flex shrink-0 items-center gap-2 border-y border-border/80 py-3">
-        <div className="relative flex h-8 flex-1 max-w-md min-w-[160px] items-center">
-          <Search className="pointer-events-none absolute left-2 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
-          <Input
-            placeholder={t('merkle.doiPlaceholder')}
-            value={doiInput}
-            onChange={(e) => setDoiInput(e.target.value)}
-            onKeyDown={handleKeyDown}
-            className="h-8 w-full pl-8 pr-8"
-            autoFocus
-          />
-          {doiInput && (
-            <button
-              type="button"
-              onClick={clearQuery}
-              className="absolute right-2 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground transition-colors"
-              title={t('common:clear')}
-            >
-              <X className="size-3.5" />
-            </button>
-          )}
-        </div>
+    <div className="page page-stack relative flex flex-col overflow-hidden">
+      <PageHeader
+        title={t('nav.merkle')}
+        actions={
+          canEdit && (
+            <Action size="sm" onClick={handleRebuild}>
+              <RefreshCw />
+              {t('merkle.rebuildTitle')}
+            </Action>
+          )
+        }
+      />
+      <DataPanel>
+        <form
+          className="toolbar"
+          onSubmit={(event) => {
+            event.preventDefault();
+            handleVerify();
+          }}
+        >
+          <div className="relative flex min-w-[180px] flex-1 items-center">
+            <GlassInput
+              clearLabel={t('common:clear')}
+              type="search"
+              aria-label={t('merkle.doiPlaceholder')}
+              placeholder={t('merkle.doiPlaceholder')}
+              value={doiInput}
+              onValueChange={(nextValue) => (nextValue ? setDoiInput(nextValue) : clearQuery())}
+              disabled={verifying}
+              className="h-9 w-full"
+              autoFocus
+            />
+          </div>
 
-        <div className="ml-auto flex items-center gap-1.5">
-          {rootInfo && (
-            <Badge
-              variant="outline"
-              className="hidden font-mono text-xs font-normal md:inline-flex"
-            >
-              Root {shortHash(rootInfo.root)} · {rootInfo.leafCount} DOIs
-            </Badge>
-          )}
-          <Button
-            size="sm"
-            variant="outline"
-            onClick={handleRebuild}
-            disabled={!canEdit}
-            title={canEdit ? t('merkle.rebuildTitle') : t('merkle.rebuildNeedWallet')}
-          >
-            <RefreshCw className="size-4" />
-          </Button>
-        </div>
-      </header>
+          <Action primary type="submit" disabled={!doiInput.trim()} loading={verifying}>
+            {t('merkle.verify')}
+          </Action>
+        </form>
+        {rootInfo?.root && (
+          <div className="hash-link">
+            <Hash size={16} />
+            <code title={rootInfo.root}>{rootInfo.root}</code>
+            <span>{t('overview.merkleLeaves', { count: rootInfo.leafCount })}</span>
+            <Action compact title={t('merkle.copyRoot')} onClick={copyRoot}>
+              <Copy />
+            </Action>
+          </div>
+        )}
+      </DataPanel>
 
       {/* Results */}
       <div className="min-h-0 flex-1 overflow-auto py-4">
         <div className="mx-auto max-w-2xl">
           {!result && !verifying && (
-            <div className="flex flex-col items-center justify-center py-24 text-center text-muted-foreground">
-              <GitBranch className="size-8 opacity-30" />
-              <p className="mt-3 text-sm">{t('merkle.emptyHint')}</p>
-              <p className="mt-1 text-xs">{t('merkle.emptyHint2')}</p>
-            </div>
+            <EmptyState
+              icon={GitBranch}
+              title={t('merkle.emptyHint')}
+              description={t('merkle.emptyHint2')}
+            />
           )}
 
-          {verifying && (
-            <div className="flex flex-col items-center justify-center gap-3 py-24 text-muted-foreground">
-              <RefreshCw className="size-6 animate-spin opacity-60" />
-              <p className="text-sm">{t('merkle.querying')}</p>
-            </div>
-          )}
+          {verifying && <Progress label={t('merkle.querying')} />}
 
           {result && !result.exists && (
-            <div className="rounded-sm border border-destructive/40 bg-destructive/5 px-4 py-10 text-center">
-              <ShieldX className="mx-auto mb-3 size-10 text-destructive" />
-              <p className="font-medium text-destructive">{t('merkle.notInDb')}</p>
-              <code className="mt-1 block break-all text-xs text-muted-foreground">
-                {result.doi}
-              </code>
-            </div>
+            <EmptyState
+              error
+              icon={ShieldX}
+              title={t('merkle.notInDb')}
+              description={<code>{result.doi}</code>}
+            />
           )}
 
           {result && result.exists && result.proof && (
@@ -184,65 +176,42 @@ function ProofResult({ doi, proof, clientVerification }) {
   return (
     <div className="space-y-3">
       {/* Summary block */}
-      <div
-        className={`rounded-sm border px-4 py-3 ${fullyVerified ? 'border-success/40 bg-success/5' : 'bg-background'}`}
-      >
-        <div className="flex items-center gap-3">
-          {fullyVerified ? (
-            <div className="flex size-8 items-center justify-center rounded-full bg-success/15">
-              <CheckCircle2 className="size-4 text-success" />
-            </div>
-          ) : (
-            <div className="flex size-8 items-center justify-center rounded-full bg-muted">
-              <ShieldX className="size-4 text-destructive" />
-            </div>
-          )}
+      <DataPanel className="proof-summary" data-verified={fullyVerified || undefined}>
+        <div className="proof-summary-head">
+          <div className="proof-summary-icon">
+            {fullyVerified ? <CheckCircle2 className="size-4" /> : <ShieldX className="size-4" />}
+          </div>
           <div className="flex-1 min-w-0">
-            <p className="text-sm font-medium truncate">
+            <p className="proof-summary-title truncate">
               {fullyVerified ? t('merkle.verified') : t('merkle.verifying')}
             </p>
-            <p className="text-xs text-muted-foreground">
+            <p className="proof-summary-meta">
               {t('merkle.pathSteps', { count: proof.siblings.length })}
             </p>
           </div>
         </div>
-        <div className="mt-3 space-y-1.5 text-sm">
-          <div className="flex items-center gap-2">
-            <span className="w-20 shrink-0 text-xs text-muted-foreground">DOI</span>
-            <code className="break-all rounded bg-muted px-1.5 py-0.5 font-mono text-xs">
-              {doi}
-            </code>
+        <div className="proof-meta">
+          <div className="proof-meta-row">
+            <span className="proof-meta-label">DOI</span>
+            <code className="proof-code">{doi}</code>
           </div>
-          <div className="flex items-center gap-2">
-            <span className="w-20 shrink-0 text-xs text-muted-foreground">Leaf Hash</span>
-            <code className="break-all rounded bg-muted px-1.5 py-0.5 font-mono text-xs">
-              {proof.leafHash}
-            </code>
+          <div className="proof-meta-row">
+            <span className="proof-meta-label">Leaf Hash</span>
+            <code className="proof-code">{proof.leafHash}</code>
           </div>
-          <div className="flex items-center gap-2">
-            <span className="w-20 shrink-0 text-xs text-muted-foreground">Merkle Root</span>
-            <code className="break-all rounded bg-muted px-1.5 py-0.5 font-mono text-xs">
-              {proof.root}
-            </code>
+          <div className="proof-meta-row">
+            <span className="proof-meta-label">Merkle Root</span>
+            <code className="proof-code">{proof.root}</code>
           </div>
         </div>
-      </div>
+      </DataPanel>
 
       {/* Verification status */}
       {clientVerification && (
-        <div
-          className={`rounded-sm border px-4 py-3 text-sm ${fullyVerified ? 'border-success/40 bg-success/5' : 'border-destructive/40 bg-destructive/5'}`}
-        >
-          <div className="flex items-center gap-2 font-medium">
-            {fullyVerified ? (
-              <CheckCircle2 className="size-4 text-success" />
-            ) : (
-              <ShieldX className="size-4 text-destructive" />
-            )}
-            {t('merkle.clientVerify')}
-          </div>
+        <Notice tone={fullyVerified ? 'success' : 'error'}>
+          <strong>{t('merkle.clientVerify')}</strong>
           <ul className="mt-2 space-y-1">
-            <li className="flex items-center gap-2 text-muted-foreground">
+            <li className="flex items-center gap-2">
               <StepStatus verified={allStepsVerified} />
               {t('merkle.stepHash', {
                 status: allStepsVerified ? t('merkle.stepsMatch') : t('merkle.stepsMismatch'),
@@ -251,19 +220,19 @@ function ProofResult({ doi, proof, clientVerification }) {
                 {t('merkle.stepsCount', { count: clientVerification.steps.length })}
               </span>
             </li>
-            <li className="flex items-center gap-2 text-muted-foreground">
+            <li className="flex items-center gap-2">
               <StepStatus verified={rootVerified} />
               {t('merkle.rootEquals', {
                 status: rootVerified ? t('merkle.rootMatch') : t('merkle.rootMismatch'),
               })}
             </li>
           </ul>
-        </div>
+        </Notice>
       )}
 
       {/* Step-by-step path */}
-      <div className="rounded-sm border bg-background px-4 py-3">
-        <h2 className="mb-3 flex items-center gap-2 text-sm font-semibold">
+      <div className="proof-path">
+        <h2 className="proof-path-title">
           <Hash className="size-4" />
           {t('merkle.proofPath')}
         </h2>
@@ -309,61 +278,46 @@ function ProofResult({ doi, proof, clientVerification }) {
 
 function StepStatus({ verified }) {
   return verified ? (
-    <Check className="size-3.5 text-success" />
+    <Check className="size-3.5 text-[var(--green)]" />
   ) : (
-    <X className="size-3.5 text-destructive" />
+    <X className="size-3.5 text-[var(--red)]" />
   );
 }
 
-function PathStep({
-  label,
-  subtitle,
-  hash,
-  highlight,
-  isRoot,
-  siblingHash,
-  siblingSide,
-  clientVerified,
-}) {
+function PathStep({ label, subtitle, hash, highlight, siblingHash, siblingSide, clientVerified }) {
   const { t } = useTranslation('dashboard');
   return (
-    <div
-      className={`rounded-sm border p-3 ${highlight ? (isRoot ? 'border-primary bg-primary/5' : 'border-accent bg-accent/5') : 'border-border bg-muted/30'}`}
+    <DataPanel
+      className="proof-step"
+      data-terminal={highlight || undefined}
+      material={highlight ? 'tinted' : 'clear'}
     >
-      <div className="flex items-center justify-between">
-        <div className="flex items-center gap-2">
-          <span className="text-sm font-medium">{label}</span>
+      <div className="proof-step-head">
+        <div className="proof-step-label">
+          <span>{label}</span>
           {clientVerified !== undefined && <StepStatus verified={clientVerified} />}
         </div>
-        <span className="text-xs text-muted-foreground">{subtitle}</span>
+        <span className="proof-step-subtitle">{subtitle}</span>
       </div>
-      <code className="mt-1.5 block break-all font-mono text-xs">{hash}</code>
+      <code className="proof-code mt-1.5 block break-all">{hash}</code>
       {siblingHash && (
-        <div className="mt-2 border-t pt-2">
-          <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
-            <span
-              className={`rounded-sm px-1.5 py-0.5 font-medium ${siblingSide === 'left' ? 'bg-brand/10 text-brand' : 'bg-warning/15 text-warning'}`}
-            >
+        <div className="proof-sibling">
+          <div className="flex items-center gap-1.5">
+            <span className={`proof-side ${siblingSide === 'right' ? 'proof-side--right' : ''}`}>
               {siblingSide === 'left' ? t('merkle.leftSibling') : t('merkle.rightSibling')}
             </span>
           </div>
-          <code className="mt-1 block break-all font-mono text-xs text-muted-foreground">
-            {siblingHash}
-          </code>
+          <code className="muted mt-1 block break-all font-mono text-[10.5px]">{siblingHash}</code>
         </div>
       )}
-    </div>
+    </DataPanel>
   );
 }
 
 function PathConnector() {
   return (
-    <div className="flex justify-center py-1">
-      <div className="flex flex-col items-center text-muted-foreground">
-        <div className="h-3 w-px bg-border" />
-        <ArrowRight className="size-3 rotate-90" />
-        <div className="h-3 w-px bg-border" />
-      </div>
+    <div className="proof-connector">
+      <ArrowRight className="size-3 rotate-90" />
     </div>
   );
 }

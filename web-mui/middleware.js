@@ -17,10 +17,6 @@ const WORKBENCH_ROUTES = [
   ['/workbench/authors', '/authors'],
 ];
 
-function withSearch(pathname, search) {
-  return `${pathname}${search || ''}`;
-}
-
 export function middleware(request) {
   const { pathname, search } = request.nextUrl;
 
@@ -29,10 +25,10 @@ export function middleware(request) {
   const pathLocale = pathname.split('/').filter(Boolean)[0];
   const locale = SUPPORTED_LOCALES.includes(pathLocale) ? pathLocale : localeFromRequest(request);
 
-  if (pathname === '/' || pathname === '/workbench') {
-    const target = new URL(pathname === '/' ? `/${locale}` : `/${locale}/library`, request.url);
+  if (pathname === '/' || pathname === `/${locale}` || pathname === '/workbench') {
+    const target = new URL(`/${locale}/library`, request.url);
     target.search = search;
-    return NextResponse.redirect(target, pathname === '/' ? 307 : 308);
+    return NextResponse.redirect(target, pathname === '/workbench' ? 308 : 307);
   }
 
   if (pathname.startsWith('/workbench')) {

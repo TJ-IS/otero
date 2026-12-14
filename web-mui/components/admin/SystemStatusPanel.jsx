@@ -1,8 +1,6 @@
+import { DataPanel, Metric, Status, Progress, ErrorState, Notice } from '@/components/glass/data';
+import { Action } from '@/components/glass/actions';
 import { useTranslation } from 'react-i18next';
-import { Card, CardHeader, CardTitle, CardDescription, CardContent } from '@/components/ui/card';
-import { Badge } from '@/components/ui/badge';
-import { Button } from '@/components/ui/button';
-import { Skeleton } from '@/components/ui/skeleton';
 import {
   Database,
   HardDrive,
@@ -17,50 +15,48 @@ import {
 } from 'lucide-react';
 import { useAsync } from '@/hooks/useAsync';
 import { api } from '@/api/client';
+import { Timestamp } from './RecordFields';
 import { PageHeader } from '@/components/PageHeader';
-import { StatTile } from '@/components/ui/stat-tile';
-import { ErrorState } from '@/components/ui/async-states';
 
 function StatusBadge({ status }) {
   const { t } = useTranslation('admin');
   const map = {
     connected: {
       label: t('status.connState.connected'),
-      cls: 'bg-success/15 text-success',
+      variant: 'success',
       icon: CheckCircle2,
     },
     not_configured: {
       label: t('status.connState.not_configured'),
-      cls: 'bg-muted text-muted-foreground',
+      variant: 'secondary',
       icon: HardDrive,
     },
     bucket_not_found: {
       label: t('status.connState.bucket_not_found'),
-      cls: 'bg-warning/15 text-warning',
+      variant: 'warning',
       icon: AlertCircle,
     },
     error: {
       label: t('status.connState.error'),
-      cls: 'bg-destructive/15 text-destructive',
+      variant: 'destructive',
       icon: XCircle,
     },
   };
-  const s = map[status] || map.error;
+  const s = map[status] || (status === 'disabled' ? map.not_configured : map.error);
   const Icon = s.icon;
   return (
-    <span
-      className={`inline-flex items-center gap-1 rounded-sm px-2 py-0.5 text-xs font-medium ${s.cls}`}
-    >
+    <Status variant={s.variant}>
       <Icon className="size-3" /> {s.label}
-    </span>
+    </Status>
   );
 }
 
 function Row({ label, value, mono }) {
+  if (value == null || value === '') return null;
   return (
-    <div className="flex items-start justify-between gap-4 py-1.5 text-sm">
-      <span className="shrink-0 text-muted-foreground">{label}</span>
-      <span className={`min-w-0 break-all text-right ${mono ? 'font-mono text-xs' : ''}`}>
+    <div className="proof-meta-row py-1.5">
+      <span className="proof-meta-label">{label}</span>
+      <span className={`min-w-0 break-all text-right ${mono ? 'font-mono text-[11px]' : ''}`}>
         {value ?? '—'}
       </span>
     </div>
@@ -90,16 +86,21 @@ function formatBytes(bytes) {
 }
 
 export function SystemStatusPanel() {
-  const { t } = useTranslation(['admin', 'common']);
+  const { t, i18n } = useTranslation(['admin', 'common']);
   const { data, error, loading, refresh } = useAsync(() => api.getAdminStatus(), []);
 
   if (loading && !data) {
-    return <StatusSkeleton />;
+    return (
+      <div className="page page-stack">
+        <PageHeader title={t('status.title')} />
+        <Progress label={t('status.loadingAria')} />
+      </div>
+    );
   }
 
   if (error) {
     return (
-      <div className="mx-auto max-w-page px-4 py-8 sm:px-6 lg:px-8">
+      <div className="page py-8">
         <ErrorState
           message={t('status.loadFailed', { message: error.message })}
           onRetry={refresh}
@@ -114,31 +115,31 @@ export function SystemStatusPanel() {
   const sys = data?.config;
 
   return (
-    <div className="mx-auto max-w-page space-y-8 px-4 py-8 sm:px-6 lg:px-8">
+    <div className="page page-stack">
       <PageHeader
         eyebrow={t('common:nav.admin')}
         title={t('status.title')}
         actions={
-          <Button variant="outline" size="sm" onClick={refresh} disabled={loading}>
+          <Action size="sm" onClick={refresh} disabled={loading}>
             <RefreshCw className={`size-3.5 ${loading ? 'animate-spin' : ''}`} />{' '}
             {t('status.refresh')}
-          </Button>
+          </Action>
         }
       />
 
-      <div className="grid gap-4 lg:grid-cols-2">
+      <div className="grid items-start gap-4 lg:grid-cols-2">
         {/* PostgreSQL */}
-        <Card>
-          <CardHeader>
+        <DataPanel>
+          <header className="group-heading">
             <div className="flex items-center justify-between">
-              <CardTitle className="flex items-center gap-2">
-                <Database className="size-4 text-brand" /> PostgreSQL
-              </CardTitle>
+              <h2 className="group-title flex items-center gap-2">
+                <Database className="inline-icon size-4" /> PostgreSQL
+              </h2>
               <StatusBadge status={pg?.status} />
             </div>
-            <CardDescription>{t('status.pgDesc')}</CardDescription>
-          </CardHeader>
-          <CardContent className="divide-y">
+            <div className="group-summary">{t('status.pgDesc')}</div>
+          </header>
+          <div className="group-content divide-y">
             {pg?.status === 'connected' ? (
               <>
                 <Row label={t('status.connUrl')} value={pg.connection?.url} mono />
@@ -147,7 +148,7 @@ export function SystemStatusPanel() {
                 <Row label={t('status.schemaVersion')} value={pg.database?.schemaVersion} />
                 <Row
                   label={t('status.serverTime')}
-                  value={pg.server?.serverTime && new Date(pg.server.serverTime).toLocaleString()}
+                  value={pg.server?.serverTime && <Timestamp value={pg.server.serverTime} />}
                 />
                 <Row
                   label={t('status.connections')}
@@ -178,39 +179,37 @@ export function SystemStatusPanel() {
                 />
               </>
             ) : (
-              <div className="py-4 text-sm text-destructive">
+              <Notice tone="error">
                 {pg?.error || t('status.cannotConnect')}
-                <div className="mt-1 font-mono text-xs text-muted-foreground">
-                  {pg?.connection?.url}
-                </div>
-              </div>
+                <div className="muted mt-1 font-mono text-[11px]">{pg?.connection?.url}</div>
+              </Notice>
             )}
-          </CardContent>
-        </Card>
+          </div>
+        </DataPanel>
 
         {/* R2 */}
-        <Card>
-          <CardHeader>
+        <DataPanel>
+          <header className="group-heading">
             <div className="flex items-center justify-between">
-              <CardTitle className="flex items-center gap-2">
-                <HardDrive className="size-4 text-brand" /> Cloudflare R2
-              </CardTitle>
+              <h2 className="group-title flex items-center gap-2">
+                <HardDrive className="inline-icon size-4" /> Cloudflare R2
+              </h2>
               <StatusBadge status={r2?.status} />
             </div>
-            <CardDescription>
+            <div className="group-summary">
               {r2?.storageType === 's3' ? t('status.r2S3') : t('status.r2Local')}
-            </CardDescription>
-          </CardHeader>
-          <CardContent className="divide-y">
+            </div>
+          </header>
+          <div className="group-content divide-y">
             {r2?.storageType === 's3' ? (
               r2.status === 'error' ? (
-                <div className="py-4 text-sm text-destructive">
+                <Notice tone="error">
                   {r2.error}
-                  {r2.errorCode && <span className="ml-1 font-mono text-xs">({r2.errorCode})</span>}
-                  <div className="mt-1 font-mono text-xs text-muted-foreground">
-                    {r2.endpoint?.url}
-                  </div>
-                </div>
+                  {r2.errorCode && (
+                    <span className="ml-1 font-mono text-[11px]">({r2.errorCode})</span>
+                  )}
+                  <div className="muted mt-1 font-mono text-[11px]">{r2.endpoint?.url}</div>
+                </Notice>
               ) : (
                 <>
                   <Row label={t('status.endpoint')} value={r2.endpoint?.url} mono />
@@ -245,118 +244,76 @@ export function SystemStatusPanel() {
                 <Row label={t('status.path')} value={r2?.localPath} mono />
               </>
             )}
-          </CardContent>
-        </Card>
+          </div>
+        </DataPanel>
       </div>
 
       {/* Data + runtime */}
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <StatTile
-          icon={<FileText className="size-4" />}
-          label={t('status.activeItems')}
-          value={stats?.items?.active_items ?? '—'}
-          sub={t('status.deletedItems', { count: stats?.items?.deleted_items ?? 0 })}
-        />
-        <StatTile
-          icon={<Paperclip className="size-4" />}
-          label={t('status.attachments')}
-          value={stats?.attachments?.total_attachments ?? '—'}
-        />
-        <StatTile
-          icon={<Cpu className="size-4" />}
-          label="Node"
-          value={sys?.nodeVersion}
-          sub={sys?.platform}
-        />
-        <StatTile
-          icon={<Server className="size-4" />}
-          label={t('status.uptime')}
-          value={formatUptime(sys?.uptime, t)}
-          sub={sys?.memory && t('status.memory', { size: formatBytes(sys.memory.rss) })}
-        />
+      <div className="stat-grid runtime-stats">
+        {stats?.items?.active_items != null && (
+          <Metric
+            icon={<FileText className="size-4" />}
+            label={t('status.activeItems')}
+            value={stats?.items?.active_items ?? '—'}
+            sub={t('status.deletedItems', { count: stats?.items?.deleted_items ?? 0 })}
+          />
+        )}
+        {stats?.attachments?.total_attachments != null && (
+          <Metric
+            icon={<Paperclip className="size-4" />}
+            label={t('status.attachments')}
+            value={stats?.attachments?.total_attachments ?? '—'}
+          />
+        )}
+        {sys?.nodeVersion && (
+          <Metric
+            icon={<Cpu className="size-4" />}
+            label={t('status.runtime')}
+            value={sys?.nodeVersion}
+            sub={sys?.platform}
+          />
+        )}
+        {sys?.uptime != null && (
+          <Metric
+            icon={<Server className="size-4" />}
+            label={t('status.uptime')}
+            value={formatUptime(sys?.uptime, t)}
+            sub={sys?.memory && t('status.memory', { size: formatBytes(sys.memory.rss) })}
+          />
+        )}
       </div>
 
       {/* Table sizes */}
       {pg?.tables?.length > 0 && (
-        <Card>
-          <CardHeader>
-            <CardTitle>{t('status.tableSpace')}</CardTitle>
-          </CardHeader>
-          <CardContent>
+        <DataPanel>
+          <header className="group-heading">
+            <h2 className="group-title">{t('status.tableSpace')}</h2>
+          </header>
+          <div className="group-content">
             <div className="divide-y text-sm">
               {pg.tables.map((tbl) => (
                 <div key={tbl.tablename} className="flex items-center justify-between py-1.5">
                   <span className="font-mono text-xs">{tbl.tablename}</span>
-                  <Badge variant="secondary" className="font-mono text-xs">
+                  <Status variant="secondary" className="font-mono text-xs">
                     {tbl.size}
-                  </Badge>
+                  </Status>
                 </div>
               ))}
             </div>
-          </CardContent>
-        </Card>
+          </div>
+        </DataPanel>
       )}
 
-      <p className="text-center text-xs text-muted-foreground">
+      <p className="muted text-center text-[11.5px]">
         {t('status.collectedAt', {
-          time: data?.timestamp && new Date(data.timestamp).toLocaleString(),
+          time:
+            data?.timestamp &&
+            new Date(data.timestamp).toLocaleString(i18n.language, {
+              dateStyle: 'medium',
+              timeStyle: 'short',
+            }),
         })}
       </p>
-    </div>
-  );
-}
-
-function StatusSkeleton() {
-  const { t } = useTranslation('admin');
-  return (
-    <div
-      className="mx-auto max-w-page space-y-4 px-4 py-8 sm:px-6 lg:px-8"
-      aria-busy="true"
-      aria-label={t('status.loadingAria')}
-    >
-      <div className="flex items-center justify-between">
-        <div className="space-y-2">
-          <Skeleton className="h-5 w-40" />
-          <Skeleton className="h-3 w-56" />
-        </div>
-        <Skeleton className="h-8 w-20" />
-      </div>
-
-      <div className="grid gap-4 lg:grid-cols-2">
-        {[0, 1].map((column) => (
-          <Card key={column}>
-            <CardHeader className="space-y-3 pb-3">
-              <div className="flex items-center justify-between">
-                <Skeleton className="h-5 w-28" />
-                <Skeleton className="h-5 w-16" />
-              </div>
-              <Skeleton className="h-3 w-32" />
-            </CardHeader>
-            <CardContent className="space-y-3">
-              {[0, 1, 2, 3, 4, 5].map((row) => (
-                <div key={row} className="flex items-center justify-between gap-6">
-                  <Skeleton className="h-3 w-20" />
-                  <Skeleton className={`h-3 ${row % 2 ? 'w-28' : 'w-40'}`} />
-                </div>
-              ))}
-            </CardContent>
-          </Card>
-        ))}
-      </div>
-
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        {[0, 1, 2, 3].map((tile) => (
-          <Card key={tile}>
-            <CardContent className="flex items-center gap-3 p-4">
-              <Skeleton className="size-9 shrink-0 rounded-sm" />
-              <div className="flex-1 space-y-2">
-                <Skeleton className="h-3 w-16" />
-                <Skeleton className="h-5 w-24" />
-              </div>
-            </CardContent>
-          </Card>
-        ))}
-      </div>
     </div>
   );
 }

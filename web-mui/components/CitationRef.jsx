@@ -1,3 +1,4 @@
+import { GlassCard } from '@/components/liquid-glass/glass-card';
 import { memo, useCallback, useId, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
@@ -114,7 +115,7 @@ export const CitationRef = memo(function CitationRef({ refs, children, onNavigat
       </a>
       {open &&
         createPortal(
-          <div
+          <GlassCard
             id={cardId}
             role="tooltip"
             onMouseEnter={show}
@@ -130,15 +131,15 @@ export const CitationRef = memo(function CitationRef({ refs, children, onNavigat
                 : 'translateY(6px)',
               '--citation-origin': coords.placeAbove ? 'bottom left' : 'top left',
             }}
-            className="citation-tooltip z-50 rounded-sm border bg-popover p-3 text-xs leading-relaxed text-popover-foreground shadow-sm"
+            className="citation-tooltip"
           >
             {refs.map((r, i) => (
-              <div key={r.id} className={i > 0 ? 'mt-2 pt-2 border-t' : ''}>
-                <p className="text-foreground/90">{r.text}</p>
+              <div key={r.id} className="citation-entry" data-first={i === 0 ? '' : undefined}>
+                <p>{r.text}</p>
               </div>
             ))}
-            <p className="mt-2 text-[10px] text-muted-foreground">{t('page.citeJump')}</p>
-          </div>,
+            <p className="citation-hint">{t('page.citeJump')}</p>
+          </GlassCard>,
           document.body,
         )}
     </>

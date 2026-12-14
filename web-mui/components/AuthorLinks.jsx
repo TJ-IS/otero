@@ -24,8 +24,9 @@ export function AuthorLinks({ creators, query, emptyText = '—', className }) {
             {c.id != null ? (
               <Link
                 to={`/authors/${c.id}`}
+                prefetch={false}
                 onClick={(e) => e.stopPropagation()}
-                className="hover:text-foreground hover:underline"
+                className="hover:text-current hover:underline"
               >
                 {label}
               </Link>

@@ -1,16 +1,11 @@
 'use client';
 
-import Link from 'next/link';
-import Box from '@mui/material/Box';
-import Button from '@mui/material/Button';
-import CircularProgress from '@mui/material/CircularProgress';
-import Paper from '@mui/material/Paper';
-import Stack from '@mui/material/Stack';
-import Typography from '@mui/material/Typography';
+import { EmptyState, Progress } from '@/components/glass/data';
+import { Action } from '@/components/glass/actions';
 import { ShieldCheck } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { useAuth } from '@/contexts/AuthContext';
-import { useLocale } from '@/components/locale-context';
+import { Link } from '@/lib/router';
 import { SystemStatusPanel } from '@/components/admin/SystemStatusPanel';
 import { AccountsPanel } from '@/components/admin/AccountsPanel';
 import { LogsPanel } from '@/components/admin/LogsPanel';
@@ -29,43 +24,42 @@ const ADMIN_ROUTES = {
 
 function Forbidden() {
   const { t } = useTranslation(['admin', 'common']);
-  const locale = useLocale();
   return (
-    <Box sx={{ flex: 1, display: 'grid', placeItems: 'center', px: 3, py: 8 }}>
-      <Paper
-        variant="outlined"
-        sx={{ p: { xs: 3, sm: 5 }, maxWidth: 430, textAlign: 'center', borderRadius: 2 }}
-      >
-        <ShieldCheck size={38} strokeWidth={1.6} color="var(--mui-palette-primary-main)" />
-        <Typography sx={{ mt: 2, fontSize: 15, color: 'text.secondary' }}>
-          {t('forbidden')}
-        </Typography>
-        <Button component={Link} href={`/${locale}/library`} variant="outlined" sx={{ mt: 3 }}>
-          {t('backToLibrary')}
-        </Button>
-      </Paper>
-    </Box>
+    <div className="page">
+      <EmptyState
+        className="page-state permission-state"
+        icon={ShieldCheck}
+        heading="h1"
+        title={t('forbidden')}
+        action={
+          <Action primary asChild>
+            <Link to="/library">{t('backToLibrary')}</Link>
+          </Action>
+        }
+      />
+    </div>
   );
 }
 
 export function AdminPage({ path = [] }) {
+  const { t } = useTranslation('common');
   const { canEdit, ready } = useAuth();
   const route = path.join('/');
   const Component = ADMIN_ROUTES[route];
 
-  if (!ready) {
-    return (
-      <Stack sx={{ flex: 1, minHeight: '50vh', alignItems: 'center', justifyContent: 'center' }}>
-        <CircularProgress size={26} />
-      </Stack>
-    );
-  }
+  if (!ready) return <Progress />;
   if (!canEdit) return <Forbidden />;
   if (!Component) {
     return (
-      <Box sx={{ p: 6, textAlign: 'center' }}>
-        <Typography variant="h2">404</Typography>
-      </Box>
+      <div className="page">
+        <EmptyState
+          className="page-state"
+          heading="h1"
+          code="404"
+          title={t('notFound.title')}
+          description={t('notFound.body')}
+        />
+      </div>
     );
   }
   return <Component />;

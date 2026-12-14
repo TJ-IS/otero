@@ -1,15 +1,19 @@
 'use client';
 
-import { createContext, useContext, useEffect, useMemo, useState } from 'react';
+import { createContext, useContext, useMemo, useState } from 'react';
+import { createPortal } from 'react-dom';
 
 const PageActionsContext = createContext({
-  actions: null,
-  setActions: () => {},
+  toolbar: null,
+  setToolbar: () => {},
+  dirty: false,
+  setDirty: () => {},
 });
 
 export function PageActionsProvider({ children }) {
-  const [actions, setActions] = useState(null);
-  const value = useMemo(() => ({ actions, setActions }), [actions]);
+  const [toolbar, setToolbar] = useState(null);
+  const [dirty, setDirty] = useState(false);
+  const value = useMemo(() => ({ toolbar, setToolbar, dirty, setDirty }), [toolbar, dirty]);
   return <PageActionsContext.Provider value={value}>{children}</PageActionsContext.Provider>;
 }
 
@@ -18,10 +22,6 @@ export function usePageActions() {
 }
 
 export function PageActions({ children }) {
-  const { setActions } = usePageActions();
-  useEffect(() => {
-    setActions(children || null);
-    return () => setActions(null);
-  }, [children, setActions]);
-  return null;
+  const { toolbar } = usePageActions();
+  return toolbar ? createPortal(children, toolbar) : null;
 }

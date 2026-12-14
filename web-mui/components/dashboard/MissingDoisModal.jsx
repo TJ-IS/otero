@@ -1,18 +1,18 @@
+import { GlassButtonGroupItem } from '@/components/liquid-glass/glass-button-group';
+import { EmptyState, ErrorState, Progress } from '@/components/glass/data';
+import { Action, PanelDialog } from '@/components/glass/actions';
+import { GlassInput } from '@/components/glass/actions';
+import {
+  GlassDialog,
+  GlassDialogTitle,
+  GlassDialogDescription,
+} from '@/components/liquid-glass/glass-dialog';
+import { toast } from '@/components/liquid-glass/glass-toast';
 import { copyText } from '@/lib/clipboard';
 import { useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useVirtualizer } from '@tanstack/react-virtual';
-import { Copy, Check, Loader2, Search } from 'lucide-react';
-import { toast } from '@/components/ui/sonner';
-import {
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-  DialogDescription,
-} from '@/components/ui/dialog';
-import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
+import { Copy, Check, FileSearch } from 'lucide-react';
 import { api } from '@/api/client';
 
 const ROW_HEIGHT = 32;
@@ -105,65 +105,62 @@ export function MissingDoisModal({ open, onOpenChange, journal = null, year = nu
   ].filter(Boolean);
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="flex max-h-[85vh] max-w-2xl flex-col gap-0 p-0">
-        <DialogHeader className="border-b px-6 pb-3 pt-6">
-          <DialogTitle>{t('missingDois.title')}</DialogTitle>
-          <DialogDescription>
+    <GlassDialog open={open} onOpenChange={onOpenChange}>
+      <PanelDialog className="flex max-h-[85vh] max-w-2xl flex-col gap-0 p-0">
+        <header className="dialog-heading border-b px-6 pb-3 pt-6">
+          <GlassDialogTitle>{t('missingDois.title')}</GlassDialogTitle>
+          <GlassDialogDescription>
             {t('missingDois.desc')}
             {filterBits.length ? ` · ${filterBits.join(' · ')}` : null}
             {!loading && !error ? t('missingDois.total', { count: formatCount(total, lng) }) : null}
-          </DialogDescription>
-        </DialogHeader>
+          </GlassDialogDescription>
+        </header>
 
-        <div className="flex items-center gap-2 border-b px-6 py-3">
-          <div className="relative min-w-0 flex-1">
-            <Search className="pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
-            <Input
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              placeholder={t('missingDois.filterPlaceholder')}
-              className="pl-9 font-mono text-sm"
-              disabled={loading || !!error}
-            />
-          </div>
-          <Button
+        <div className="toolbar px-6 py-3 shadow-[inset_0_-0.5px_var(--line)]">
+          <GlassInput
+            clearable={false}
+            type="search"
+            value={query}
+            onValueChange={(nextValue) => setQuery(nextValue)}
+            placeholder={t('missingDois.filterPlaceholder')}
+            aria-label={t('missingDois.filterPlaceholder')}
+            className="min-w-0 flex-1 font-mono"
+            disabled={loading || !!error}
+          />
+          <Action
             type="button"
-            variant="outline"
             size="sm"
             onClick={copyAll}
             disabled={loading || !!error || filtered.length === 0}
           >
             {copied ? <Check className="size-3.5" /> : <Copy className="size-3.5" />}
             {deferredQuery ? t('missingDois.copyFiltered') : t('missingDois.copyAll')}
-          </Button>
+          </Action>
         </div>
 
         <div className="min-h-0 flex-1 px-2 pb-4 pt-2">
           {loading ? (
-            <div className="flex h-72 items-center justify-center gap-2 text-sm text-muted-foreground">
-              <Loader2 className="size-4 animate-spin" /> {t('loading')}
-            </div>
+            <Progress variant="message" className="h-72" label={t('loading')} />
           ) : error ? (
-            <div className="flex h-72 items-center justify-center text-sm text-destructive">
-              {error}
-            </div>
+            <ErrorState className="h-72" message={error} />
           ) : filtered.length === 0 ? (
-            <div className="flex h-72 items-center justify-center text-sm text-muted-foreground">
-              {dois.length === 0 ? t('missingDois.empty') : t('missingDois.noMatch')}
-            </div>
+            <EmptyState
+              className="h-72"
+              icon={FileSearch}
+              title={dois.length === 0 ? t('missingDois.empty') : t('missingDois.noMatch')}
+            />
           ) : (
-            <div ref={scrollRef} className="h-72 overflow-auto rounded-md border">
+            <div ref={scrollRef} className="list h-72 overflow-auto">
               <div
                 style={{ height: virtualizer.getTotalSize(), position: 'relative', width: '100%' }}
               >
                 {virtualizer.getVirtualItems().map((row) => {
                   const doi = filtered[row.index];
                   return (
-                    <button
+                    <GlassButtonGroupItem
+                      data-inline-action=""
                       key={doi}
-                      type="button"
-                      className="group absolute left-0 flex w-full items-center justify-between gap-3 px-3 text-left font-mono text-xs transition-colors hover:bg-muted/60"
+                      className="group absolute left-0 flex w-full items-center justify-between gap-3 px-3 text-left font-mono text-[11px] hover:bg-[var(--wash)]"
                       style={{
                         height: ROW_HEIGHT,
                         transform: `translateY(${row.start}px)`,
@@ -172,15 +169,15 @@ export function MissingDoisModal({ open, onOpenChange, journal = null, year = nu
                       title={t('missingDois.clickCopy')}
                     >
                       <span className="min-w-0 truncate">{doi}</span>
-                      <Copy className="size-3 shrink-0 text-muted-foreground opacity-40 transition-opacity group-hover:opacity-100" />
-                    </button>
+                      <Copy className="muted size-3 shrink-0 opacity-40 transition-opacity group-hover:opacity-100" />
+                    </GlassButtonGroupItem>
                   );
                 })}
               </div>
             </div>
           )}
           {!loading && !error && deferredQuery && filtered.length > 0 ? (
-            <p className="mt-2 px-1 text-xs text-muted-foreground">
+            <p className="muted mt-2 px-1 text-[11px]">
               {t('missingDois.showing', {
                 shown: formatCount(filtered.length, lng),
                 total: formatCount(total, lng),
@@ -188,7 +185,7 @@ export function MissingDoisModal({ open, onOpenChange, journal = null, year = nu
             </p>
           ) : null}
         </div>
-      </DialogContent>
-    </Dialog>
+      </PanelDialog>
+    </GlassDialog>
   );
 }

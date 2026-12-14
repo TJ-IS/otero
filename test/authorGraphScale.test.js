@@ -4,10 +4,11 @@ import { nodeMetricValue, radiusScale } from '../web-mui/lib/authorGraph.js';
 
 test('radiusScale supports normalized metrics whose maximum is one', () => {
   assert.equal(radiusScale(0, 1, 0), 6);
-  assert.equal(radiusScale(1, 1, 0), 72);
-  assert.ok(radiusScale(0.25, 1, 0) > 6);
-  assert.ok(radiusScale(0.25, 1, 0) < 72);
-  assert.equal(radiusScale(1, 1, 1), 16);
+  assert.equal(radiusScale(1, 1, 0), 34);
+  assert.equal(radiusScale(1, 1, 1), 18);
+  const quarter = radiusScale(0.25, 1, 0);
+  assert.ok(quarter > 6 && quarter < 34);
+  assert.equal(quarter, radiusScale(25, 100, 0));
 });
 
 test('nodeMetricValue reads each supported server metric safely', () => {

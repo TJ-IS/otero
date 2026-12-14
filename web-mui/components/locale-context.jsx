@@ -1,6 +1,7 @@
 'use client';
 
-import { createContext, useContext, useEffect } from 'react';
+import { createContext, useContext, useEffect, useMemo } from 'react';
+import { I18nextProvider } from 'react-i18next';
 import { usePathname } from 'next/navigation';
 import i18n from '@/i18n';
 import {
@@ -17,7 +18,10 @@ export function LocaleProvider({ locale, children }) {
   const pathname = usePathname();
   const effective = localeFromPathname(pathname) || normalizeLocale(locale);
 
-  if (i18n.resolvedLanguage !== effective) i18n.changeLanguage(effective);
+  const instance = useMemo(
+    () => i18n.cloneInstance({ lng: effective, initAsync: false }),
+    [effective],
+  );
 
   useEffect(() => {
     document.documentElement.lang = effective;
@@ -25,7 +29,11 @@ export function LocaleProvider({ locale, children }) {
     if (i18n.resolvedLanguage !== effective) i18n.changeLanguage(effective);
   }, [effective]);
 
-  return <LocaleContext.Provider value={effective}>{children}</LocaleContext.Provider>;
+  return (
+    <LocaleContext.Provider value={effective}>
+      <I18nextProvider i18n={instance}>{children}</I18nextProvider>
+    </LocaleContext.Provider>
+  );
 }
 
 export function useLocale() {

@@ -1,11 +1,17 @@
+import {
+  CoverageBar,
+  DataPanel,
+  Progress,
+  EmptyState,
+  ErrorState,
+  ChartReadout,
+} from '@/components/glass/data';
+import { Link } from '@/lib/router';
 import { useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
-  BarChart,
-  Bar,
   LineChart,
   Line,
-  Cell,
   XAxis,
   YAxis,
   CartesianGrid,
@@ -13,14 +19,11 @@ import {
   Legend,
   ResponsiveContainer,
 } from 'recharts';
-import { Card, CardHeader, CardTitle, CardDescription, CardContent } from '@/components/ui/card';
 import { useAsync } from '@/hooks/useAsync';
 import { api } from '@/api/client';
 import { UNFILED } from '@/lib/items';
-import { CATEGORICAL_COLORS, SINGLE_SERIES_COLOR } from '@/lib/chartColors';
+import { CATEGORICAL_COLORS } from '@/lib/chartColors';
 import { BasketCoveragePanel } from '@/components/dashboard/BasketCoveragePanel';
-import { ChartTooltip } from '@/components/ui/chart-tooltip';
-import { EmptyState, ErrorState, LoadingSkeleton } from '@/components/ui/async-states';
 import { PageHeader } from '@/components/PageHeader';
 
 function displayJournalName(name, t) {
@@ -30,6 +33,7 @@ function displayJournalName(name, t) {
 export function DashboardJournals() {
   const { t } = useTranslation(['dashboard', 'common']);
   const { data: journals, error, loading } = useAsync(() => api.getStatsJournals(), []);
+  const coverage = useAsync(() => api.getStatsDoiCoverageBreakdown(), []);
 
   const chartData = useMemo(() => {
     if (!journals) return [];
@@ -66,86 +70,52 @@ export function DashboardJournals() {
     });
   }, [trendJournals]);
 
-  const barHeight = Math.max(240, chartData.length * 32);
-
   return (
-    <div className="mx-auto w-full max-w-page space-y-8 px-4 py-8 sm:px-6 lg:px-8">
+    <div className="page page-stack">
       <PageHeader eyebrow={t('common:nav.dashboard')} title={t('nav.journals')} />
-      {loading && <LoadingSkeleton variant="chart" className="py-8" />}
+      {(loading || coverage.loading) && <Progress />}
+      {!coverage.loading && <BasketCoveragePanel data={coverage.data} error={coverage.error} />}
       {error && <ErrorState message={t('loadFailed', { message: error.message })} />}
 
-      {!loading && !error && <BasketCoveragePanel />}
-
-      {journals && (
+      {journals && !coverage.loading && (
         <>
-          <Card>
-            <CardHeader>
-              <CardTitle>{t('journals.countTitle')}</CardTitle>
-              <CardDescription>{t('journals.countDesc')}</CardDescription>
-            </CardHeader>
-            <CardContent>
-              <ResponsiveContainer width="100%" height={barHeight}>
-                <BarChart data={chartData} layout="vertical" margin={{ left: 8, right: 24 }}>
-                  <CartesianGrid
-                    strokeDasharray="3 3"
-                    stroke="hsl(var(--border))"
-                    horizontal={false}
-                  />
-                  <XAxis
-                    type="number"
-                    tick={{ fontSize: 12, fill: 'hsl(var(--muted-foreground))' }}
-                    allowDecimals={false}
-                  />
-                  <YAxis
-                    type="category"
-                    dataKey="name"
-                    width={220}
-                    tick={{ fontSize: 12, fill: 'hsl(var(--muted-foreground))' }}
-                  />
-                  <Tooltip
-                    content={
-                      <ChartTooltip sort yearLabel={(y) => t('journals.yearLabel', { year: y })} />
-                    }
-                  />
-                  <Bar dataKey="count" name={t('itemCount')} radius={[0, 4, 4, 0]} barSize={18}>
-                    {chartData.map((d) => (
-                      <Cell
-                        key={d.name}
-                        fill={d.isUnfiled ? 'hsl(var(--muted-foreground))' : SINGLE_SERIES_COLOR}
-                      />
-                    ))}
-                  </Bar>
-                </BarChart>
-              </ResponsiveContainer>
+          <DataPanel>
+            <header className="group-heading">
+              <h2 className="group-title">{t('journals.countTitle')}</h2>
+              <div className="group-summary">{t('journals.countDesc')}</div>
+            </header>
+            <div className="group-content">
+              <dl className="distribution journal-totals">
+                {chartData.map((row) => (
+                  <div key={row.name}>
+                    <dt>
+                      {row.isUnfiled ? (
+                        row.name
+                      ) : (
+                        <Link
+                          prefetch={false}
+                          to={`/library?journal=${encodeURIComponent(row.name)}`}
+                        >
+                          {row.name}
+                        </Link>
+                      )}
+                    </dt>
+                    <dd>
+                      <CoverageBar value={(row.count * 100) / Math.max(1, chartData[0].count)} />
+                      <span>{row.count.toLocaleString()}</span>
+                    </dd>
+                  </div>
+                ))}
+              </dl>
+            </div>
+          </DataPanel>
 
-              {/* Accessible table fallback */}
-              <div className="mt-4 overflow-x-auto border border-border/80 sm:hidden">
-                <table className="w-full text-sm">
-                  <thead className="sticky top-0 z-10 border-b bg-muted/40 text-left text-xs uppercase tracking-wider text-muted-foreground">
-                    <tr>
-                      <th className="px-4 py-2 font-medium">{t('journals.colJournal')}</th>
-                      <th className="px-4 py-2 font-medium text-right">{t('journals.colCount')}</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {chartData.map((d) => (
-                      <tr key={d.name} className="border-b last:border-0 hover:bg-accent/40">
-                        <td className="px-4 py-2">{d.name}</td>
-                        <td className="px-4 py-2 text-right tabular-nums">{d.count}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            </CardContent>
-          </Card>
-
-          <Card>
-            <CardHeader>
-              <CardTitle>{t('journals.trendTitle')}</CardTitle>
-              <CardDescription>{t('journals.trendDesc')}</CardDescription>
-            </CardHeader>
-            <CardContent>
+          <DataPanel>
+            <header className="group-heading">
+              <h2 className="group-title">{t('journals.trendTitle')}</h2>
+              <div className="group-summary">{t('journals.trendDesc')}</div>
+            </header>
+            <div className="group-content">
               {trendData.length === 0 ? (
                 <EmptyState className="h-64 py-0" title={t('journals.noYearData')} />
               ) : (
@@ -169,7 +139,7 @@ export function DashboardJournals() {
                     />
                     <Tooltip
                       content={
-                        <ChartTooltip
+                        <ChartReadout
                           sort
                           yearLabel={(y) => t('journals.yearLabel', { year: y })}
                         />
@@ -179,7 +149,7 @@ export function DashboardJournals() {
                       iconType="circle"
                       wrapperStyle={{ fontSize: 11 }}
                       formatter={(value) => (
-                        <span className="text-muted-foreground" style={{ fontSize: 11 }}>
+                        <span className="muted" style={{ fontSize: 11 }}>
                           {value}
                         </span>
                       )}
@@ -199,8 +169,8 @@ export function DashboardJournals() {
                   </LineChart>
                 </ResponsiveContainer>
               )}
-            </CardContent>
-          </Card>
+            </div>
+          </DataPanel>
         </>
       )}
     </div>

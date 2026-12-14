@@ -1,30 +1,18 @@
+import { DataGrid, DataPanel, EmptyState, ErrorState, Status } from '@/components/glass/data';
+import { Action, GlassInput } from '@/components/glass/actions';
+import { GlassSelect } from '@/components/liquid-glass/glass-select';
+import { toast } from '@/components/liquid-glass/glass-toast';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '@/components/ui/select';
 import { useAsync } from '@/hooks/useAsync';
 import { api } from '@/api/client';
+import { AccountAddress, Timestamp } from './RecordFields';
 import { PageHeader } from '@/components/PageHeader';
-import { EmptyState, ErrorState } from '@/components/ui/async-states';
-import { toast } from '@/components/ui/sonner';
 
 const PAGE_SIZE = 50;
 
-function formatDate(value, locale) {
-  if (!value) return '—';
-  const date = new Date(value.includes('T') ? value : value.replace(' ', 'T') + 'Z');
-  return Number.isNaN(date.getTime()) ? value : date.toLocaleString(locale);
-}
-
 export function AccountsPanel() {
-  const { t, i18n } = useTranslation(['admin', 'common']);
+  const { t } = useTranslation(['admin', 'common']);
   const [page, setPage] = useState(1);
   const [q, setQ] = useState('');
   const [draftQ, setDraftQ] = useState('');
@@ -48,7 +36,7 @@ export function AccountsPanel() {
   }
 
   return (
-    <div className="mx-auto w-full max-w-page space-y-8 px-4 py-8 sm:px-6 lg:px-8">
+    <div className="page page-stack">
       <PageHeader
         eyebrow={t('common:nav.admin')}
         title={t('accounts.title')}
@@ -56,22 +44,37 @@ export function AccountsPanel() {
       />
 
       <form
-        className="flex flex-wrap gap-2"
+        className="form-bar"
         onSubmit={(e) => {
           e.preventDefault();
           setPage(1);
           setQ(draftQ.trim());
         }}
       >
-        <Input
+        <GlassInput
+          clearable={false}
           value={draftQ}
-          onChange={(e) => setDraftQ(e.target.value)}
+          onValueChange={(nextValue) => setDraftQ(nextValue)}
           placeholder={t('accounts.searchPh')}
-          className="max-w-xs"
+          aria-label={t('accounts.searchPh')}
+          type="search"
         />
-        <Button type="submit" size="sm" variant="outline">
+        <Action type="submit" primary size="sm">
           {t('common:nav.search')}
-        </Button>
+        </Action>
+        {(q || draftQ) && (
+          <Action
+            type="button"
+            size="sm"
+            onClick={() => {
+              setQ('');
+              setDraftQ('');
+              setPage(1);
+            }}
+          >
+            {t('common:reset')}
+          </Action>
+        )}
       </form>
 
       {error ? (
@@ -81,86 +84,82 @@ export function AccountsPanel() {
         />
       ) : null}
 
-      <section className="overflow-hidden border border-border/80">
-        {loading && !data ? (
-          <div className="px-4 py-8 text-sm text-muted-foreground">{t('common:loadingDots')}</div>
-        ) : accounts.length === 0 ? (
-          <EmptyState title={t('accounts.emptyTitle')} description={t('accounts.emptyDesc')} />
-        ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full min-w-[760px] text-sm">
-              <thead className="bg-muted/40 text-left text-xs text-muted-foreground">
+      {!error && (
+        <DataPanel className="records-panel" loading={loading && !data}>
+          {accounts.length === 0 ? (
+            <EmptyState title={t('accounts.emptyTitle')} description={t('accounts.emptyDesc')} />
+          ) : (
+            <DataGrid className="property-rows">
+              <thead>
                 <tr>
-                  <th className="px-4 py-2.5 font-medium">{t('accounts.colAddress')}</th>
-                  <th className="px-4 py-2.5 font-medium">{t('accounts.colRole')}</th>
-                  <th className="px-4 py-2.5 font-medium">{t('accounts.colCreated')}</th>
-                  <th className="px-4 py-2.5 font-medium">{t('accounts.colLogin')}</th>
+                  <th>{t('accounts.colAddress')}</th>
+                  <th>{t('accounts.colRole')}</th>
+                  <th>{t('accounts.colCreated')}</th>
+                  <th>{t('accounts.colLogin')}</th>
                 </tr>
               </thead>
-              <tbody className="divide-y">
+              <tbody>
                 {accounts.map((account) => (
-                  <tr key={account.accountID} className="transition-colors hover:bg-accent/40">
-                    <td className="px-4 py-3 font-mono text-xs">
-                      {account.address}
+                  <tr key={account.accountID}>
+                    <td data-label={t('accounts.colAddress')}>
+                      <AccountAddress address={account.address} />
                       {account.bootstrap ? (
-                        <span className="ml-2 text-[10px] uppercase text-muted-foreground">
-                          {t('accounts.bootstrap')}
-                        </span>
+                        <Status className="ml-2">{t('accounts.bootstrap')}</Status>
                       ) : null}
                     </td>
-                    <td className="px-4 py-3">
-                      <Select
+                    <td data-label={t('accounts.colRole')}>
+                      <GlassSelect
+                        className="picker"
+                        label={t('accounts.colRole')}
+                        options={[
+                          { value: 'user', label: t('accounts.roleUser') },
+                          { value: 'admin', label: t('accounts.roleAdmin') },
+                        ]}
                         value={account.role}
                         disabled={account.bootstrap}
                         onValueChange={(role) => changeRole(account.address, role)}
-                      >
-                        <SelectTrigger className="h-8 w-32 text-xs">
-                          <SelectValue />
-                        </SelectTrigger>
-                        <SelectContent>
-                          <SelectItem value="user">{t('accounts.roleUser')}</SelectItem>
-                          <SelectItem value="admin">{t('accounts.roleAdmin')}</SelectItem>
-                        </SelectContent>
-                      </Select>
+                      />
                     </td>
-                    <td className="whitespace-nowrap px-4 py-3 text-xs text-muted-foreground">
-                      {formatDate(account.createdAt, i18n.language)}
+                    <td
+                      data-label={t('accounts.colCreated')}
+                      className="muted whitespace-nowrap text-[11.5px]"
+                    >
+                      <Timestamp value={account.createdAt} />
                     </td>
-                    <td className="whitespace-nowrap px-4 py-3 text-xs text-muted-foreground">
-                      {formatDate(account.lastLoginAt, i18n.language)}
+                    <td
+                      data-label={t('accounts.colLogin')}
+                      className="muted whitespace-nowrap text-[11.5px]"
+                    >
+                      <Timestamp value={account.lastLoginAt} />
                     </td>
                   </tr>
                 ))}
               </tbody>
-            </table>
-          </div>
-        )}
-        {totalPages > 1 ? (
-          <div className="flex items-center justify-between border-t px-4 py-3">
-            <p className="text-xs text-muted-foreground">
-              {t('accounts.pageOf', { page, total: totalPages })}
-            </p>
-            <div className="flex gap-2">
-              <Button
-                variant="outline"
-                size="sm"
-                disabled={page <= 1 || loading}
-                onClick={() => setPage((p) => p - 1)}
-              >
-                {t('common:prevPage')}
-              </Button>
-              <Button
-                variant="outline"
-                size="sm"
-                disabled={page >= totalPages || loading}
-                onClick={() => setPage((p) => p + 1)}
-              >
-                {t('common:nextPage')}
-              </Button>
+            </DataGrid>
+          )}
+          {totalPages > 1 ? (
+            <div className="panel-footer">
+              <p>{t('accounts.pageOf', { page, total: totalPages })}</p>
+              <div className="pagination">
+                <Action
+                  size="sm"
+                  disabled={page <= 1 || loading}
+                  onClick={() => setPage((p) => p - 1)}
+                >
+                  {t('common:prevPage')}
+                </Action>
+                <Action
+                  size="sm"
+                  disabled={page >= totalPages || loading}
+                  onClick={() => setPage((p) => p + 1)}
+                >
+                  {t('common:nextPage')}
+                </Action>
+              </div>
             </div>
-          </div>
-        ) : null}
-      </section>
+          ) : null}
+        </DataPanel>
+      )}
     </div>
   );
 }

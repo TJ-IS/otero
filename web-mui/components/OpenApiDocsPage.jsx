@@ -1,9 +1,10 @@
+import { DataGrid, Status } from '@/components/glass/data';
+import { Action } from '@/components/glass/actions';
+import { toast } from '@/components/liquid-glass/glass-toast';
 import { copyText } from '@/lib/clipboard';
-import { useMemo } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Copy } from 'lucide-react';
-import { Button } from '@/components/ui/button';
-import { toast } from '@/components/ui/sonner';
 import { cn } from '@/lib/utils';
 import { usePageMeta } from '@/hooks/usePageMeta';
 import { webApiJsonLd } from '@/lib/seo';
@@ -150,21 +151,16 @@ const ENDPOINTS = [
 ];
 
 function CodeBlock({ children, className }) {
-  return (
-    <pre
-      className={cn(
-        'overflow-x-auto rounded-sm border border-border/80 bg-muted/30 px-3 py-2 text-[12px] leading-relaxed font-mono whitespace-pre-wrap break-all',
-        className,
-      )}
-    >
-      {children}
-    </pre>
-  );
+  return <pre className={cn('code', className)}>{children}</pre>;
 }
 
 export function OpenApiDocsPage() {
   const { t } = useTranslation(['docs', 'common']);
-  const base = typeof window !== 'undefined' ? window.location.origin : '';
+  const [base, setBase] = useState('');
+
+  useEffect(() => {
+    setBase(window.location.origin);
+  }, []);
 
   usePageMeta({
     title: t('common:seo.docsApiTitle'),
@@ -195,91 +191,100 @@ export function OpenApiDocsPage() {
   };
 
   return (
-    <div className="mx-auto w-full max-w-page space-y-10 px-4 py-8 sm:px-6 lg:px-8">
-      <PageHeader
-        eyebrow={t('common:nav.openApi')}
-        title={t('api.answerHeading')}
-        description={t('api.answer')}
-      />
+    <div className="page page-stack docs-page">
+      <nav className="docs-nav" aria-label={t('api.endpointsTitle')}>
+        <a href="#api-intro">{t('nav.api')}</a>
+        <a href="#api-filters">{t('api.filterTitle')}</a>
+        <a href="#api-endpoints">{t('api.endpointsTitle')}</a>
+        {ENDPOINTS.map((entry) => (
+          <a key={entry.id} href={'#endpoint-' + entry.id}>
+            <code>{entry.path.replace('/api/open/v1', '')}</code>
+          </a>
+        ))}
+      </nav>
+      <div className="page-stack doc-content" id="api-intro">
+        <PageHeader
+          eyebrow={t('common:nav.openApi')}
+          title={t('api.answerHeading')}
+          description={t('api.answer')}
+        />
 
-      <section className="space-y-3">
-        <p className="max-w-measure text-sm leading-relaxed text-muted-foreground">
-          {t('api.intro')} {t('api.baseUrl')}
-        </p>
-        <CodeBlock>{`${base}/api/open/v1`}</CodeBlock>
-        <ul className="max-w-measure list-disc space-y-1 pl-5 text-sm text-muted-foreground">
-          <li>{t('api.ruleWhitelist')}</li>
-          <li>{t('api.ruleKey')}</li>
-          <li>{t('api.rulePaging')}</li>
-          <li>
-            {t('api.listResponse')}
-            <code className="text-xs">{'{ items, total, page, pageSize, totalPages }'}</code>
-          </li>
-        </ul>
-      </section>
+        <section className="doc-section">
+          <p className="doc-markdown">
+            {t('api.intro')} {t('api.baseUrl')}
+          </p>
+          <CodeBlock>{`${base}/api/open/v1`}</CodeBlock>
+          <ul className="doc-list">
+            <li>{t('api.ruleWhitelist')}</li>
+            <li>{t('api.ruleKey')}</li>
+            <li>{t('api.rulePaging')}</li>
+            <li>
+              {t('api.listResponse')}
+              <code className="inline-code">{'{ items, total, page, pageSize, totalPages }'}</code>
+            </li>
+          </ul>
+        </section>
 
-      <section className="space-y-3">
-        <h2 className="text-base font-semibold tracking-tight">{t('api.filterTitle')}</h2>
-        <p className="max-w-measure text-sm text-muted-foreground">{t('api.filterApplies')}</p>
-        <div className="overflow-x-auto border border-border/80">
-          <table className="w-full text-sm">
-            <thead className="bg-muted/50 text-left">
+        <section className="doc-section">
+          <h2 id="api-filters" className="section-heading">
+            {t('api.filterTitle')}
+          </h2>
+          <p className="doc-markdown">{t('api.filterApplies')}</p>
+          <DataGrid>
+            <thead>
               <tr>
-                <th className="px-3 py-2 font-medium">{t('api.colParam')}</th>
-                <th className="px-3 py-2 font-medium">{t('api.colDesc')}</th>
+                <th>{t('api.colParam')}</th>
+                <th>{t('api.colDesc')}</th>
               </tr>
             </thead>
-            <tbody className="divide-y">
+            <tbody>
               {filterRows.map((row) => (
                 <tr key={row.param}>
-                  <td className="px-3 py-2 font-mono text-xs">{row.param}</td>
-                  <td className="px-3 py-2 text-muted-foreground">{t(`api.${row.descKey}`)}</td>
+                  <td className="font-mono text-[11.5px]">{row.param}</td>
+                  <td className="muted">{t(`api.${row.descKey}`)}</td>
                 </tr>
               ))}
             </tbody>
-          </table>
-        </div>
-        <CodeBlock>
-          {`${base}/api/open/v1/articles?yearFrom=2018&yearTo=2022&journals=${encodeURIComponent('MIS Quarterly,Information Systems Research')}`}
-        </CodeBlock>
-      </section>
+          </DataGrid>
+          <CodeBlock>
+            {`${base}/api/open/v1/articles?yearFrom=2018&yearTo=2022&journals=${encodeURIComponent('MIS Quarterly,Information Systems Research')}`}
+          </CodeBlock>
+        </section>
 
-      <section className="space-y-5">
-        <h2 className="text-base font-semibold tracking-tight">{t('api.endpointsTitle')}</h2>
-        <div className="divide-y border-y border-border/80">
-          {ENDPOINTS.map((ep) => (
-            <article key={ep.id} className="space-y-2 py-4">
-              <div className="flex flex-wrap items-baseline gap-2">
-                <span className="border border-border bg-muted/40 px-1.5 py-0.5 font-mono text-[11px] font-semibold">
-                  {ep.method}
-                </span>
-                <code className="text-sm font-mono break-all">{ep.path}</code>
-              </div>
-              <p className="text-sm text-muted-foreground">
-                {t(`api.endpoints.${ep.endpointKey}`)}
-              </p>
-              {ep.query && (
-                <p className="text-xs text-muted-foreground">
-                  {t('api.queryLabel')}
-                  <code className="font-mono">{ep.query}</code>
-                </p>
-              )}
-              <div className="flex items-start gap-2">
-                <CodeBlock className="flex-1">{ep.curl.replaceAll('$BASE', base)}</CodeBlock>
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  className="shrink-0"
-                  onClick={() => handleCopyCurl(ep.curl)}
-                  title={t('api.copyCurl')}
-                >
-                  <Copy className="size-4" />
-                </Button>
-              </div>
-            </article>
-          ))}
-        </div>
-      </section>
+        <section className="doc-section">
+          <h2 id="api-endpoints" className="section-heading">
+            {t('api.endpointsTitle')}
+          </h2>
+          <div className="doc-endpoint-list">
+            {ENDPOINTS.map((ep) => (
+              <article key={ep.id} id={'endpoint-' + ep.id} className="doc-endpoint">
+                <div className="doc-endpoint-head">
+                  <Status variant="success">{ep.method}</Status>
+                  <code className="doc-path">{ep.path}</code>
+                </div>
+                <p className="doc-description">{t(`api.endpoints.${ep.endpointKey}`)}</p>
+                {ep.query && (
+                  <p className="muted text-[11px]">
+                    {t('api.queryLabel')}
+                    <code className="font-mono">{ep.query}</code>
+                  </p>
+                )}
+                <div className="doc-command-row">
+                  <CodeBlock>{ep.curl.replaceAll('$BASE', base)}</CodeBlock>
+                  <Action
+                    size="sm"
+                    icon={<Copy />}
+                    className="shrink-0"
+                    onClick={() => handleCopyCurl(ep.curl)}
+                    title={t('api.copyCurl')}
+                    aria-label={t('api.copyCurl')}
+                  />
+                </div>
+              </article>
+            ))}
+          </div>
+        </section>
+      </div>
     </div>
   );
 }

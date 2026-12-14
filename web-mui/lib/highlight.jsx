@@ -1,8 +1,3 @@
-// Shared keyword highlighter. Wraps every case-insensitive occurrence of
-// `query` inside `text` in a yellow <mark>, matching the app's existing
-// highlight style. Returns the original text unchanged when there is no
-// query or no match.
-
 export function highlight(text, query) {
   if (!text) return text || '';
   const q = (query || '').trim();
@@ -15,7 +10,7 @@ export function highlight(text, query) {
   while (k !== -1) {
     if (k > i) parts.push(text.slice(i, k));
     parts.push(
-      <mark key={k} className="rounded-sm bg-brand/15 px-0 text-inherit">
+      <mark key={k} className="match">
         {text.slice(k, k + ql.length)}
       </mark>,
     );

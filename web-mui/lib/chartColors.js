@@ -1,12 +1,3 @@
-// Chart color roles for the Dashboard, backed by the CSS custom properties
-// defined in index.css (--chart-1..8, --chart-good/warning/serious/critical).
-// Palette was validated with the dataviz skill's validate_palette.js against
-// this project's actual light (#ffffff) and dark (#09090b) surfaces.
-//
-// Categorical hues are assigned in a FIXED order tied to each item type, not
-// to rank — so a type keeps its color across renders/filters regardless of
-// its count.
-
 import i18n from '../i18n/index.js';
 
 export const CATEGORICAL_COLORS = [

@@ -1,3 +1,12 @@
+import { GlassButtonGroupItem } from '@/components/liquid-glass/glass-button-group';
+import {
+  DataGrid,
+  DataPanel,
+  Progress,
+  EmptyState,
+  ErrorState,
+  ChartReadout,
+} from '@/components/glass/data';
 import { useMemo } from 'react';
 import { useNavigate } from '@/lib/router';
 import { useTranslation } from 'react-i18next';
@@ -13,12 +22,9 @@ import {
   Tooltip,
   ResponsiveContainer,
 } from 'recharts';
-import { Card, CardHeader, CardTitle, CardDescription, CardContent } from '@/components/ui/card';
 import { useAsync } from '@/hooks/useAsync';
 import { api } from '@/api/client';
 import { CATEGORICAL_COLORS, SINGLE_SERIES_COLOR } from '@/lib/chartColors';
-import { ChartTooltip } from '@/components/ui/chart-tooltip';
-import { EmptyState, ErrorState, LoadingSkeleton } from '@/components/ui/async-states';
 
 function formatCount(n, lng) {
   return Number(n || 0).toLocaleString(lng || 'zh-CN');
@@ -55,17 +61,11 @@ export function AuthorAnalyticsPanel() {
     }));
   }, [data, t]);
 
-  if (loading) {
-    return (
-      <div className="mx-auto w-full max-w-page px-4 py-8 sm:px-6 lg:px-8">
-        <LoadingSkeleton variant="chart" />
-      </div>
-    );
-  }
+  if (loading) return <Progress label={t('authors.loadingStats')} />;
 
   if (error) {
     return (
-      <div className="mx-auto w-full max-w-page px-4 py-8 sm:px-6 lg:px-8">
+      <div className="page py-8">
         <ErrorState message={t('loadFailed', { message: error.message })} />
       </div>
     );
@@ -73,86 +73,86 @@ export function AuthorAnalyticsPanel() {
 
   if (!data) {
     return (
-      <div className="mx-auto w-full max-w-page px-4 py-8 sm:px-6 lg:px-8">
+      <div className="page py-8">
         <EmptyState title={t('noData')} />
       </div>
     );
   }
 
   return (
-    <div className="mx-auto w-full max-w-page space-y-8 px-4 pb-8 sm:px-6 lg:px-8">
-      <div className="border-b border-border/80 pb-4 text-sm text-muted-foreground">
+    <div className="page page-stack">
+      <div className="muted">
         {t('authors.authorTotal', { count: formatCount(data.authorTotal, lng) })}
       </div>
 
       <div className="grid gap-4 lg:grid-cols-2">
-        <Card>
-          <CardHeader>
-            <CardTitle>{t('authors.topAuthors')}</CardTitle>
-            <CardDescription>{t('authors.topAuthorsDesc')}</CardDescription>
-          </CardHeader>
-          <CardContent>
-            <div className="max-h-72 overflow-auto border border-border/80">
-              <table className="w-full text-sm">
-                <thead className="sticky top-0 border-b bg-muted/40 text-left text-xs text-muted-foreground">
+        <DataPanel>
+          <header className="group-heading">
+            <h2 className="group-title">{t('authors.topAuthors')}</h2>
+            <div className="group-summary">{t('authors.topAuthorsDesc')}</div>
+          </header>
+          <div className="group-content">
+            <div className="max-h-[440px] overflow-auto">
+              <DataGrid>
+                <thead className="table-head--sticky">
                   <tr>
-                    <th className="px-3 py-2 font-medium w-10">#</th>
-                    <th className="px-3 py-2 font-medium">{t('authors.colScholar')}</th>
-                    <th className="px-3 py-2 text-right font-medium">{t('authors.colPapers')}</th>
+                    <th className="w-10">#</th>
+                    <th>{t('authors.colScholar')}</th>
+                    <th className="text-right">{t('authors.colPapers')}</th>
                   </tr>
                 </thead>
                 <tbody>
                   {data.topAuthors.map((a, i) => (
-                    <tr key={a.id} className="border-b last:border-0 hover:bg-accent/40">
-                      <td className="px-3 py-1.5 tabular-nums text-muted-foreground">{i + 1}</td>
-                      <td className="px-3 py-1.5">
-                        <button
-                          type="button"
-                          className="text-left hover:underline"
+                    <tr key={a.id}>
+                      <td className="muted tabular-nums">{i + 1}</td>
+                      <td>
+                        <GlassButtonGroupItem
+                          data-inline-action=""
+                          className="hover:underline"
                           onClick={() => navigate(`/authors/${a.id}`)}
                         >
                           {a.name || t('authors.unnamed')}
-                        </button>
+                        </GlassButtonGroupItem>
                       </td>
-                      <td className="px-3 py-1.5 text-right tabular-nums font-medium">
-                        {a.paperCount}
-                      </td>
+                      <td className="text-right font-medium tabular-nums">{a.paperCount}</td>
                     </tr>
                   ))}
                 </tbody>
-              </table>
+              </DataGrid>
             </div>
-          </CardContent>
-        </Card>
+          </div>
+        </DataPanel>
 
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-1 xl:grid-cols-2">
-          <Card>
-            <CardHeader>
-              <CardTitle>{t('authors.rolesTitle')}</CardTitle>
-              <CardDescription>{t('authors.rolesDesc')}</CardDescription>
-            </CardHeader>
-            <CardContent>
-              <ResponsiveContainer width="100%" height={200}>
-                <PieChart>
-                  <Pie
-                    data={typeData}
-                    dataKey="count"
-                    nameKey="label"
-                    cx="50%"
-                    cy="50%"
-                    innerRadius={44}
-                    outerRadius={72}
-                    paddingAngle={2}
-                    strokeWidth={0}
-                  >
-                    {typeData.map((_, i) => (
-                      <Cell key={i} fill={CATEGORICAL_COLORS[i % CATEGORICAL_COLORS.length]} />
-                    ))}
-                  </Pie>
-                  <Tooltip content={<ChartTooltip formatter={(v) => formatCount(v)} />} />
-                </PieChart>
-              </ResponsiveContainer>
-              <ul className="mt-1 space-y-1 text-xs text-muted-foreground">
+        <div className="grid gap-4">
+          <DataPanel>
+            <header className="group-heading">
+              <h2 className="group-title">{t('authors.rolesTitle')}</h2>
+              <div className="group-summary">{t('authors.rolesDesc')}</div>
+            </header>
+            <div className="group-content">
+              {typeData.length > 1 && (
+                <ResponsiveContainer width="100%" height={170}>
+                  <PieChart>
+                    <Pie
+                      data={typeData}
+                      dataKey="count"
+                      nameKey="label"
+                      cx="50%"
+                      cy="50%"
+                      innerRadius={44}
+                      outerRadius={72}
+                      paddingAngle={2}
+                      strokeWidth={0}
+                    >
+                      {typeData.map((_, i) => (
+                        <Cell key={i} fill={CATEGORICAL_COLORS[i % CATEGORICAL_COLORS.length]} />
+                      ))}
+                    </Pie>
+                    <Tooltip content={<ChartReadout formatter={(v) => formatCount(v)} />} />
+                  </PieChart>
+                </ResponsiveContainer>
+              )}
+              <ul className="muted mt-1 space-y-1">
                 {typeData.map((row, i) => (
                   <li key={row.type} className="flex items-center justify-between gap-2">
                     <span className="inline-flex items-center gap-1.5">
@@ -166,15 +166,15 @@ export function AuthorAnalyticsPanel() {
                   </li>
                 ))}
               </ul>
-            </CardContent>
-          </Card>
+            </div>
+          </DataPanel>
 
-          <Card>
-            <CardHeader>
-              <CardTitle>{t('authors.productivityTitle')}</CardTitle>
-              <CardDescription>{t('authors.productivityDesc')}</CardDescription>
-            </CardHeader>
-            <CardContent>
+          <DataPanel>
+            <header className="group-heading">
+              <h2 className="group-title">{t('authors.productivityTitle')}</h2>
+              <div className="group-summary">{t('authors.productivityDesc')}</div>
+            </header>
+            <div className="group-content">
               <ResponsiveContainer width="100%" height={200}>
                 <BarChart data={data.papersPerAuthor} margin={{ left: 0, right: 8 }}>
                   <CartesianGrid
@@ -191,7 +191,7 @@ export function AuthorAnalyticsPanel() {
                     allowDecimals={false}
                     width={32}
                   />
-                  <Tooltip content={<ChartTooltip formatter={(v) => formatCount(v)} />} />
+                  <Tooltip content={<ChartReadout formatter={(v) => formatCount(v)} />} />
                   <Bar
                     dataKey="count"
                     name={t('authors.authorCount')}
@@ -201,17 +201,17 @@ export function AuthorAnalyticsPanel() {
                   />
                 </BarChart>
               </ResponsiveContainer>
-            </CardContent>
-          </Card>
+            </div>
+          </DataPanel>
         </div>
       </div>
 
-      <Card>
-        <CardHeader>
-          <CardTitle>{t('authors.collabTitle')}</CardTitle>
-          <CardDescription>{t('authors.collabDesc')}</CardDescription>
-        </CardHeader>
-        <CardContent>
+      <DataPanel>
+        <header className="group-heading">
+          <h2 className="group-title">{t('authors.collabTitle')}</h2>
+          <div className="group-summary">{t('authors.collabDesc')}</div>
+        </header>
+        <div className="group-content">
           <ResponsiveContainer width="100%" height={220}>
             <BarChart data={data.collabSize} margin={{ left: 0, right: 8 }}>
               <CartesianGrid strokeDasharray="3 3" stroke="hsl(var(--border))" vertical={false} />
@@ -224,7 +224,7 @@ export function AuthorAnalyticsPanel() {
                 allowDecimals={false}
                 width={40}
               />
-              <Tooltip content={<ChartTooltip formatter={(v) => formatCount(v)} />} />
+              <Tooltip content={<ChartReadout formatter={(v) => formatCount(v)} />} />
               <Bar
                 dataKey="count"
                 name={t('authors.paperCountSeries')}
@@ -234,48 +234,48 @@ export function AuthorAnalyticsPanel() {
               />
             </BarChart>
           </ResponsiveContainer>
-        </CardContent>
-      </Card>
+        </div>
+      </DataPanel>
 
-      <Card>
-        <CardHeader>
-          <CardTitle>{t('authors.coreAuthorsTitle')}</CardTitle>
-          <CardDescription>{t('authors.coreAuthorsDesc')}</CardDescription>
-        </CardHeader>
-        <CardContent>
+      <DataPanel>
+        <header className="group-heading">
+          <h2 className="group-title">{t('authors.coreAuthorsTitle')}</h2>
+          <div className="group-summary">{t('authors.coreAuthorsDesc')}</div>
+        </header>
+        <div className="group-content">
+          {!data.journalCores?.length && <p className="muted">{t('noData')}</p>}
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
             {(data.journalCores || []).map((jc) => (
-              <div key={jc.journal} className="border border-border/80 p-3">
+              <DataPanel key={jc.journal} className="journal-ranking">
                 <p className="mb-2 text-xs font-medium leading-snug" title={jc.journal}>
                   <span className="sm:hidden">{JOURNAL_SHORT[jc.journal] || jc.journal}</span>
                   <span className="hidden sm:inline">{jc.journal}</span>
                 </p>
                 {jc.authors.length === 0 ? (
-                  <p className="text-xs text-muted-foreground">{t('noData')}</p>
+                  <p className="muted text-[11px]">{t('noData')}</p>
                 ) : (
                   <ol className="space-y-1">
                     {jc.authors.map((a, i) => (
                       <li key={a.id} className="flex items-baseline justify-between gap-2 text-xs">
-                        <button
-                          type="button"
+                        <GlassButtonGroupItem
+                          data-inline-action=""
                           className="min-w-0 truncate text-left hover:underline"
                           onClick={() => navigate(`/authors/${a.id}`)}
                         >
-                          <span className="mr-1 text-muted-foreground tabular-nums">{i + 1}.</span>
+                          <span className="muted mr-1 tabular-nums">{i + 1}.</span>
                           {a.name || t('authors.unnamed')}
-                        </button>
-                        <span className="shrink-0 tabular-nums text-muted-foreground">
-                          {a.paperCount}
-                        </span>
+                        </GlassButtonGroupItem>
+                        <span className="muted shrink-0 tabular-nums">{a.paperCount}</span>
                       </li>
                     ))}
                   </ol>
                 )}
-              </div>
+              </DataPanel>
             ))}
           </div>
-        </CardContent>
-      </Card>
+          {!data.journalCores?.length && <EmptyState title={t('noData')} />}
+        </div>
+      </DataPanel>
     </div>
   );
 }

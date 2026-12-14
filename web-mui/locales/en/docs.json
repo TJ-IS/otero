@@ -3,7 +3,7 @@
   "toggleTheme": "Toggle theme",
   "nav": {
     "api": "API",
-    "agents": "AGENTS.md"
+    "agents": "SKILL.md"
   },
   "api": {
     "answerHeading": "What is the Otero Open API?",
@@ -16,7 +16,7 @@
     "rulePaging": "Pagination: page (default 1), pageSize (default 20, max 100)",
     "listResponse": "List response:",
     "filterTitle": "Filter parameters",
-    "filterApplies": "Applies to /articles, /authors, /search, /export/articles, /facets, and /stats/timeline.",
+    "filterApplies": "Applies to /articles, /authors, /search, /articles/export, /facets, and /stats/timeline.",
     "colParam": "Parameter",
     "colDesc": "Description",
     "filterJournal": "Exact single journal name (Basket whitelist)",

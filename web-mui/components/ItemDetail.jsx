@@ -1,48 +1,31 @@
-import { copyText } from '@/lib/clipboard';
-import { memo, Suspense, lazy, useEffect, useMemo, useState, useId } from 'react';
+import { GlassButtonGroupItem } from '@/components/liquid-glass/glass-button-group';
+import { Status, Progress, EmptyState, ErrorState, Notice } from '@/components/glass/data';
+import { Action, OptionsMenu, NoteField, GlassInput } from '@/components/glass/actions';
+import { GlassSelect } from '@/components/liquid-glass/glass-select';
+import {
+  GlassDialog,
+  GlassDialogContent,
+  GlassDialogClose,
+  GlassDialogTitle,
+  GlassDialogDescription,
+  GlassDialogFooter,
+} from '@/components/liquid-glass/glass-dialog';
+import { GlassTabs } from '@/components/liquid-glass/glass-tabs';
+import { toast } from '@/components/liquid-glass/glass-toast';
+import { CitationExport } from './CitationExport';
+import { memo, Suspense, lazy, useEffect, useState, useId } from 'react';
 import { CollectionAdder } from '@/components/LibraryWorkbench';
 import { Link } from '@/lib/router';
+import { usePageActions } from './page-actions';
 import { useTranslation } from 'react-i18next';
-import { ScrollArea } from '@/components/ui/scroll-area';
-import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
-import { Textarea } from '@/components/ui/textarea';
-import { Label } from '@/components/ui/label';
-import { Badge } from '@/components/ui/badge';
 import {
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-  DialogClose,
-} from '@/components/ui/dialog';
-import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs';
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '@/components/ui/select';
-import {
-  AlertDialog,
-  AlertDialogContent,
-  AlertDialogHeader,
-  AlertDialogFooter,
-  AlertDialogTitle,
-  AlertDialogDescription,
-  AlertDialogAction,
-  AlertDialogCancel,
-} from '@/components/ui/alert-dialog';
-import {
-  Save,
+  Ellipsis,
   Trash2,
   FileText,
   Plus,
   X,
   ExternalLink,
-  Copy,
-  Check,
+  BookOpen,
   ChevronUp,
   ChevronDown,
   Sparkles,
@@ -51,9 +34,9 @@ import {
   Braces,
   Globe,
 } from 'lucide-react';
-import { toast } from '@/components/ui/sonner';
 import { api } from '@/api/client';
 import { useAsync } from '@/hooks/useAsync';
+import { useFulltext } from '@/hooks/useFulltext';
 import {
   ITEM_TYPES,
   ITEM_TYPE_LABELS,
@@ -64,12 +47,8 @@ import {
 import { CalibratePanel } from './CalibratePanel';
 import { CrossrefPanel } from './CrossrefPanel';
 import { ItemPublicCard } from './ItemPublicCard';
-import { LoadingSkeleton } from '@/components/ui/async-states';
 import { useAuth } from '@/contexts/AuthContext';
 
-// Lazy-load the full-text viewer: it pulls in react-markdown + remark-gfm +
-// remark-math + rehype-katex + katex CSS (~heavy). Only needed when the user
-// opens the "全文" tab.
 const FullTextView = lazy(() =>
   import('./FullTextView').then((m) => ({ default: m.FullTextView })),
 );
@@ -166,44 +145,49 @@ function fieldHref(name, value) {
   return null;
 }
 
+const fieldOptics = { shadow: 0.45, shadowSoftness: 1, shadowOffset: 0.7 };
+
+function MetadataInput({ href, linkLabel, ...props }) {
+  return (
+    <GlassInput
+      clearable={false}
+      className="editor-input"
+      optics={fieldOptics}
+      end={
+        href && (
+          <a href={href} target="_blank" rel="noreferrer" aria-label={linkLabel} title={linkLabel}>
+            <ExternalLink size={16} />
+          </a>
+        )
+      }
+      {...props}
+    />
+  );
+}
+
 const Field = memo(function Field({ name, value, onChange, multiline, readOnly }) {
   const { t } = useTranslation('item');
   const id = useId();
-  const href = useMemo(() => fieldHref(name, value), [name, value]);
   return (
     <div className={FULL_WIDTH_FIELDS.has(name) ? 'col-span-2' : ''}>
-      <Label htmlFor={id} className="text-xs text-muted-foreground">
-        {t(`field.${name}`, { defaultValue: name })}
-      </Label>
-      <div className="relative mt-1">
+      <label htmlFor={id}>{t(`field.${name}`, { defaultValue: name })}</label>
+      <div className="field-control">
         {multiline ? (
-          <Textarea
+          <NoteField
             id={id}
             value={value || ''}
             onChange={(e) => onChange(e.target.value)}
             readOnly={readOnly}
-            className={`min-h-[100px] text-sm ${href ? 'pr-8' : ''} ${readOnly ? 'bg-muted/50 cursor-not-allowed' : ''}`}
           />
         ) : (
-          <Input
+          <MetadataInput
             id={id}
+            href={fieldHref(name, value)}
+            linkLabel={t('detail.jump')}
             value={value || ''}
-            onChange={(e) => onChange(e.target.value)}
+            onValueChange={onChange}
             readOnly={readOnly}
-            className={`h-8 text-sm ${href ? 'pr-8' : ''} ${readOnly ? 'bg-muted/50 cursor-not-allowed' : ''}`}
           />
-        )}
-        {href && (
-          <a
-            href={href}
-            target="_blank"
-            rel="noreferrer"
-            className="absolute right-1.5 top-1/2 -translate-y-1/2 inline-flex items-center justify-center text-muted-foreground hover:text-foreground"
-            title={t('detail.jump')}
-            onClick={(e) => e.stopPropagation()}
-          >
-            <ExternalLink className="size-3.5" />
-          </a>
         )}
       </div>
     </div>
@@ -212,9 +196,9 @@ const Field = memo(function Field({ name, value, onChange, multiline, readOnly }
 
 const Section = memo(function Section({ title, action, children }) {
   return (
-    <section className="space-y-3 border-t border-border/80 pt-4">
-      <div className="flex items-center justify-between">
-        <h3 className="font-display text-base font-semibold text-foreground">{title}</h3>
+    <section className="editor-section">
+      <div className="editor-section-heading">
+        <h3 className="editor-section-title">{title}</h3>
         {action}
       </div>
       {children}
@@ -222,54 +206,15 @@ const Section = memo(function Section({ title, action, children }) {
   );
 });
 
-function ExportModal({ open, onOpenChange, format, content }) {
-  const { t } = useTranslation(['item', 'common']);
-  const [copied, setCopied] = useState(false);
-
-  const copy = async () => {
-    try {
-      await copyText(content);
-      setCopied(true);
-      setTimeout(() => setCopied(false), 2000);
-      toast.success(t('detail.copiedClipboard'));
-    } catch {
-      toast.error(t('common:copyFailed'));
-    }
-  };
-
-  return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-3xl max-h-[80vh] flex flex-col">
-        <DialogHeader>
-          <DialogTitle>
-            {t('detail.exportTitle', { format: format === 'bibtex' ? 'BibTeX' : 'RIS' })}
-          </DialogTitle>
-        </DialogHeader>
-        <div className="flex-1 overflow-auto rounded-sm border border-border/80 bg-muted/30 p-4 font-mono text-xs leading-relaxed whitespace-pre-wrap">
-          {content || t('common:loadingDots')}
-        </div>
-        <div className="flex justify-end gap-2 pt-2">
-          <DialogClose asChild>
-            <Button variant="outline">{t('common:close')}</Button>
-          </DialogClose>
-          <Button onClick={copy}>
-            {copied ? <Check className="size-4" /> : <Copy className="size-4" />}
-            {copied ? t('common:copied') : t('detail.copy')}
-          </Button>
-        </div>
-      </DialogContent>
-    </Dialog>
-  );
-}
-
 export const ItemDetail = memo(function ItemDetail({
   itemKey,
+  initialAbstractOpen,
   onDeleted,
   onChanged,
   onDirtyChange,
 }) {
   const { t } = useTranslation(['item', 'common']);
-  const { canEdit, ready } = useAuth();
+  const { canEdit, ready, isAuthenticated } = useAuth();
   const {
     data: item,
     error,
@@ -280,19 +225,17 @@ export const ItemDetail = memo(function ItemDetail({
     (signal) => api.getItemAttachments(itemKey, { signal }),
     [itemKey],
   );
-  const { data: fulltext, refresh: refreshFulltext } = useAsync(
-    (signal) => api.getFulltext(itemKey, { signal }),
-    [itemKey],
-  );
+  const fulltext = useFulltext(itemKey);
 
+  const doiId = useId();
+  const { setDirty: setPageDirty } = usePageActions();
+  const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState(null);
   const [creatorsDraft, setCreatorsDraft] = useState([]);
   const [dirty, setDirty] = useState(false);
   const [tab, setTab] = useState('detail');
   const [activePdfKey, setActivePdfKey] = useState(null);
-  const [exportOpen, setExportOpen] = useState(false);
-  const [exportFormat, setExportFormat] = useState('bibtex');
-  const [exportContent, setExportContent] = useState('');
+  const [exportFormat, openExport] = useState(null);
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [parseBusy, setParseBusy] = useState(false);
   const [calibrateOpen, setCalibrateOpen] = useState(false);
@@ -319,23 +262,30 @@ export const ItemDetail = memo(function ItemDetail({
     setCreatorsDraft(item.creators || []);
     setDirty(false);
     setTab('detail');
+  }, [item]);
+
+  useEffect(() => {
     const pdfs = (attachments || []).filter((a) => (a.contentType || '').includes('pdf'));
     setActivePdfKey(pdfs[0]?.key || null);
-  }, [item, attachments]);
+  }, [attachments]);
 
   useEffect(() => {
     onDirtyChange?.(canEdit ? dirty : false);
   }, [dirty, canEdit, onDirtyChange]);
 
   useEffect(() => {
-    if (!dirty) return;
+    if (!dirty || !canEdit) return;
+    setPageDirty(true);
     const handler = (e) => {
       e.preventDefault();
       e.returnValue = '';
     };
     window.addEventListener('beforeunload', handler);
-    return () => window.removeEventListener('beforeunload', handler);
-  }, [dirty]);
+    return () => {
+      setPageDirty(false);
+      window.removeEventListener('beforeunload', handler);
+    };
+  }, [dirty, canEdit, setPageDirty]);
 
   const pdfAttachments = (attachments || []).filter((a) => (a.contentType || '').includes('pdf'));
 
@@ -370,26 +320,12 @@ export const ItemDetail = memo(function ItemDetail({
   };
 
   if (!ready || loading) {
-    return (
-      <div className={canEdit ? 'flex h-full items-center justify-center p-8' : 'px-8 py-10'}>
-        <LoadingSkeleton variant="lines" className="w-full max-w-xl" />
-      </div>
-    );
+    return <Progress />;
   }
   if (error)
     return (
-      <div className="flex h-full items-center justify-center p-4 text-sm text-destructive">
-        {t('common:loadFailed', { message: error.message })}
-      </div>
+      <ErrorState message={t('common:loadFailed', { message: error.message })} onRetry={refresh} />
     );
-  if (!canEdit) {
-    if (!item) return null;
-    return (
-      <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
-        <ItemPublicCard item={item} />
-      </div>
-    );
-  }
   if (!item || !draft) return null;
 
   const setField = (name, value) => {
@@ -492,26 +428,12 @@ export const ItemDetail = memo(function ItemDetail({
   // journalArticle without a DOI is locked to UNFILED ("待归档") (see the effect above).
   const doiMissing = draft.itemType === 'journalArticle' && !draft.fields?.DOI;
 
-  const openExport = async (format) => {
-    if (!item) return;
-    setExportFormat(format);
-    setExportContent('');
-    setExportOpen(true);
-    try {
-      const text = await api.fetchItemExport(item.key, format);
-      setExportContent(text);
-    } catch (err) {
-      setExportContent(t('detail.exportFailed', { message: err.message }));
-    }
-  };
-
   const openPreview = (attKey) => {
     setActivePdfKey(attKey);
     setTab('pdf');
   };
 
-  const fulltextState = fulltext?.state || 'idle';
-  const fulltextActive = ['submitting', 'pending', 'running', 'converting'].includes(fulltextState);
+  const { state: fulltextState, active: fulltextActive, refresh: refreshFulltext } = fulltext;
   const triggerParse = async () => {
     if (!canEdit || parseBusy || fulltextActive) return;
     setParseBusy(true);
@@ -634,6 +556,21 @@ export const ItemDetail = memo(function ItemDetail({
     toast.success(t('detail.appliedDraft', { parts: parts.join('，') || t('detail.noChanges') }));
   };
 
+  if (!canEdit || !editing)
+    return (
+      <>
+        <ItemPublicCard
+          item={item}
+          fulltext={fulltext}
+          initialAbstractOpen={initialAbstractOpen}
+          onOpenPdf={isAuthenticated && activePdfKey ? openSignedPdf : null}
+          onEdit={canEdit ? () => setEditing(true) : null}
+          onExport={openExport}
+        />
+        <CitationExport itemKey={itemKey} format={exportFormat} onChange={openExport} />
+      </>
+    );
+
   const parseTitle = fulltextActive
     ? t('fulltext.titleActive')
     : fulltextState === 'done'
@@ -646,454 +583,382 @@ export const ItemDetail = memo(function ItemDetail({
     <div className="flex h-full flex-col">
       {/* Dirty indicator bar */}
       {canEdit && dirty && (
-        <div className="flex items-center gap-2 border-b border-warning/40 bg-warning/15 px-3 py-1 text-xs text-foreground">
-          <span className="font-medium">{t('common:unsavedChanges')}</span>
-        </div>
+        <Notice tone="warning" className="editor-dirty">
+          {t('common:unsavedChanges')}
+        </Notice>
       )}
 
       {/* Header with actions */}
-      <div className="flex flex-wrap items-start gap-3 border-b border-border/80 p-4 pr-14">
-        <div className="min-w-0 flex-1">
-          <div className="truncate font-display text-base font-semibold" title={itemTitle(item)}>
+      <div className="editor-header">
+        <div className="editor-heading">
+          <div className="editor-title" title={itemTitle(item)}>
             {itemTitle(item)}
           </div>
-          <div className="mt-0.5 text-xs text-muted-foreground">
-            {ITEM_TYPE_LABELS[item.itemType] || item.itemType}
-          </div>
+          <div className="editor-subtitle">{ITEM_TYPE_LABELS[item.itemType] || item.itemType}</div>
         </div>
-        <div className="flex flex-wrap items-center gap-1.5">
-          <Button size="sm" variant="outline" asChild title={t('detail.openDedicated')}>
-            <Link to={`/items/${itemKey}`} target="_blank" rel="noreferrer">
-              <ExternalLink className="size-3.5" />
-            </Link>
-          </Button>
-          {canEdit && pdfAttachments.length > 0 && (
-            <Button
-              size="sm"
-              variant="outline"
-              onClick={triggerParse}
-              disabled={parseBusy || fulltextActive}
-              title={parseTitle}
-            >
-              {fulltextActive || parseBusy ? (
-                <Loader2 className="size-3.5 animate-spin" />
-              ) : (
-                <Sparkles className="size-3.5" />
-              )}
-            </Button>
+        <div className="editor-actions">
+          <Action size="sm" disabled={dirty} onClick={() => setEditing(false)}>
+            {t('common:preview')}
+          </Action>
+          {!dirty && (
+            <Action asChild compact title={t('detail.openDedicated')}>
+              <Link to={`/items/${itemKey}`}>
+                <BookOpen />
+              </Link>
+            </Action>
           )}
-          {canEdit && pdfAttachments.length > 0 && (
-            <Button
-              size="sm"
-              variant="outline"
-              onClick={triggerCalibrate}
-              disabled={calibrateLoading || fulltextState !== 'done'}
-              title={
-                fulltextState !== 'done'
-                  ? t('fulltext.titleCalibrateNeed')
-                  : t('fulltext.titleCalibrate')
-              }
-            >
-              {calibrateLoading ? (
-                <Loader2 className="size-3.5 animate-spin" />
-              ) : (
-                <Wand2 className="size-3.5" />
-              )}
-            </Button>
+          <CollectionAdder key={itemKey} itemKey={itemKey} />
+          <OptionsMenu
+            label={t('common:moreActions')}
+            icon={<Ellipsis size={17} />}
+            items={[
+              ...(pdfAttachments.length
+                ? [
+                    {
+                      label: parseTitle,
+                      icon: <Sparkles />,
+                      disabled: parseBusy || fulltextActive,
+                      onSelect: triggerParse,
+                    },
+                    {
+                      label: t(
+                        fulltextState === 'done'
+                          ? 'fulltext.titleCalibrate'
+                          : 'fulltext.titleCalibrateNeed',
+                      ),
+                      icon: <Wand2 />,
+                      disabled: calibrateLoading || fulltextState !== 'done',
+                      onSelect: triggerCalibrate,
+                    },
+                  ]
+                : []),
+              'separator',
+              {
+                label: t('common:cite'),
+                icon: <Braces />,
+                onSelect: () => openExport('bibtex'),
+              },
+              'separator',
+              {
+                label: t('common:delete'),
+                icon: <Trash2 />,
+                destructive: true,
+                onSelect: () => setDeleteOpen(true),
+              },
+            ]}
+          />
+          {dirty && (
+            <Action compact size="sm" onClick={revert} title={t('common:cancel')}>
+              <X />
+            </Action>
           )}
-          <Button
-            size="sm"
-            variant="outline"
-            onClick={() => openExport('bibtex')}
-            title={t('fulltext.exportBibtex')}
-          >
-            <Braces className="size-3.5" />
-          </Button>
-          <Button
-            size="sm"
-            variant="outline"
-            onClick={() => openExport('ris')}
-            title={t('fulltext.exportRis')}
-          >
-            <FileText className="size-3.5" />
-          </Button>
-          {canEdit && (
-            <Button
-              size="sm"
-              variant="outline"
-              onClick={() => setDeleteOpen(true)}
-              title={t('common:delete')}
-            >
-              <Trash2 className="size-3.5" />
-            </Button>
-          )}
-          {canEdit && dirty && (
-            <Button size="sm" variant="outline" onClick={revert} title={t('common:cancel')}>
-              <X className="size-3.5" />
-            </Button>
-          )}
-          {canEdit && (
-            <Button size="sm" onClick={save} disabled={!dirty} title={t('common:save')}>
-              <Save className="size-3.5" />
-            </Button>
-          )}
+          <Action primary size="sm" onClick={save} disabled={!dirty}>
+            {t('common:save')}
+          </Action>
         </div>
-        {canEdit && <CollectionAdder key={itemKey} itemKey={itemKey} />}
       </div>
 
-      <Tabs
-        value={tab}
-        onValueChange={setTab}
-        className="flex min-h-0 flex-1 flex-col overflow-hidden"
-      >
-        <TabsList className="mx-4 mt-1 h-auto w-auto justify-start rounded-none border-b border-border/80 bg-transparent p-0">
-          <TabsTrigger
-            value="detail"
-            className="rounded-none border-b-2 border-transparent px-1 py-2 shadow-none data-[state=active]:border-brand data-[state=active]:bg-transparent data-[state=active]:text-brand data-[state=active]:shadow-none"
-          >
-            {t('detail.tabDetail')}
-          </TabsTrigger>
-          {pdfAttachments.length > 0 && (
-            <TabsTrigger
-              value="pdf"
-              className="ml-5 rounded-none border-b-2 border-transparent px-1 py-2 shadow-none data-[state=active]:border-brand data-[state=active]:bg-transparent data-[state=active]:text-brand data-[state=active]:shadow-none"
-            >
-              {t('detail.tabPdf')}
-            </TabsTrigger>
-          )}
-          {pdfAttachments.length > 0 && (
-            <TabsTrigger
-              value="fulltext"
-              className="ml-5 rounded-none border-b-2 border-transparent px-1 py-2 shadow-none data-[state=active]:border-brand data-[state=active]:bg-transparent data-[state=active]:text-brand data-[state=active]:shadow-none"
-            >
-              {t('detail.tabFulltext')}
-            </TabsTrigger>
-          )}
-        </TabsList>
+      <div className="switcher tab">
+        <div className="segments">
+          <GlassTabs
+            aria-label={t('detail.tabDetail')}
+            value={tab}
+            onValueChange={setTab}
+            options={[
+              { value: 'detail', label: t('detail.tabDetail') },
+              ...(pdfAttachments.length
+                ? [
+                    { value: 'pdf', label: t('detail.tabPdf') },
+                    { value: 'fulltext', label: t('detail.tabFulltext') },
+                  ]
+                : []),
+            ]}
+          />
+        </div>
 
-        <TabsContent value="detail" className="min-h-0 flex-1 overflow-hidden mt-2">
-          <ScrollArea className="h-full">
-            <div className="max-w-4xl space-y-5 px-4 pb-6 pt-2">
-              {/* Basic info */}
-              <Section title={t('detail.basic')}>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-3 gap-y-2">
-                  <div className="col-span-2">
-                    <Label className="text-xs text-muted-foreground">{t('detail.type')}</Label>
-                    <Select value={draft.itemType} onValueChange={setItemType} disabled={!canEdit}>
-                      <SelectTrigger className="mt-1 h-8 text-sm">
-                        <SelectValue />
-                      </SelectTrigger>
-                      <SelectContent>
-                        {ITEM_TYPES.map((type) => (
-                          <SelectItem key={type} value={type}>
-                            {ITEM_TYPE_LABELS[type] || type}
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
-                  </div>
-                  {fields.basic?.map((name) => (
-                    <Field
-                      key={name}
-                      name={name}
-                      value={draft.fields[name]}
-                      onChange={(v) => setField(name, v)}
-                      readOnly={!canEdit}
-                    />
-                  ))}
-                </div>
-              </Section>
-
-              {fields.publication && fields.publication.length > 0 && (
-                <Section title={t('detail.publication')}>
+        {tab === 'detail' && (
+          <section className="editor-tab-content">
+            <div className="h-full">
+              <div className="editor-form">
+                {/* Basic info */}
+                <Section title={t('detail.basic')}>
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-3 gap-y-2">
-                    {fields.publication.map((name) =>
-                      name === 'publicationTitle' ? (
-                        <div key={name} className="col-span-2">
-                          <Label className="text-xs text-muted-foreground">
-                            {t('detail.journal')}
-                          </Label>
-                          <Select
-                            value={draft.fields.publicationTitle || ''}
-                            onValueChange={(v) => setField('publicationTitle', v)}
-                            disabled={doiMissing || !canEdit}
-                          >
-                            <SelectTrigger className="mt-1 h-8 text-sm">
-                              <SelectValue
-                                placeholder={
-                                  doiMissing ? t('common:unfiled') : t('detail.selectJournal')
-                                }
-                              />
-                            </SelectTrigger>
-                            <SelectContent>
-                              {ALLOWED_PUBLICATION_TITLES.map((j) => (
-                                <SelectItem key={j} value={j}>
-                                  {j === UNFILED ? t('common:unfiled') : j}
-                                </SelectItem>
-                              ))}
-                            </SelectContent>
-                          </Select>
-                          {doiMissing && (
-                            <p className="mt-1 text-xs text-warning">
-                              {t('detail.doiMissingUnfiled')}
-                            </p>
-                          )}
-                        </div>
-                      ) : (
-                        <Field
-                          key={name}
-                          name={name}
-                          value={draft.fields[name]}
-                          onChange={(v) => setField(name, v)}
-                          readOnly={!canEdit}
-                        />
-                      ),
-                    )}
-                  </div>
-                </Section>
-              )}
-
-              {fields.identifiers && fields.identifiers.length > 0 && (
-                <Section title={t('detail.identifiers')}>
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-3 gap-y-2">
-                    {fields.identifiers.map((name) =>
-                      name === 'DOI' ? (
-                        <div key={name} className="col-span-2">
-                          <Label className="text-xs text-muted-foreground">
-                            {t(`field.${name}`, { defaultValue: name })}
-                          </Label>
-                          <div className="mt-1 flex items-center gap-1.5">
-                            <div className="relative flex-1 min-w-0">
-                              <Input
-                                value={draft.fields.DOI || ''}
-                                onChange={(e) => setField('DOI', e.target.value)}
-                                readOnly={!canEdit}
-                                className={`h-8 text-sm pr-8 ${!canEdit ? 'bg-muted/50 cursor-not-allowed' : ''}`}
-                              />
-                              {fieldHref('DOI', draft.fields.DOI) && (
-                                <a
-                                  href={fieldHref('DOI', draft.fields.DOI)}
-                                  target="_blank"
-                                  rel="noreferrer"
-                                  className="absolute right-1.5 top-1/2 -translate-y-1/2 inline-flex items-center justify-center text-muted-foreground hover:text-foreground"
-                                  title={t('detail.jumpDoi')}
-                                  onClick={(e) => e.stopPropagation()}
-                                >
-                                  <ExternalLink className="size-3.5" />
-                                </a>
-                              )}
-                            </div>
-                            {canEdit && (
-                              <Button
-                                size="sm"
-                                variant="outline"
-                                className="h-8 shrink-0 px-2"
-                                onClick={triggerCrossref}
-                                disabled={crossrefLoading || !(draft.fields.DOI || '').trim()}
-                                title={t('crossref.resolveTitle')}
-                              >
-                                {crossrefLoading ? (
-                                  <Loader2 className="size-3.5 animate-spin" />
-                                ) : (
-                                  <Globe className="size-3.5" />
-                                )}
-                                <span className="ml-1 text-xs">CrossRef</span>
-                              </Button>
-                            )}
-                          </div>
-                        </div>
-                      ) : (
-                        <Field
-                          key={name}
-                          name={name}
-                          value={draft.fields[name]}
-                          onChange={(v) => setField(name, v)}
-                          readOnly={!canEdit}
-                        />
-                      ),
-                    )}
-                  </div>
-                </Section>
-              )}
-
-              {fields.abstract && fields.abstract.includes('abstractNote') && (
-                <Section title={t('detail.abstract')}>
-                  <Field
-                    name="abstractNote"
-                    value={draft.fields.abstractNote}
-                    onChange={(v) => setField('abstractNote', v)}
-                    multiline
-                    readOnly={!canEdit}
-                  />
-                </Section>
-              )}
-
-              {/* Creators */}
-              <Section
-                title={t('detail.authors')}
-                action={
-                  canEdit ? (
-                    <Button size="sm" variant="ghost" onClick={addCreator} className="h-7 text-xs">
-                      <Plus className="size-3.5" /> {t('detail.addAuthor')}
-                    </Button>
-                  ) : null
-                }
-              >
-                <div className="space-y-2">
-                  {creatorsDraft.map((c, idx) => (
-                    <div key={idx} className="flex items-start gap-2">
-                      <div className="flex-1 grid grid-cols-2 gap-2">
-                        <Input
-                          placeholder={t('detail.lastName')}
-                          value={c.lastName || ''}
-                          onChange={(e) =>
-                            setCreator(idx, { lastName: e.target.value, fieldMode: 0 })
-                          }
-                          readOnly={!canEdit}
-                          className={`h-8 text-sm ${!canEdit ? 'bg-muted/50 cursor-not-allowed' : ''}`}
-                        />
-                        <Input
-                          placeholder={t('detail.firstName')}
-                          value={c.firstName || ''}
-                          onChange={(e) =>
-                            setCreator(idx, { firstName: e.target.value, fieldMode: 0 })
-                          }
-                          readOnly={!canEdit}
-                          className={`h-8 text-sm ${!canEdit ? 'bg-muted/50 cursor-not-allowed' : ''}`}
-                        />
-                        <div className="col-span-2">
-                          <Select
-                            value={c.creatorType || 'author'}
-                            onValueChange={(v) => setCreator(idx, { creatorType: v })}
-                            disabled={!canEdit}
-                          >
-                            <SelectTrigger className="h-8 text-sm">
-                              <SelectValue />
-                            </SelectTrigger>
-                            <SelectContent>
-                              {CREATOR_TYPES.map((ctype) => (
-                                <SelectItem key={ctype} value={ctype}>
-                                  {ctype}
-                                </SelectItem>
-                              ))}
-                            </SelectContent>
-                          </Select>
-                        </div>
-                      </div>
-                      <div className="flex flex-col gap-0.5">
-                        <Button
-                          size="icon"
-                          variant="ghost"
-                          onClick={() => moveCreator(idx, -1)}
-                          disabled={idx === 0 || !canEdit}
-                          className="h-6 w-6"
-                          title={t('detail.moveUp')}
-                        >
-                          <ChevronUp className="size-3" />
-                        </Button>
-                        <Button
-                          size="icon"
-                          variant="ghost"
-                          onClick={() => moveCreator(idx, 1)}
-                          disabled={idx === creatorsDraft.length - 1 || !canEdit}
-                          className="h-6 w-6"
-                          title={t('detail.moveDown')}
-                        >
-                          <ChevronDown className="size-3" />
-                        </Button>
-                        <Button
-                          size="icon"
-                          variant="ghost"
-                          onClick={() => removeCreator(idx)}
-                          disabled={!canEdit}
-                          className="h-6 w-6"
-                          title={t('common:delete')}
-                        >
-                          <X className="size-3" />
-                        </Button>
-                      </div>
+                    <div className="col-span-2">
+                      <label>{t('detail.type')}</label>
+                      <GlassSelect
+                        className="picker"
+                        label={t('detail.type')}
+                        options={ITEM_TYPES.map((type) => ({
+                          value: type,
+                          label: ITEM_TYPE_LABELS[type] || type,
+                        }))}
+                        value={draft.itemType}
+                        onValueChange={setItemType}
+                        disabled={!canEdit}
+                      />
                     </div>
-                  ))}
-                  {creatorsDraft.length === 0 && (
-                    <div className="text-xs text-muted-foreground">{t('detail.noAuthors')}</div>
-                  )}
-                </div>
-              </Section>
-
-              {fields.other && fields.other.length > 0 && (
-                <Section title={t('detail.other')}>
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-3 gap-y-2">
-                    {fields.other.map((name) => (
+                    {fields.basic?.map((name) => (
                       <Field
                         key={name}
                         name={name}
                         value={draft.fields[name]}
                         onChange={(v) => setField(name, v)}
-                        multiline={name === 'extra'}
                         readOnly={!canEdit}
                       />
                     ))}
                   </div>
                 </Section>
-              )}
 
-              {/* Attachments */}
-              <Section title={t('detail.attachments')}>
-                <div className="divide-y divide-border border-y border-border">
-                  {(attachments || []).map((a) => {
-                    const isPdf = (a.contentType || '').includes('pdf');
-                    const filename = a.path ? a.path.split('/').pop() : a.key;
-                    return (
-                      <button
-                        key={a.key}
-                        onClick={() => (isPdf ? openPreview(a.key) : undefined)}
-                        disabled={!isPdf}
-                        className="flex w-full items-center gap-2 px-1 py-2 text-left text-sm transition-colors enabled:hover:bg-accent/50 disabled:cursor-default"
-                        title={filename}
-                      >
-                        <FileText className="size-4 shrink-0 text-muted-foreground" />
-                        <span className="flex-1 truncate text-xs">{filename}</span>
-                        <Badge variant="secondary" className="font-normal">
-                          {a.contentType || 'file'}
-                        </Badge>
-                        {isPdf && <ExternalLink className="size-3 text-muted-foreground" />}
-                      </button>
-                    );
-                  })}
-                  {(attachments || []).length === 0 && (
-                    <div className="text-xs text-muted-foreground">{t('detail.noAttachments')}</div>
-                  )}
-                </div>
-              </Section>
-            </div>
-          </ScrollArea>
-        </TabsContent>
+                {fields.publication && fields.publication.length > 0 && (
+                  <Section title={t('detail.publication')}>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-3 gap-y-2">
+                      {fields.publication.map((name) =>
+                        name === 'publicationTitle' ? (
+                          <div key={name} className="col-span-2">
+                            <label>{t('detail.journal')}</label>
+                            <GlassSelect
+                              className="picker"
+                              label={t('detail.journal')}
+                              options={ALLOWED_PUBLICATION_TITLES.map((journal) => ({
+                                value: journal,
+                                label: journal === UNFILED ? t('common:unfiled') : journal,
+                              }))}
+                              value={draft.fields.publicationTitle || ''}
+                              onValueChange={(v) => setField('publicationTitle', v)}
+                              disabled={doiMissing || !canEdit}
+                              placeholder={
+                                doiMissing ? t('common:unfiled') : t('detail.selectJournal')
+                              }
+                            />
+                            {doiMissing && (
+                              <p className="field-note field-note--warning">
+                                {t('detail.doiMissingUnfiled')}
+                              </p>
+                            )}
+                          </div>
+                        ) : (
+                          <Field
+                            key={name}
+                            name={name}
+                            value={draft.fields[name]}
+                            onChange={(v) => setField(name, v)}
+                            readOnly={!canEdit}
+                          />
+                        ),
+                      )}
+                    </div>
+                  </Section>
+                )}
 
-        {pdfAttachments.length > 0 && (
-          <TabsContent value="pdf" className="min-h-0 flex-1 overflow-hidden p-3 pt-0">
-            <div className="flex h-full flex-col gap-2">
-              <div className="flex flex-wrap items-center gap-2">
-                <Label className="text-xs">PDF</Label>
-                <Select value={activePdfKey || ''} onValueChange={setActivePdfKey}>
-                  <SelectTrigger className="h-7 max-w-[200px] text-xs">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {pdfAttachments.map((a) => (
-                      <SelectItem key={a.key} value={a.key} className="text-xs">
-                        {a.path ? a.path.split('/').pop() : a.key}
-                      </SelectItem>
+                {fields.identifiers && fields.identifiers.length > 0 && (
+                  <Section title={t('detail.identifiers')}>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-3 gap-y-2">
+                      {fields.identifiers.map((name) =>
+                        name === 'DOI' ? (
+                          <div key={name} className="col-span-2">
+                            <label htmlFor={doiId}>
+                              {t(`field.${name}`, { defaultValue: name })}
+                            </label>
+                            <div className="doi-row">
+                              <MetadataInput
+                                id={doiId}
+                                href={fieldHref('DOI', draft.fields.DOI)}
+                                linkLabel={t('detail.jumpDoi')}
+                                value={draft.fields.DOI || ''}
+                                onValueChange={(nextValue) => setField('DOI', nextValue)}
+                                readOnly={!canEdit}
+                              />
+                              {canEdit && (
+                                <Action
+                                  size="sm"
+                                  className="doi-lookup"
+                                  onClick={triggerCrossref}
+                                  disabled={crossrefLoading || !(draft.fields.DOI || '').trim()}
+                                  title={t('crossref.resolveTitle')}
+                                >
+                                  {crossrefLoading ? (
+                                    <Loader2 className="size-3.5 animate-spin" />
+                                  ) : (
+                                    <Globe className="size-3.5" />
+                                  )}
+                                  <span>CrossRef</span>
+                                </Action>
+                              )}
+                            </div>
+                          </div>
+                        ) : (
+                          <Field
+                            key={name}
+                            name={name}
+                            value={draft.fields[name]}
+                            onChange={(v) => setField(name, v)}
+                            readOnly={!canEdit}
+                          />
+                        ),
+                      )}
+                    </div>
+                  </Section>
+                )}
+
+                {fields.abstract && fields.abstract.includes('abstractNote') && (
+                  <Section title={t('detail.abstract')}>
+                    <Field
+                      name="abstractNote"
+                      value={draft.fields.abstractNote}
+                      onChange={(v) => setField('abstractNote', v)}
+                      multiline
+                      readOnly={!canEdit}
+                    />
+                  </Section>
+                )}
+
+                {/* Creators */}
+                <Section
+                  title={t('detail.authors')}
+                  action={
+                    canEdit ? (
+                      <Action size="sm" onClick={addCreator}>
+                        <Plus className="size-3.5" /> {t('detail.addAuthor')}
+                      </Action>
+                    ) : null
+                  }
+                >
+                  <div className="space-y-2">
+                    {creatorsDraft.map((c, idx) => (
+                      <div key={idx} className="flex items-start gap-2">
+                        <div className="flex-1 grid grid-cols-2 gap-2">
+                          <MetadataInput
+                            placeholder={t('detail.lastName')}
+                            aria-label={`${t('calibrate.authorN', { n: idx + 1 })} · ${t('detail.lastName')}`}
+                            value={c.lastName || ''}
+                            onValueChange={(nextValue) =>
+                              setCreator(idx, { lastName: nextValue, fieldMode: 0 })
+                            }
+                            readOnly={!canEdit}
+                          />
+                          <MetadataInput
+                            placeholder={t('detail.firstName')}
+                            aria-label={`${t('calibrate.authorN', { n: idx + 1 })} · ${t('detail.firstName')}`}
+                            value={c.firstName || ''}
+                            onValueChange={(nextValue) =>
+                              setCreator(idx, { firstName: nextValue, fieldMode: 0 })
+                            }
+                            readOnly={!canEdit}
+                          />
+                          <div className="col-span-2">
+                            <GlassSelect
+                              className="picker"
+                              label={t('detail.authors')}
+                              options={CREATOR_TYPES.map((role) => ({ value: role, label: role }))}
+                              value={c.creatorType || 'author'}
+                              onValueChange={(v) => setCreator(idx, { creatorType: v })}
+                              disabled={!canEdit}
+                            />
+                          </div>
+                        </div>
+                        <div className="flex flex-col gap-0.5">
+                          <Action
+                            compact
+                            onClick={() => moveCreator(idx, -1)}
+                            disabled={idx === 0 || !canEdit}
+                            className="h-6 w-6"
+                            title={t('detail.moveUp')}
+                          >
+                            <ChevronUp className="size-3" />
+                          </Action>
+                          <Action
+                            compact
+                            onClick={() => moveCreator(idx, 1)}
+                            disabled={idx === creatorsDraft.length - 1 || !canEdit}
+                            className="h-6 w-6"
+                            title={t('detail.moveDown')}
+                          >
+                            <ChevronDown className="size-3" />
+                          </Action>
+                          <Action
+                            compact
+                            onClick={() => removeCreator(idx)}
+                            disabled={!canEdit}
+                            className="h-6 w-6"
+                            title={t('common:delete')}
+                          >
+                            <X className="size-3" />
+                          </Action>
+                        </div>
+                      </div>
                     ))}
-                  </SelectContent>
-                </Select>
+                    {creatorsDraft.length === 0 && <Notice>{t('detail.noAuthors')}</Notice>}
+                  </div>
+                </Section>
+
+                {fields.other && fields.other.length > 0 && (
+                  <Section title={t('detail.other')}>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-3 gap-y-2">
+                      {fields.other.map((name) => (
+                        <Field
+                          key={name}
+                          name={name}
+                          value={draft.fields[name]}
+                          onChange={(v) => setField(name, v)}
+                          multiline={name === 'extra'}
+                          readOnly={!canEdit}
+                        />
+                      ))}
+                    </div>
+                  </Section>
+                )}
+
+                {/* Attachments */}
+                <Section title={t('detail.attachments')}>
+                  <div className="attachment-list">
+                    {(attachments || []).map((a) => {
+                      const isPdf = (a.contentType || '').includes('pdf');
+                      const filename = a.path ? a.path.split('/').pop() : a.key;
+                      return (
+                        <GlassButtonGroupItem
+                          data-inline-action=""
+                          key={a.key}
+                          onClick={() => (isPdf ? openPreview(a.key) : undefined)}
+                          disabled={!isPdf}
+                          className="attachment-row"
+                          title={filename}
+                        >
+                          <FileText className="size-4 shrink-0" />
+                          <span className="attachment-name">{filename}</span>
+                          <Status variant="secondary">{a.contentType || 'file'}</Status>
+                          {isPdf && <ExternalLink className="size-3" />}
+                        </GlassButtonGroupItem>
+                      );
+                    })}
+                    {(attachments || []).length === 0 && (
+                      <Notice>{t('detail.noAttachments')}</Notice>
+                    )}
+                  </div>
+                </Section>
+              </div>
+            </div>
+          </section>
+        )}
+
+        {pdfAttachments.length > 0 && tab === 'pdf' && (
+          <section className="pdf-tab">
+            <div className="pdf-layout">
+              <div className="pdf-toolbar">
+                <label>PDF</label>
+                <GlassSelect
+                  className="picker"
+                  label={'PDF'}
+                  options={pdfAttachments.map((pdf) => ({
+                    value: pdf.key,
+                    label: pdf.path?.split('/').pop() || pdf.key,
+                  }))}
+                  value={activePdfKey || ''}
+                  onValueChange={setActivePdfKey}
+                />
                 {activePdfKey ? (
-                  <button
-                    type="button"
-                    onClick={openSignedPdf}
-                    className="ml-auto inline-flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground"
-                  >
+                  <Action size="sm" onClick={openSignedPdf} className="pdf-new-window">
                     <ExternalLink className="size-3" /> {t('detail.newWindow')}
-                  </button>
+                  </Action>
                 ) : null}
               </div>
               {signedPdfUrl ? (
@@ -1101,51 +966,40 @@ export const ItemDetail = memo(function ItemDetail({
                   key={signedPdfUrl}
                   src={signedPdfUrl}
                   title="PDF preview"
-                  className="w-full flex-1 rounded-sm border border-border/80 bg-muted/30"
+                  className="pdf-frame"
                 />
               ) : (
-                <div className="flex flex-1 items-center justify-center text-sm text-muted-foreground">
-                  {t('detail.noPdfPreview')}
-                </div>
+                <EmptyState icon={FileText} title={t('detail.noPdfPreview')} />
               )}
             </div>
-          </TabsContent>
+          </section>
         )}
 
-        {pdfAttachments.length > 0 && (
-          <TabsContent value="fulltext" className="min-h-0 flex-1 overflow-hidden mt-2">
-            <Suspense
-              fallback={
-                <div className="flex h-full items-center justify-center text-sm text-muted-foreground">
-                  {t('common:loadingDots')}
-                </div>
-              }
-            >
-              <FullTextView itemKey={item.key} hasPdf={pdfAttachments.length > 0} />
+        {pdfAttachments.length > 0 && tab === 'fulltext' && (
+          <section className="fulltext-tab">
+            <Suspense fallback={<Progress variant="message" className="flex-1" />}>
+              <FullTextView itemKey={item.key} fulltext={fulltext} />
             </Suspense>
-          </TabsContent>
+          </section>
         )}
-      </Tabs>
+      </div>
 
-      <ExportModal
-        open={exportOpen}
-        onOpenChange={setExportOpen}
-        format={exportFormat}
-        content={exportContent}
-      />
+      <CitationExport itemKey={itemKey} format={exportFormat} onChange={openExport} />
 
-      <AlertDialog open={canEdit && deleteOpen} onOpenChange={setDeleteOpen}>
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>{t('detail.deleteTitle')}</AlertDialogTitle>
-            <AlertDialogDescription>{t('detail.deleteDesc')}</AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel>{t('common:cancel')}</AlertDialogCancel>
-            <AlertDialogAction onClick={del}>{t('common:delete')}</AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
+      <GlassDialog alert open={canEdit && deleteOpen} onOpenChange={setDeleteOpen}>
+        <GlassDialogContent>
+          <header>
+            <GlassDialogTitle>{t('detail.deleteTitle')}</GlassDialogTitle>
+            <GlassDialogDescription>{t('detail.deleteDesc')}</GlassDialogDescription>
+          </header>
+          <GlassDialogFooter>
+            <GlassDialogClose>{t('common:cancel')}</GlassDialogClose>
+            <GlassDialogClose variant="destructive" onClick={del}>
+              {t('common:delete')}
+            </GlassDialogClose>
+          </GlassDialogFooter>
+        </GlassDialogContent>
+      </GlassDialog>
 
       <CalibratePanel
         open={canEdit && calibrateOpen}

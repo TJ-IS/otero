@@ -7,8 +7,8 @@ import { forceSimulation, forceManyBody, forceLink, forceCenter, forceCollide } 
 // Bubble radius scales with sqrt(paperCount) so *area* (not radius) tracks
 // paper count linearly, matching how humans perceive bubble size.
 const MIN_RADIUS = 6;
-const MAX_RADIUS = 72;
-const UNIFORM_RADIUS = 16;
+const MAX_RADIUS = 34;
+const UNIFORM_RADIUS = 18;
 // >1 pushes low/mid paperCount nodes down relative to the top end, so hub
 // authors balloon out while small nodes stay near MIN_RADIUS — exaggerates
 // the visual contrast instead of the strictly area-linear sqrt scaling.

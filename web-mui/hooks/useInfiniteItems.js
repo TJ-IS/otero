@@ -1,4 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { useBrowseHistory } from '@/components/browse-history';
+import { useAuth } from '@/contexts/AuthContext';
 import { api } from '@/api/client';
 
 /**
@@ -21,12 +23,32 @@ export function useInfiniteItems({
   pageSize = 100,
   version = 0,
   enabled = true,
+  restore,
 } = {}) {
-  const [items, setItems] = useState([]);
-  const [total, setTotal] = useState(0);
-  const [page, setPage] = useState(1);
-  const [totalPages, setTotalPages] = useState(0);
-  const [loading, setLoading] = useState(true);
+  const history = useBrowseHistory();
+  const { address, canEdit, ready } = useAuth();
+  const { type, journal, collection, search, year, yearFrom, yearTo } = filter;
+  const signature = JSON.stringify([
+    address,
+    canEdit,
+    type,
+    journal,
+    collection,
+    search,
+    year,
+    yearFrom,
+    yearTo,
+    sortField,
+    sortDir,
+    pageSize,
+  ]);
+  const initial = enabled && restore?.signature === signature ? restore : null;
+  const restoring = useRef(Boolean(initial));
+  const [items, setItems] = useState(initial?.items || []);
+  const [total, setTotal] = useState(initial?.total || 0);
+  const [page, setPage] = useState(initial?.page || 1);
+  const [totalPages, setTotalPages] = useState(initial?.totalPages || 0);
+  const [loading, setLoading] = useState(!initial);
   const [loadingMore, setLoadingMore] = useState(false);
   const [error, setError] = useState(null);
 
@@ -34,7 +56,27 @@ export function useInfiniteItems({
   const reqIdRef = useRef(0);
   const abortRef = useRef(null);
 
-  const { type, journal, collection, search, year, yearFrom, yearTo } = filter;
+  useEffect(() => {
+    const current = history.current;
+    if (!ready || loading || error || !enabled) return;
+    current.results = { signature, items, total, page, totalPages, sortField, sortDir };
+    return () => {
+      current.results = null;
+    };
+  }, [
+    history,
+    ready,
+    loading,
+    error,
+    enabled,
+    signature,
+    items,
+    total,
+    page,
+    totalPages,
+    sortField,
+    sortDir,
+  ]);
 
   const fetchPage = useCallback(
     async (pageNum, { append }) => {
@@ -42,6 +84,7 @@ export function useInfiniteItems({
       const controller = new AbortController();
       abortRef.current = controller;
       const reqId = ++reqIdRef.current;
+      setError(null);
       if (append) setLoadingMore(true);
       else setLoading(true);
       try {
@@ -80,7 +123,16 @@ export function useInfiniteItems({
 
   // Reset to page 1 on any filter/sort/version change.
   useEffect(() => {
+    if (!ready) return;
+    if (restoring.current) {
+      restoring.current = false;
+      return;
+    }
     if (!enabled) {
+      abortRef.current?.abort();
+      reqIdRef.current++;
+      setError(null);
+      setLoadingMore(false);
       setItems([]);
       setTotal(0);
       setTotalPages(0);
@@ -89,20 +141,7 @@ export function useInfiniteItems({
       return;
     }
     fetchPage(1, { append: false });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [
-    type,
-    journal,
-    collection,
-    search,
-    year,
-    yearFrom,
-    yearTo,
-    sortField,
-    sortDir,
-    version,
-    enabled,
-  ]);
+  }, [fetchPage, version, enabled, address, canEdit, ready]);
 
   useEffect(() => () => abortRef.current?.abort(), []);
 
@@ -113,5 +152,6 @@ export function useInfiniteItems({
     fetchPage(page + 1, { append: true });
   }, [loading, loadingMore, hasMore, page, fetchPage]);
 
-  return { items, total, loading, loadingMore, error, hasMore, loadMore };
+  const refresh = useCallback(() => fetchPage(1, { append: false }), [fetchPage]);
+  return { items, total, loading, loadingMore, error, hasMore, loadMore, refresh };
 }

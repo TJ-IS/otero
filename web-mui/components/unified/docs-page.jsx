@@ -1,17 +1,24 @@
 'use client';
 
+import { EmptyState } from '@/components/glass/data';
 import { OpenApiDocsPage } from '@/components/OpenApiDocsPage';
 import { AgentsMdPage } from '@/components/AgentsMdPage';
-import Box from '@mui/material/Box';
-import Typography from '@mui/material/Typography';
+import { FileQuestion } from 'lucide-react';
+import { useTranslation } from 'react-i18next';
 
 export function DocsPage({ path = [] }) {
+  const { t } = useTranslation('common');
   const route = path.join('/');
   if (route === 'api' || route === '') return <OpenApiDocsPage />;
   if (route === 'agents') return <AgentsMdPage />;
   return (
-    <Box sx={{ p: 6, textAlign: 'center' }}>
-      <Typography variant="h2">404</Typography>
-    </Box>
+    <div className="page">
+      <EmptyState
+        className="page-state"
+        icon={FileQuestion}
+        title={t('notFound.title')}
+        description={t('notFound.body')}
+      />
+    </div>
   );
 }

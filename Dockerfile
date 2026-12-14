@@ -13,8 +13,9 @@ FROM node:22-alpine AS web-build
 WORKDIR /app/web-mui
 COPY --from=web-deps /app/web-mui/node_modules ./node_modules
 COPY web-mui/ ./
+COPY scripts/check-glass.mjs /app/scripts/
 ENV NEXT_TELEMETRY_DISABLED=1
-RUN npm run build:workbench-css && npm run build
+RUN npm run check:ui && npm run build
 
 FROM golang:1.26-alpine AS go-build
 ARG GOPROXY=https://proxy.golang.org,direct

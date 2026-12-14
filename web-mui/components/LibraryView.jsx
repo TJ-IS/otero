@@ -1,29 +1,28 @@
 'use client';
 
+import {
+  GlassDialog,
+  GlassDialogContent,
+  GlassDialogClose,
+  GlassDialogTitle,
+  GlassDialogDescription,
+  GlassDialogFooter,
+} from '@/components/liquid-glass/glass-dialog';
+import { toast } from '@/components/liquid-glass/glass-toast';
 import { useState, useCallback, useRef, useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useSearchParams } from '@/lib/router';
 import { usePageMeta } from '@/hooks/usePageMeta';
 import { websiteJsonLd } from '@/lib/seo';
-import {
-  AlertDialog,
-  AlertDialogContent,
-  AlertDialogHeader,
-  AlertDialogFooter,
-  AlertDialogTitle,
-  AlertDialogDescription,
-  AlertDialogAction,
-  AlertDialogCancel,
-} from '@/components/ui/alert-dialog';
-import { toast } from '@/components/ui/sonner';
 import { ItemTable } from '@/components/ItemTable';
 import { LibraryList } from '@/components/LibraryList';
 import { ItemDetail } from '@/components/ItemDetail';
 import { LibraryToolbar } from '@/components/LibraryToolbar';
 import { LibraryWorkbench } from '@/components/LibraryWorkbench';
-import { ItemDetailDialog } from '@/components/ItemDetailDialog';
+import { ArticleInspector } from '@/components/ArticleInspector';
 import { ITEM_TYPE_LABELS } from '@/lib/items';
 import { useAuth } from '@/contexts/AuthContext';
+import { useBrowseReturn } from './browse-history';
 import { useIsMobile } from '@/hooks/useMediaQuery';
 
 function parseYearParam(value) {
@@ -36,10 +35,11 @@ function parseYearParam(value) {
 
 export function LibraryView() {
   const { t } = useTranslation(['library', 'common']);
-  const { canEdit, ready: authReady } = useAuth();
+  const { canEdit } = useAuth();
   const isMobile = useIsMobile();
   const [searchParams, setSearchParams] = useSearchParams();
-  const [viewMode, setViewMode] = useState('list');
+  const point = useBrowseReturn();
+  const [viewMode, setViewMode] = useState(point?.table ? 'table' : 'list');
 
   usePageMeta({
     title: t('common:seo.libraryTitle'),
@@ -47,22 +47,28 @@ export function LibraryView() {
     canonicalPath: '/library',
     jsonLd: websiteJsonLd(),
   });
+
   const [filter, setFilter] = useState(() => ({
     type: null,
     journal: searchParams.get('journal') || null,
-    collection: null,
-    search: null,
+    collection: searchParams.get('collection') || null,
+    search: searchParams.get('search') || null,
     year: parseYearParam(searchParams.get('year')),
   }));
-  const initialItemKey = searchParams.get('item');
+  const initialItemKey = point?.key || searchParams.get('item');
   const requestedItemKey = /^[a-z0-9]{8}$/i.test(initialItemKey || '') ? initialItemKey : null;
   const [selectedKey, setSelectedKey] = useState(requestedItemKey);
   const [itemsVersion, setItemsVersion] = useState(0);
   const [journalsVersion, setJournalsVersion] = useState(0);
+  const shouldPreview = useRef(!requestedItemKey);
   const [tableStatus, setTableStatus] = useState({ total: 0, loading: true });
-
   const [detailOpen, setDetailOpen] = useState(Boolean(requestedItemKey));
   const [detailDirty, setDetailDirty] = useState(false);
+  const editingDraft = useRef(false);
+  const trackDraft = useCallback((dirty) => {
+    editingDraft.current = dirty;
+    setDetailDirty(dirty);
+  }, []);
   const [confirmSwitchTarget, setConfirmSwitchTarget] = useState(null);
 
   useEffect(() => {
@@ -81,47 +87,69 @@ export function LibraryView() {
     } catch {}
   }, []);
 
-  const refreshItems = useCallback(() => setItemsVersion((v) => v + 1), []);
-  const refreshSidebar = useCallback(() => setJournalsVersion((v) => v + 1), []);
-
-  // The first query can run before the stored wallet session is restored.
-  // Refetch once auth is ready so editors see the full library, not the
-  // anonymous Basket-only view.
-  useEffect(() => {
-    if (authReady) refreshItems();
-  }, [authReady, canEdit, refreshItems]);
+  const refreshItems = useCallback(() => setItemsVersion((version) => version + 1), []);
+  const refreshSidebar = useCallback(() => setJournalsVersion((version) => version + 1), []);
 
   useEffect(() => {
     const urlYear = parseYearParam(searchParams.get('year'));
-    setFilter((prev) => (prev.year === urlYear ? prev : { ...prev, year: urlYear }));
+    const journal = searchParams.get('journal') || null;
+    const search = searchParams.get('search') || null;
+    const collection = searchParams.get('collection') || null;
+    setFilter((previous) =>
+      previous.year === urlYear &&
+      previous.journal === journal &&
+      previous.search === search &&
+      previous.collection === collection
+        ? previous
+        : { ...previous, year: urlYear, journal, search, collection },
+    );
   }, [searchParams]);
 
   const onFilterChange = useCallback(
     (next) => {
-      setFilter((prev) => ({ ...prev, ...next }));
-      if ('year' in next) {
-        const nextParams = new URLSearchParams(searchParams);
-        if (next.year) nextParams.set('year', String(next.year));
-        else nextParams.delete('year');
-        setSearchParams(nextParams, { replace: true });
+      if (Object.entries(next).every(([field, value]) => filter[field] === value)) return;
+      if (detailDirty) {
+        toast.warning(t('common:unsavedChangesToast'));
+        return;
       }
+      shouldPreview.current = true;
+      document.getElementById('library-items')?.scrollTo(0, 0);
+      setFilter((previous) => ({ ...previous, ...next }));
+      const nextParams = new URLSearchParams(searchParams);
+      nextParams.delete('item');
+      for (const field of ['year', 'journal', 'search', 'collection']) {
+        if (field in next) {
+          if (next[field]) nextParams.set(field, next[field]);
+          else nextParams.delete(field);
+        }
+      }
+      if (nextParams.toString() !== searchParams.toString()) setSearchParams(nextParams);
       setSelectedKey(null);
       setDetailOpen(false);
     },
-    [searchParams, setSearchParams],
+    [filter, searchParams, setSearchParams, detailDirty, t],
   );
 
-  const onSearch = useCallback((search) => {
-    setFilter((prev) => ({ ...prev, search: search || null }));
-    setSelectedKey(null);
-    setDetailOpen(false);
+  const onSearch = useCallback(
+    (search) => onFilterChange({ search: search || null }),
+    [onFilterChange],
+  );
+
+  const selectItem = useCallback((key) => {
+    setSelectedKey(key);
+    setDetailOpen(Boolean(key));
+    const url = new URL(window.location.href);
+    if (key) url.searchParams.set('item', key);
+    else url.searchParams.delete('item');
+    if (url.href !== window.location.href) window.history.replaceState(null, '', url);
   }, []);
 
   const onImported = useCallback(
-    (result) => {
+    (result, toastId) => {
       toast.success(
         t('import.success', { title: result.parent?.fields?.title || t('import.unrecognized') }),
         {
+          id: toastId,
           description: t('import.type', {
             type: ITEM_TYPE_LABELS[result.parent?.itemType] || result.parent?.itemType || '—',
           }),
@@ -129,22 +157,18 @@ export function LibraryView() {
       );
       refreshItems();
       refreshSidebar();
-      if (result.parent?.key) {
-        setSelectedKey(result.parent.key);
-        setDetailOpen(true);
-      }
+      if (result.parent?.key && !editingDraft.current) selectItem(result.parent.key);
     },
-    [refreshItems, refreshSidebar, t],
+    [refreshItems, refreshSidebar, selectItem, t],
   );
 
   const onItemDeleted = useCallback(() => {
-    setSelectedKey(null);
-    setDetailDirty(false);
-    setDetailOpen(false);
+    selectItem(null);
+    trackDraft(false);
     refreshItems();
     refreshSidebar();
     toast.success(t('itemDeleted'));
-  }, [refreshItems, refreshSidebar, t]);
+  }, [refreshItems, refreshSidebar, selectItem, trackDraft, t]);
 
   const onSelect = useCallback(
     (key) => {
@@ -153,37 +177,41 @@ export function LibraryView() {
         setConfirmSwitchTarget(key);
         return;
       }
-      setSelectedKey(key);
-      setDetailOpen(true);
+      selectItem(key);
     },
-    [selectedKey, detailDirty],
+    [selectedKey, detailDirty, selectItem],
   );
 
   const confirmSwitch = useCallback(() => {
     if (confirmSwitchTarget) {
-      setDetailDirty(false);
-      setSelectedKey(confirmSwitchTarget);
-      setDetailOpen(true);
+      trackDraft(false);
+      selectItem(confirmSwitchTarget);
       setConfirmSwitchTarget(null);
     }
-  }, [confirmSwitchTarget]);
+  }, [confirmSwitchTarget, selectItem, trackDraft]);
+
+  const reportResults = useCallback(({ total, loading, firstKey }) => {
+    setTableStatus({ total, loading });
+    if (!loading && firstKey && shouldPreview.current) {
+      shouldPreview.current = false;
+      if (window.matchMedia('(min-width: 768px)').matches) {
+        setSelectedKey(firstKey);
+        setDetailOpen(true);
+      }
+    }
+  }, []);
 
   const fileInputRef = useRef(null);
 
   useEffect(() => {
-    const handleKeyDown = (e) => {
-      if ((e.ctrlKey || e.metaKey) && e.key === 'i') {
-        e.preventDefault();
+    const handleKeyDown = (event) => {
+      if ((event.ctrlKey || event.metaKey) && event.key === 'i') {
+        event.preventDefault();
         if (!canEdit) {
           toast.error(t('common:connectWhitelistFirst'));
           return;
         }
-        fileInputRef.current?.click();
-      }
-      if (e.key === 'Escape' && detailOpen) {
-        if (detailDirty) return;
-        setDetailOpen(false);
-        setSelectedKey(null);
+        if (!detailDirty) fileInputRef.current?.click();
       }
     };
 
@@ -192,9 +220,10 @@ export function LibraryView() {
   }, [detailOpen, detailDirty, canEdit, t]);
 
   return (
-    <div className="relative flex h-[calc(100dvh-58px)] w-full flex-col overflow-hidden bg-background md:h-[calc(100dvh-68px)]">
-      <div className="mx-auto flex min-h-0 w-full max-w-page flex-1 flex-col overflow-hidden px-4 sm:px-6 lg:px-8">
+    <div className="browser library" data-view={effectiveView} data-inspecting={detailOpen}>
+      <div className="browser-column">
         <LibraryToolbar
+          locked={detailDirty}
           filter={filter}
           onImported={onImported}
           refreshItems={refreshItems}
@@ -212,69 +241,78 @@ export function LibraryView() {
             <LibraryWorkbench
               filter={filter}
               onFilterChange={onFilterChange}
+              onImport={() => fileInputRef.current?.click()}
               onItemCreated={(item) => onImported({ parent: item })}
             />
           }
         />
-        {effectiveView === 'table' ? (
-          <ItemTable
-            filter={filter}
-            version={itemsVersion}
-            selectedKey={selectedKey}
-            onSelect={onSelect}
-            onStatusChange={setTableStatus}
-          />
-        ) : (
-          <LibraryList
-            filter={filter}
-            version={itemsVersion}
-            selectedKey={selectedKey}
-            onSelect={onSelect}
-            onStatusChange={setTableStatus}
-          />
-        )}
-      </div>
 
-      <ItemDetailDialog
+        <div className="library-results" id="library-items">
+          {effectiveView === 'table' ? (
+            <ItemTable
+              filter={filter}
+              version={itemsVersion}
+              restore={point?.results}
+              selectedKey={selectedKey}
+              onSelect={onSelect}
+              onStatusChange={reportResults}
+            />
+          ) : (
+            <LibraryList
+              filter={filter}
+              version={itemsVersion}
+              restore={point?.results}
+              selectedKey={selectedKey}
+              onSelect={onSelect}
+              onStatusChange={reportResults}
+            />
+          )}
+        </div>
+      </div>
+      <ArticleInspector
+        inline
         open={detailOpen && !!selectedKey}
+        hasResults={!tableStatus.loading && tableStatus.total > 0}
         onClose={() => {
           if (detailDirty) {
-            toast.message(t('common:unsavedChangesToast'), {
+            toast.info(t('common:unsavedChangesToast'), {
               description: t('common:unsavedCloseDesc'),
             });
             return;
           }
-          setDetailOpen(false);
-          setSelectedKey(null);
+          selectItem(null);
         }}
       >
         <ItemDetail
+          key={selectedKey}
           itemKey={selectedKey}
+          initialAbstractOpen={point?.key === selectedKey && point?.abstractOpen}
           onDeleted={onItemDeleted}
           onChanged={refreshItems}
-          onDirtyChange={setDetailDirty}
+          onDirtyChange={trackDraft}
         />
-      </ItemDetailDialog>
+      </ArticleInspector>
 
-      <AlertDialog
-        open={!!confirmSwitchTarget}
+      <GlassDialog
+        alert
+        open={Boolean(confirmSwitchTarget)}
         onOpenChange={(open) => {
           if (!open) setConfirmSwitchTarget(null);
         }}
       >
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>{t('common:unsavedSwitchTitle')}</AlertDialogTitle>
-            <AlertDialogDescription>{t('common:unsavedSwitchDesc')}</AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel>{t('common:continueEditing')}</AlertDialogCancel>
-            <AlertDialogAction onClick={confirmSwitch}>
+        <GlassDialogContent>
+          <header>
+            <GlassDialogTitle>{t('common:unsavedSwitchTitle')}</GlassDialogTitle>
+            <GlassDialogDescription>{t('common:unsavedSwitchDesc')}</GlassDialogDescription>
+          </header>
+          <GlassDialogFooter>
+            <GlassDialogClose>{t('common:continueEditing')}</GlassDialogClose>
+            <GlassDialogClose variant="destructive" onClick={confirmSwitch}>
               {t('common:discardAndSwitch')}
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
+            </GlassDialogClose>
+          </GlassDialogFooter>
+        </GlassDialogContent>
+      </GlassDialog>
     </div>
   );
 }

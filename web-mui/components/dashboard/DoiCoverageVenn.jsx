@@ -1,12 +1,13 @@
+import { GlassButtonGroupItem } from '@/components/liquid-glass/glass-button-group';
+import { CoverageBar } from '@/components/glass/data';
 import { useId, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ExternalLink } from 'lucide-react';
-import { Button } from '@/components/ui/button';
 import { MissingDoisModal } from '@/components/dashboard/MissingDoisModal';
 
 const TARGET_FILL = 'hsl(var(--chart-1))';
 const COLLECTED_FILL = 'hsl(var(--chart-2))';
-const INTERSECTION_FILL = 'hsl(var(--chart-good))';
+const INTERSECTION_FILL = 'hsl(var(--chart-8))';
 
 function formatCount(n, lng) {
   return Number(n || 0).toLocaleString(lng || 'zh-CN');
@@ -169,8 +170,8 @@ export function DoiCoverageVenn({ data }) {
   const canOpenMissing = (data.targetOnly || 0) > 0;
 
   return (
-    <div className="grid gap-6 lg:grid-cols-[minmax(0,1.15fr)_minmax(0,0.85fr)] lg:items-center">
-      <div className="relative mx-auto w-full max-w-lg">
+    <div className="coverage-summary">
+      <div className="coverage-diagram">
         <svg
           viewBox={`0 0 ${layout.width} ${layout.height}`}
           className="mx-auto h-auto w-full"
@@ -236,7 +237,7 @@ export function DoiCoverageVenn({ data }) {
               cy={layout.cy}
               r={layout.right.r}
               fill={INTERSECTION_FILL}
-              fillOpacity={0.55}
+              fillOpacity={0.35}
             />
           </g>
 
@@ -282,7 +283,7 @@ export function DoiCoverageVenn({ data }) {
           </text>
         </svg>
 
-        <div className="mt-2 flex items-center justify-between gap-4 px-1 text-xs text-muted-foreground">
+        <div className="muted mt-2 flex items-center justify-between gap-4 px-1 text-[11px]">
           <span className="inline-flex items-center gap-1.5">
             <span className="size-2 shrink-0 rounded-full" style={{ background: TARGET_FILL }} />
             {t('venn.targetList')}
@@ -294,22 +295,17 @@ export function DoiCoverageVenn({ data }) {
         </div>
       </div>
 
-      <div className="space-y-4">
+      <div className="coverage-totals">
         <div>
           <div className="mb-1.5 flex items-baseline justify-between gap-3">
             <p className="text-sm font-medium">{t('venn.coverageRate')}</p>
             <p className="text-2xl font-semibold tabular-nums tracking-tight">
               {data.coveragePct}
-              <span className="ml-0.5 text-sm font-medium text-muted-foreground">%</span>
+              <span className="muted ml-0.5 text-[12px] font-medium">%</span>
             </p>
           </div>
-          <div className="h-2 overflow-hidden rounded-full bg-muted">
-            <div
-              className="motion-progress h-full origin-left rounded-full bg-[hsl(var(--chart-good))]"
-              style={{ transform: `scaleX(${Math.min(100, data.coveragePct) / 100})` }}
-            />
-          </div>
-          <p className="mt-1.5 text-xs text-muted-foreground">
+          <CoverageBar value={data.coveragePct} />
+          <p className="muted mt-1.5 text-[11px]">
             {t('venn.collectedOfTarget', {
               intersection: formatCount(data.intersection, lng),
               target: formatCount(data.targetTotal, lng),
@@ -317,34 +313,17 @@ export function DoiCoverageVenn({ data }) {
           </p>
         </div>
 
-        <ul className="divide-y border border-border/80">
+        <ul className="list">
           {regions.map((r) => {
             const active = hover === r.id;
             const isAction = r.actionable && canOpenMissing;
             return (
               <li key={r.id}>
                 <div
-                  className={`flex w-full items-start gap-3 px-3 py-2.5 text-left transition-colors ${
-                    isAction
-                      ? 'cursor-pointer hover:bg-muted/50 active:scale-[0.995]'
-                      : 'cursor-default'
-                  }`}
-                  style={{ background: active ? 'hsl(var(--muted) / 0.55)' : undefined }}
+                  className="list-row items-start"
+                  data-selected={active || undefined}
                   onMouseEnter={() => setHover(r.id)}
                   onMouseLeave={() => setHover(null)}
-                  onClick={isAction ? () => setMissingOpen(true) : undefined}
-                  onKeyDown={
-                    isAction
-                      ? (e) => {
-                          if (e.key === 'Enter' || e.key === ' ') {
-                            e.preventDefault();
-                            setMissingOpen(true);
-                          }
-                        }
-                      : undefined
-                  }
-                  role={isAction ? 'button' : undefined}
-                  tabIndex={isAction ? 0 : undefined}
                 >
                   <span
                     className="mt-1 size-2.5 shrink-0 rounded-full"
@@ -357,13 +336,11 @@ export function DoiCoverageVenn({ data }) {
                         {formatCount(counts[r.id], lng)}
                       </p>
                     </div>
-                    <p className="text-xs text-muted-foreground">{r.hint}</p>
+                    <p className="muted text-[11px]">{r.hint}</p>
                     {isAction ? (
-                      <Button
-                        type="button"
-                        variant="link"
-                        size="sm"
-                        className="mt-1 h-auto px-0 text-xs"
+                      <GlassButtonGroupItem
+                        data-inline-action=""
+                        className="inline-link mt-1 text-[11px]"
                         onClick={(e) => {
                           e.stopPropagation();
                           setMissingOpen(true);
@@ -371,7 +348,7 @@ export function DoiCoverageVenn({ data }) {
                       >
                         {t('venn.viewMissing')}
                         <ExternalLink className="size-3" />
-                      </Button>
+                      </GlassButtonGroupItem>
                     ) : null}
                   </div>
                 </div>

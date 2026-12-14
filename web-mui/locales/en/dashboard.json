@@ -30,7 +30,7 @@
     "parseDonePct": "{{pct}}% parsed",
     "merkleLeaves": "{{count}} DOI leaves",
     "coverageTitle": "AIS Basket coverage",
-    "coverageDesc": "Left: target_dois.txt target list; right: DOIs in the library. Overlap = collected. Click \"Missing from target\" for the DOI list.",
+    "coverageDesc": "DOIs in the target list matched against the library.",
     "typeDistTitle": "Item type distribution",
     "typeDistDesc": "Item counts by literature type",
     "fulltextTitle": "Full-text parse status",
@@ -38,7 +38,7 @@
     "fulltextFailed429": "· {{count}} failures are all rate-limited (429)"
   },
   "venn": {
-    "targetMissing": "Missing from target",
+    "targetMissing": "Missing from library",
     "targetMissingHint": "In AIS Basket target list, not yet in library",
     "collected": "Collected",
     "collectedHint": "Intersection of target list and library",
@@ -69,7 +69,7 @@
   },
   "basket": {
     "title": "AIS Basket coverage by journal",
-    "desc": "Collection progress after attributing the target list by journal. Click a row for yearly gaps; click Missing for DOI lists. Journal/year for missing DOIs are inferred heuristically; unrecognized go to \"Unrecognized\".",
+    "desc": "Expand a journal for yearly coverage. Select a missing count to see the DOIs. Journal and year are inferred for missing entries.",
     "unrecognized": "Unrecognized",
     "colJournal": "Journal",
     "colTarget": "Target",
@@ -77,14 +77,14 @@
     "colMissing": "Missing",
     "colCoverage": "Coverage",
     "view": "View",
-    "yearBreakdown": "Yearly target / collected / missing (only DOIs with inferred year; click missing bars to drill down)",
+    "yearBreakdown": "Includes DOIs with a known year. Select a missing bar to view the list.",
     "allMissing": "All missing {{count}}",
     "noYearSplit": "No yearly breakdown for this journal",
     "clickJournal": "Click a journal name above for yearly coverage"
   },
   "journals": {
     "countTitle": "Items per journal",
-    "countDesc": "AIS Senior Scholars' Basket (11 journals) + Unfiled items",
+    "countDesc": "Select a journal to browse its papers in the library.",
     "colJournal": "Journal",
     "colCount": "Items",
     "trendTitle": "Yearly publication trends by journal",
@@ -107,13 +107,13 @@
     "stats": "Stats",
     "backToGraph": "Back to network",
     "loadingStats": "Loading author stats…",
-    "authorTotal": "{{count}} authors (author role)",
-    "topAuthors": "Top 25 productive authors",
-    "topAuthorsDesc": "Ranked by authored papers; click to open author page",
+    "authorTotal": "{{count}} authors",
+    "topAuthors": "Top 25 authors by paper count",
+    "topAuthorsDesc": "Select a name to view the author’s papers.",
     "colScholar": "Scholar",
     "colPapers": "Papers",
     "rolesTitle": "Creator roles",
-    "rolesDesc": "itemCreators role distribution",
+    "rolesDesc": "Contributions by role",
     "role": {
       "author": "Author",
       "editor": "Editor",
@@ -156,6 +156,7 @@
       "weightedDegree": "Tie strength",
       "betweenness": "Bridging"
     },
+    "filters": "Network filters",
     "resetFilters": "Reset filters",
     "truncatedNote": "{{eligible}} scholars match; analyzing the top {{shown}} by papers. Raise min papers for a complete network.",
     "loadFailed": "Failed to load co-authorship network",
@@ -163,7 +164,6 @@
     "emptyHint": "Widen the year range or lower min papers / co-paper thresholds.",
     "updating": "Updating network…",
     "computing": "Computing collaboration network",
-    "computingHint": "Computing communities and network metrics…",
     "yearInvalid": "Year must be a 4-digit number between 1500–2099",
     "yearOrder": "Start year cannot be after end year",
     "layouting": "Laying out network…",
@@ -192,6 +192,8 @@
     "graphAria": "Co-authorship network with {{nodes}} authors and {{edges}} ties"
   },
   "merkle": {
+    "verify": "Verify DOI",
+    "copyRoot": "Copy root hash",
     "queryFailed": "Query failed: {{message}}",
     "rebuilt": "Merkle Tree rebuilt",
     "rebuildFailed": "Rebuild failed: {{message}}",

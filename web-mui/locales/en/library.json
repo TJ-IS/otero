@@ -10,8 +10,12 @@
     "label": "Search",
     "page": "Search page",
     "failed": "Search failed: {{message}}",
-    "emptyPrompt": "Enter keywords to search literature",
-    "emptyHint": "Matches title, abstract, journal, DOI, authors, and parsed full text",
+    "heading": "Search Literature",
+    "prompt": "Search titles, authors, DOI or full text",
+    "journalPrompt": "Journal name or abbreviation",
+    "articles": "Articles",
+    "fullTextAction": "Search all articles and full text",
+    "noJournals": "No matching journals",
     "noResults": "No items found for \"{{query}}\"",
     "foundApprox": "About",
     "results": "results",
@@ -47,6 +51,10 @@
     "admin": "Admin"
   },
   "table": {
+    "slide": "Slide to parse {{count}} items",
+    "retrySlide": "Slide to retry {{count}} items",
+    "batchDone": "Request complete",
+    "batchPending": "Submitting…",
     "title": "Title",
     "dateModified": "Last modified",
     "year": "Year",
@@ -71,6 +79,7 @@
     "batchSuccess": "Batch parse: {{summary}} (submitting to MinerU in background)",
     "batchInfo": "Batch parse: {{summary}}",
     "batchFailed": "Batch parse failed: {{message}}",
+    "empty": "No papers in the library yet",
     "emptyFiltered": "No matching items. Try adjusting filters.",
     "emptyImport": "No items yet. Import a PDF from the header to start."
   },

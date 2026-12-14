@@ -1,33 +1,15 @@
 'use client';
 
+import { GlassToaster } from '@/components/liquid-glass/glass-toast';
 import { useEffect } from 'react';
 import { usePathname } from 'next/navigation';
-import i18n from '@/i18n';
+import '@/i18n';
 import { AuthProvider } from '@/contexts/AuthContext';
-import { Toaster } from '@/components/ui/sonner';
 import { LocaleProvider } from '@/components/locale-context';
 import { PageActionsProvider } from '@/components/page-actions';
+import { BrowseHistoryProvider } from './browse-history';
 import { api } from '@/api/client';
 import { normalizeLocale } from '@/lib/locales';
-
-function ThemeClassSync() {
-  useEffect(() => {
-    const root = document.documentElement;
-    const sync = () => {
-      const dark = root.dataset.muiColorScheme === 'dark';
-      root.classList.toggle('dark', dark);
-      root.style.colorScheme = dark ? 'dark' : 'light';
-    };
-    sync();
-    const observer = new MutationObserver(sync);
-    observer.observe(root, {
-      attributes: true,
-      attributeFilter: ['data-mui-color-scheme'],
-    });
-    return () => observer.disconnect();
-  }, []);
-  return null;
-}
 
 function ScrollRestore() {
   const pathname = usePathname();
@@ -58,11 +40,10 @@ export function AppProviders({ locale, children }) {
     <LocaleProvider locale={normalizeLocale(locale)}>
       <AuthProvider>
         <PageActionsProvider>
-          <ThemeClassSync />
           <ScrollRestore />
           <ActivityBeacon />
-          {children}
-          <Toaster />
+          <BrowseHistoryProvider>{children}</BrowseHistoryProvider>
+          <GlassToaster align="center" />
         </PageActionsProvider>
       </AuthProvider>
     </LocaleProvider>

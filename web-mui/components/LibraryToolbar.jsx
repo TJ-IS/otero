@@ -1,34 +1,39 @@
+import {
+  GlassPopover,
+  GlassPopoverTrigger,
+  GlassPopoverContent,
+  GlassPopoverTitle,
+} from './liquid-glass/glass-popover';
+import { PageActions } from './page-actions';
+import { Action, GlassInput, QueryField, OptionsMenu } from '@/components/glass/actions';
+import { GlassSelect } from '@/components/liquid-glass/glass-select';
+import {
+  GlassDialog,
+  GlassDialogContent,
+  GlassDialogClose,
+  GlassDialogTitle,
+  GlassDialogDescription,
+  GlassDialogFooter,
+} from '@/components/liquid-glass/glass-dialog';
+import { GlassTabs } from '@/components/liquid-glass/glass-tabs';
+import { toast } from '@/components/liquid-glass/glass-toast';
+import { GlassSlideToConfirm } from '@/components/liquid-glass/glass-slide-to-confirm';
 import { memo, useCallback, useEffect, useRef, useState } from 'react';
+import { useIsMobile } from '@/hooks/useMediaQuery';
 import { useNavigate } from '@/lib/router';
 import { useTranslation } from 'react-i18next';
-import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
 import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuLabel,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from '@/components/ui/dropdown-menu';
-import {
-  Check,
-  ChevronDown,
-  Upload,
   RefreshCw,
-  Search,
   X,
   ListChecks,
   Sparkles,
-  Loader2,
   List as ListIcon,
   Table2,
+  ListFilter,
+  Ellipsis,
 } from 'lucide-react';
-import ToggleButton from '@mui/material/ToggleButton';
-import ToggleButtonGroup from '@mui/material/ToggleButtonGroup';
 import { api } from '@/api/client';
-import { toast } from '@/components/ui/sonner';
-import { ITEM_TYPE_LABELS, UNFILED, filterTitle } from '@/lib/items';
+import { UNFILED, filterTitle } from '@/lib/items';
 import { MineruTaskLog } from './MineruTaskLog';
 import { useAuth } from '../contexts/AuthContext';
 import { useAsync } from '@/hooks/useAsync';
@@ -37,71 +42,112 @@ function displayJournalName(name, t) {
   return name === UNFILED ? t('unfiled', { ns: 'common' }) : name;
 }
 
-const JournalPicker = memo(function JournalPicker({ filter, onFilterChange, version }) {
+const JournalPicker = memo(function JournalPicker({ locked, filter, onFilterChange, version }) {
   const { t } = useTranslation(['library', 'common']);
   const { canEdit } = useAuth();
   const { data: journals } = useAsync((signal) => api.listJournals({ signal }), [version, canEdit]);
-  const current = filter?.journal;
-  const label = current ? displayJournalName(current, t) : t('journals.all');
-
-  const select = (value) => {
-    if (current === value) return;
-    onFilterChange({ type: null, journal: value, collection: null });
-  };
+  const current = filter?.journal || '';
+  const items = [
+    { value: '', label: t('journals.all') },
+    ...(journals || []).map((journal) => ({
+      value: journal.name,
+      label: `${displayJournalName(journal.name, t)} · ${journal.itemCount}`,
+    })),
+  ];
 
   return (
-    <DropdownMenu>
-      <DropdownMenuTrigger asChild>
-        <Button
-          variant="outline"
-          size="sm"
-          className="h-9 max-w-[14rem] shrink-0 justify-between gap-1.5 font-normal sm:max-w-[18rem]"
-        >
-          <span className="truncate">{label}</span>
-          <ChevronDown className="size-3.5 shrink-0 text-muted-foreground" />
-        </Button>
-      </DropdownMenuTrigger>
-      <DropdownMenuContent align="start" className="w-80">
-        <DropdownMenuLabel className="flex items-center justify-between text-xs font-medium text-muted-foreground">
-          <span>{t('journals.heading')}</span>
-          {journals?.length ? (
-            <span className="font-mono tabular-nums">{journals.length}</span>
-          ) : null}
-        </DropdownMenuLabel>
-        <DropdownMenuSeparator />
-        <DropdownMenuItem onClick={() => select(null)} className="justify-between">
-          <span>{t('journals.all')}</span>
-          {!current ? <Check className="size-3.5 text-brand" /> : null}
-        </DropdownMenuItem>
-        {(journals || []).length === 0 ? (
-          <div className="px-2 py-2 text-xs text-muted-foreground">{t('journals.empty')}</div>
-        ) : (
-          (journals || []).map((journal) => (
-            <DropdownMenuItem
-              key={journal.name}
-              onClick={() => select(journal.name)}
-              className="justify-between gap-3"
-            >
-              <span className="min-w-0 truncate">{displayJournalName(journal.name, t)}</span>
-              <span className="flex shrink-0 items-center gap-2">
-                <span className="font-mono text-[11px] tabular-nums text-muted-foreground">
-                  {journal.itemCount}
-                </span>
-                {current === journal.name ? <Check className="size-3.5 text-brand" /> : null}
-              </span>
-            </DropdownMenuItem>
-          ))
-        )}
-      </DropdownMenuContent>
-    </DropdownMenu>
+    <GlassSelect
+      disabled={locked}
+      className="picker library-journal"
+      label={t('journals.heading')}
+      value={current}
+      options={items}
+      onValueChange={(value) =>
+        onFilterChange({ type: null, journal: value || null, collection: null })
+      }
+    />
   );
 });
 
-/**
- * Page-level heading and controls for the library. This is page content, not a
- * second header bar: the title identifies where you are, the row below acts.
- */
+function LibraryFilters({ filter, onFilterChange, locked, journalsVersion }) {
+  const { t } = useTranslation(['library', 'common']);
+  const [open, setOpen] = useState(false);
+  const [journal, setJournal] = useState(null);
+  const [year, setYear] = useState('');
+  const valid = !year || (/^\d{4}$/.test(year) && Number(year) >= 1500 && Number(year) <= 2099);
+  function apply(next) {
+    onFilterChange({ ...next, ...(next.journal ? { collection: null } : {}) });
+    setOpen(false);
+  }
+  return (
+    <GlassPopover
+      open={open}
+      tempo="quick"
+      onOpenChange={(next) => {
+        if (next) {
+          setJournal(filter.journal);
+          setYear(String(filter.year || ''));
+        }
+        setOpen(next);
+      }}
+    >
+      <GlassPopoverTrigger
+        disabled={locked}
+        className="filter-trigger"
+        aria-label={t('common:filters')}
+        title={t('common:filters')}
+      >
+        <ListFilter size={18} />
+      </GlassPopoverTrigger>
+      <GlassPopoverContent className="library-filters" over="edge" align="end" sideOffset={8}>
+        <GlassPopoverTitle>{t('common:filters')}</GlassPopoverTitle>
+        <form
+          onSubmit={(event) => {
+            event.preventDefault();
+            if (valid) apply({ journal, year: year ? Number(year) : null });
+          }}
+        >
+          <div className="form-field">
+            <span>{t('table.journal')}</span>
+            <JournalPicker
+              locked={locked}
+              filter={{ journal }}
+              onFilterChange={(next) => setJournal(next.journal)}
+              version={journalsVersion}
+            />
+          </div>
+          <div className="form-field">
+            <label htmlFor="library-year">{t('table.year')}</label>
+            <GlassInput
+              id="library-year"
+              inputMode="numeric"
+              placeholder="1500 – 2099"
+              maxLength={4}
+              value={year}
+              onValueChange={setYear}
+              aria-invalid={!valid}
+            />
+          </div>
+          <div className="dialog-footer">
+            <Action
+              type="button"
+              size="sm"
+              onClick={() => apply({ journal: null, year: null, collection: null })}
+            >
+              {t('common:reset')}
+            </Action>
+            <Action primary size="sm" type="submit" disabled={!valid || locked}>
+              {t('common:apply')}
+            </Action>
+          </div>
+        </form>
+      </GlassPopoverContent>
+    </GlassPopover>
+  );
+}
+
 export const LibraryToolbar = memo(function LibraryToolbar({
+  locked,
   filter,
   onImported,
   refreshItems,
@@ -120,16 +166,21 @@ export const LibraryToolbar = memo(function LibraryToolbar({
   const { t } = useTranslation(['library', 'common']);
   const internalRef = useRef(null);
   const fileInput = externalRef || internalRef;
-  const [searchValue, setSearchValue] = useState('');
+  const [searchValue, setSearchValue] = useState(filter?.search || '');
   const [logOpen, setLogOpen] = useState(false);
+  const isMobile = useIsMobile();
+  const [submitted, setSubmitted] = useState(false);
+  const [confirming, setConfirming] = useState(false);
   const [batchParsing, setBatchParsing] = useState(false);
   const navigate = useNavigate();
   const { canEdit } = useAuth();
-
-  const title = filterTitle(filter);
+  const title = filterTitle(filter, undefined, t);
 
   useEffect(() => {
-    if (!canEdit) setLogOpen(false);
+    if (!canEdit) {
+      setLogOpen(false);
+      setConfirming(false);
+    }
   }, [canEdit]);
 
   useEffect(() => {
@@ -140,40 +191,26 @@ export const LibraryToolbar = memo(function LibraryToolbar({
   }, [searchValue, filter?.search, onSearch]);
 
   useEffect(() => {
-    if (filter?.journal || filter?.collection || filter?.search == null) setSearchValue('');
+    setSearchValue(filter?.search || '');
   }, [filter?.journal, filter?.collection, filter?.search]);
 
   const handleFiles = async (files) => {
     for (const file of files) {
-      const tid = toast.loading(t('import.loading', { name: file.name }));
+      const toastId = toast.loading(t('import.loading', { name: file.name }));
       try {
         const result = await api.uploadPdf(file);
-        toast.success(
-          t('import.success', { title: result.parent?.fields?.title || t('import.unrecognized') }),
-          {
-            id: tid,
-            description: t('import.type', {
-              type: ITEM_TYPE_LABELS[result.parent?.itemType] || result.parent?.itemType || '—',
-            }),
-          },
-        );
-        onImported(result);
-      } catch (err) {
-        toast.error(t('import.failed', { message: err.message }), { id: tid });
+        onImported(result, toastId);
+      } catch (error) {
+        toast.error(t('import.failed', { message: error.message }), { id: toastId });
       }
     }
   };
 
-  const onFileInputChange = async (e) => {
-    const files = Array.from(e.target.files || []);
+  const onFileInputChange = async (event) => {
+    const files = Array.from(event.target.files || []);
     if (!files.length) return;
-    e.target.value = '';
+    event.target.value = '';
     await handleFiles(files);
-  };
-
-  const clearSearch = () => {
-    setSearchValue('');
-    onSearch('');
   };
 
   const batchParseAll = useCallback(async () => {
@@ -183,7 +220,7 @@ export const LibraryToolbar = memo(function LibraryToolbar({
     }
     if (!total || batchParsing) return;
     setBatchParsing(true);
-    const tid = toast.loading(t('table.collecting'));
+    const toastId = toast.loading(t('table.collecting'));
     try {
       const keys = await api.listItemKeys({
         type: filter?.type,
@@ -193,26 +230,30 @@ export const LibraryToolbar = memo(function LibraryToolbar({
         year: filter?.year,
       });
       if (!keys.length) {
-        toast.info(t('table.nothingToParse'), { id: tid });
-        return;
+        throw new Error(t('table.nothingToParse'));
       }
-      toast.loading(t('table.queuing', { count: keys.length }), { id: tid });
-      const res = await api.parseFulltextBatch(keys);
-      const s = res.summary || {};
+      toast.loading(t('table.queuing', { count: keys.length }), { id: toastId });
+      const response = await api.parseFulltextBatch(keys);
+      const summary = response.summary || {};
       const parts = [];
-      if (s.queued) parts.push(t('table.queued', { count: s.queued }));
-      if (s.skippedDone) parts.push(t('table.skippedDone', { count: s.skippedDone }));
-      if (s.skippedRunning) parts.push(t('table.skippedRunning', { count: s.skippedRunning }));
-      if (s.noPdf) parts.push(t('table.noPdf', { count: s.noPdf }));
-      if (s.notFound) parts.push(t('table.notFound', { count: s.notFound }));
-      const summary = parts.length ? parts.join('，') : t('table.noOp');
-      if (s.queued > 0) {
-        toast.success(t('table.batchSuccess', { summary }), { id: tid });
-      } else {
-        toast.info(t('table.batchInfo', { summary }), { id: tid });
+      if (summary.queued) parts.push(t('table.queued', { count: summary.queued }));
+      if (summary.skippedDone) {
+        parts.push(t('table.skippedDone', { count: summary.skippedDone }));
       }
-    } catch (err) {
-      toast.error(t('table.batchFailed', { message: err.message }), { id: tid });
+      if (summary.skippedRunning) {
+        parts.push(t('table.skippedRunning', { count: summary.skippedRunning }));
+      }
+      if (summary.noPdf) parts.push(t('table.noPdf', { count: summary.noPdf }));
+      if (summary.notFound) parts.push(t('table.notFound', { count: summary.notFound }));
+      const text = parts.length ? parts.join('，') : t('table.noOp');
+      if (summary.queued > 0) {
+        toast.success(t('table.batchSuccess', { summary: text }), { id: toastId });
+      } else {
+        toast.info(t('table.batchInfo', { summary: text }), { id: toastId });
+      }
+    } catch (error) {
+      toast.error(t('table.batchFailed', { message: error.message }), { id: toastId });
+      throw error;
     } finally {
       setBatchParsing(false);
     }
@@ -229,151 +270,173 @@ export const LibraryToolbar = memo(function LibraryToolbar({
   ]);
 
   return (
-    <div className="shrink-0 space-y-4 pb-4 pt-6">
-      <div className="flex items-end justify-between gap-4">
-        <div className="min-w-0">
-          <p className="text-[11px] font-medium uppercase tracking-[0.16em] text-brand">
-            {t('common:nav.library')}
-          </p>
-          <h1
-            className="mt-1 truncate font-display text-2xl font-semibold tracking-tight"
-            title={title}
-          >
-            {title}
-          </h1>
-        </div>
-        <div className="flex shrink-0 items-center gap-3 pb-1">
-          {canEdit && total > 0 ? (
-            <button
-              type="button"
-              onClick={batchParseAll}
-              disabled={batchParsing}
-              className="inline-flex items-center gap-1.5 text-xs text-muted-foreground transition-colors hover:text-foreground disabled:opacity-50"
-              title={t('table.batchParseTitle')}
-            >
-              {batchParsing ? (
-                <Loader2 className="size-3 animate-spin" />
-              ) : (
-                <Sparkles className="size-3" />
-              )}
-              {t('table.batchParse')}
-            </button>
-          ) : null}
+    <header className="library-header">
+      <h1 className="sr-only">{title}</h1>
+      <PageActions>
+        <span className="library-count" aria-live="polite">
+          {!loading && t('table.itemCount', { count: total.toLocaleString() })}
+        </span>
+        <div className="library-heading-actions" inert={locked}>
           {canUseTable ? (
-            <ToggleButtonGroup
-              size="small"
-              exclusive
+            <GlassTabs
               value={viewMode}
-              onChange={(_event, value) => {
+              onValueChange={(value) => {
                 if (value) onViewModeChange?.(value);
               }}
-              aria-label={t('view.list')}
-              sx={{
-                '& .MuiToggleButton-root': {
-                  height: 30,
-                  width: 34,
-                  p: 0,
-                  borderColor: 'divider',
-                  color: 'text.secondary',
+              options={[
+                {
+                  value: 'list',
+                  'aria-label': t('view.list'),
+                  icon: <ListIcon size={15} aria-hidden />,
                 },
-              }}
-            >
-              <ToggleButton value="list" aria-label={t('view.list')} title={t('view.list')}>
-                <ListIcon className="size-3.5" />
-              </ToggleButton>
-              <ToggleButton value="table" aria-label={t('view.table')} title={t('view.table')}>
-                <Table2 className="size-3.5" />
-              </ToggleButton>
-            </ToggleButtonGroup>
+                {
+                  value: 'table',
+                  'aria-label': t('view.table'),
+                  icon: <Table2 size={15} aria-hidden />,
+                },
+              ]}
+              size="sm"
+              aria-label={t('view.list')}
+            />
           ) : null}
-          <span className="text-xs tabular-nums text-muted-foreground">
-            {loading ? t('common:loadingDots') : t('table.itemCount', { count: total })}
-          </span>
-        </div>
-      </div>
-
-      <div className="flex items-center gap-2">
-        <JournalPicker filter={filter} onFilterChange={onFilterChange} version={journalsVersion} />
-        {filter?.year ? (
-          <button
-            type="button"
-            onClick={() => onFilterChange({ year: null })}
-            title={t('clearYear')}
-            className="inline-flex h-9 shrink-0 items-center gap-1.5 border border-border px-2.5 text-sm tabular-nums text-foreground transition-colors hover:border-brand hover:text-brand active:scale-[0.98]"
-          >
-            {t('yearChip', { year: filter.year })}
-            <X className="size-3.5" />
-          </button>
-        ) : null}
-        <div className="relative flex h-9 min-w-0 flex-1 items-center">
-          <Search className="pointer-events-none absolute left-2.5 size-4 text-muted-foreground" />
-          <Input
-            placeholder={t('search.placeholder')}
-            value={searchValue}
-            onChange={(e) => setSearchValue(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter' && searchValue.trim()) {
-                e.preventDefault();
-                navigate(`/search?q=${encodeURIComponent(searchValue.trim())}`);
-              }
-            }}
-            className="h-9 w-full bg-transparent pl-8 pr-8 shadow-none focus-visible:border-brand focus-visible:ring-0"
+          {tools}
+          <OptionsMenu
+            className="library-options"
+            label={t('common:moreActions')}
+            icon={<Ellipsis />}
+            items={[
+              { label: t('common:refreshList'), icon: <RefreshCw />, onSelect: refreshItems },
+              ...(canEdit
+                ? [
+                    {
+                      label: t('nav.mineruLog'),
+                      icon: <ListChecks />,
+                      onSelect: () => setLogOpen(true),
+                    },
+                    {
+                      label: t('table.batchParse'),
+                      icon: <Sparkles />,
+                      disabled: batchParsing || !total || loading,
+                      onSelect: () => {
+                        setSubmitted(false);
+                        setConfirming(true);
+                      },
+                    },
+                  ]
+                : []),
+            ]}
           />
-          {searchValue ? (
-            <button
-              type="button"
-              onClick={clearSearch}
-              className="absolute right-2 text-muted-foreground transition-colors hover:text-brand"
-              title={t('search.clear')}
-            >
-              <X className="size-3.5" />
-            </button>
-          ) : null}
+          {canEdit && (
+            <input
+              ref={fileInput}
+              type="file"
+              accept="application/pdf"
+              multiple
+              hidden
+              onChange={onFileInputChange}
+            />
+          )}
         </div>
-        <div className="flex shrink-0 items-center gap-1">
-          <Button
-            variant="ghost"
-            size="icon"
-            onClick={refreshItems}
-            title={t('common:refreshList')}
-            className="size-9 text-muted-foreground hover:text-brand"
-          >
-            <RefreshCw className="size-4" />
-          </Button>
-          {canEdit ? (
-            <Button
-              variant="ghost"
-              size="icon"
-              onClick={() => setLogOpen(true)}
-              title={t('nav.mineruLog')}
-              className="size-9 text-muted-foreground hover:text-brand"
-            >
-              <ListChecks className="size-4" />
-            </Button>
-          ) : null}
-          {canEdit ? (
-            <>
-              <Button size="sm" onClick={() => fileInput.current?.click()} className="h-9 gap-1.5">
-                <Upload className="size-3.5" />
-                <span className="hidden sm:inline">{t('importPdf')}</span>
-              </Button>
-              <input
-                ref={fileInput}
-                type="file"
-                accept="application/pdf"
-                multiple
-                className="hidden"
-                onChange={onFileInputChange}
-              />
-            </>
-          ) : null}
-        </div>
+      </PageActions>
+      <div className="library-controls">
+        <QueryField
+          disabled={locked}
+          size="md"
+          placeholder={t('search.placeholder')}
+          aria-label={t('search.label')}
+          value={searchValue}
+          onValueChange={setSearchValue}
+          onKeyDown={(event) => {
+            if (event.key === 'Enter' && searchValue.trim()) {
+              event.preventDefault();
+              navigate(`/search?q=${encodeURIComponent(searchValue.trim())}`);
+            }
+          }}
+          className="library-search"
+        />
+        <LibraryFilters
+          filter={filter}
+          onFilterChange={onFilterChange}
+          locked={locked}
+          journalsVersion={journalsVersion}
+        />
       </div>
-
-      {tools && <div className="flex flex-wrap gap-2">{tools}</div>}
+      <div className="active-filters">
+        {['journal', 'collection', 'year']
+          .filter((field) => filter[field])
+          .map((field) => (
+            <Action
+              key={field}
+              size="sm"
+              disabled={locked}
+              title={t('common:clear') + ' · ' + filter[field]}
+              onClick={() => onFilterChange({ [field]: null })}
+            >
+              <span className="truncate">
+                {field === 'year'
+                  ? t('yearChip', { year: filter.year })
+                  : field === 'collection'
+                    ? t('workbench.collections') + ' · ' + filter.collection
+                    : displayJournalName(filter.journal, t)}
+              </span>
+              <X />
+            </Action>
+          ))}
+      </div>
+      {canEdit && (
+        <GlassDialog
+          alert
+          open={confirming}
+          onOpenChange={(next) => {
+            if (!batchParsing) setConfirming(next);
+          }}
+        >
+          <GlassDialogContent className="batch-confirm">
+            <GlassDialogTitle>{t('table.batchParse')}</GlassDialogTitle>
+            <GlassDialogDescription>
+              {t('table.itemCount', { count: total })} · {t('table.batchParseTitle')}
+            </GlassDialogDescription>
+            {isMobile ? (
+              <GlassSlideToConfirm
+                size="sm"
+                key={total}
+                onConfirm={async () => {
+                  await batchParseAll();
+                  setSubmitted(true);
+                }}
+                pendingLabel={t('table.batchPending')}
+                successLabel={t('table.batchDone')}
+                errorLabel={t('table.retrySlide', { count: total })}
+              >
+                {t('table.slide', { count: total })}
+              </GlassSlideToConfirm>
+            ) : null}
+            <GlassDialogFooter>
+              <GlassDialogClose disabled={batchParsing}>
+                {t(submitted ? 'common:close' : 'common:cancel')}
+              </GlassDialogClose>
+              {!isMobile && (
+                <GlassDialogClose
+                  variant="solid"
+                  disabled={batchParsing}
+                  onClick={async (event) => {
+                    event.preventDefault();
+                    try {
+                      await batchParseAll();
+                      setConfirming(false);
+                    } catch {}
+                  }}
+                >
+                  {t('common:confirm')}
+                </GlassDialogClose>
+              )}
+            </GlassDialogFooter>
+          </GlassDialogContent>
+        </GlassDialog>
+      )}
       {canEdit ? (
         <MineruTaskLog open={logOpen} onOpenChange={setLogOpen} onSelectItem={onSelectItem} />
       ) : null}
-    </div>
+    </header>
   );
 });

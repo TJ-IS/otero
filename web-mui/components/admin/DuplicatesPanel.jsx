@@ -1,67 +1,62 @@
+import { GlassButtonGroupItem } from '@/components/liquid-glass/glass-button-group';
+import { DataPanel, Status, Progress, EmptyState, ErrorState } from '@/components/glass/data';
+import { Action, GlassInput } from '@/components/glass/actions';
+import {
+  GlassDialog,
+  GlassDialogContent,
+  GlassDialogClose,
+  GlassDialogTitle,
+  GlassDialogDescription,
+  GlassDialogFooter,
+} from '@/components/liquid-glass/glass-dialog';
+import { GlassTabs } from '@/components/liquid-glass/glass-tabs';
+import { toast } from '@/components/liquid-glass/glass-toast';
 import { useCallback, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { toast } from '@/components/ui/sonner';
-import { Card, CardHeader, CardTitle, CardDescription, CardContent } from '@/components/ui/card';
-import { Badge } from '@/components/ui/badge';
-import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
-import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs';
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from '@/components/ui/alert-dialog';
-import { Copy, FileSearch, Loader2, RefreshCw, Search, PanelRightOpen } from 'lucide-react';
-import { EmptyState, ErrorState, LoadingSkeleton } from '@/components/ui/async-states';
-import { ItemDetailDialog } from '@/components/ItemDetailDialog';
+import { Copy, Loader2, RefreshCw, Search, PanelRightOpen } from 'lucide-react';
+import { ArticleInspector } from '@/components/ArticleInspector';
 import { ItemDetail } from '@/components/ItemDetail';
 import { useAsync } from '@/hooks/useAsync';
 import { api } from '@/api/client';
+import { Timestamp } from './RecordFields';
 import { PageHeader } from '@/components/PageHeader';
 
 function ItemKeyButton({ itemKey, onSelect }) {
   const { t } = useTranslation('admin');
   return (
-    <button
-      type="button"
+    <GlassButtonGroupItem
+      data-inline-action=""
       onClick={() => onSelect(itemKey)}
-      className="inline-flex items-center gap-1 font-mono text-xs text-foreground hover:text-brand hover:underline"
+      className="inline-link font-mono text-[11.5px] hover:underline"
       title={t('duplicates.openItem')}
     >
       {itemKey} <PanelRightOpen className="size-3" />
-    </button>
+    </GlassButtonGroupItem>
   );
 }
 
 function DuplicateGroup({ label, count, keys, dates, titles, onSelectItem }) {
   const { t } = useTranslation('admin');
   return (
-    <Card>
-      <CardContent className="p-4">
+    <DataPanel className="duplicate-group">
+      <div className="group-content">
         <div className="mb-2 flex items-center justify-between gap-2">
-          <span className="min-w-0 break-all font-mono text-xs text-muted-foreground">{label}</span>
-          <Badge variant="destructive" className="shrink-0">
+          <span className="min-w-0 font-semibold">{label}</span>
+          <Status variant="secondary" className="shrink-0">
             {t('duplicates.copies', { count })}
-          </Badge>
+          </Status>
         </div>
         <ul className="space-y-1">
           {keys?.map((key, i) => (
-            <li key={key} className="flex items-center justify-between gap-2 text-sm">
+            <li key={key}>
+              {titles?.[i] && <span>{titles[i]}</span>}
               <ItemKeyButton itemKey={key} onSelect={onSelectItem} />
-              <span className="truncate text-xs text-muted-foreground">
-                {titles?.[i] ||
-                  (dates?.[i] && new Date(dates[i].replace(' ', 'T') + 'Z').toLocaleDateString())}
-              </span>
+              {dates?.[i] && <Timestamp value={dates[i]} />}
             </li>
           ))}
         </ul>
-      </CardContent>
-    </Card>
+      </div>
+    </DataPanel>
   );
 }
 
@@ -70,7 +65,7 @@ function AllDuplicates({ onSelectItem, version }) {
   const { data, error, loading, refresh } = useAsync(() => api.getAdminDuplicates(), [version]);
 
   if (loading && !data) {
-    return <LoadingSkeleton variant="chart" className="h-48" label={t('duplicates.scanning')} />;
+    return <Progress label={t('duplicates.scanning')} />;
   }
 
   if (error) {
@@ -81,22 +76,22 @@ function AllDuplicates({ onSelectItem, version }) {
 
   return (
     <div className="space-y-4">
-      <div className="flex items-center justify-between">
-        <div className="flex gap-2">
-          <Badge variant="secondary">
+      <div className="flex flex-wrap items-center gap-3 justify-between">
+        <div className="flex flex-wrap gap-2">
+          <Status variant="secondary">
             {t('duplicates.doiGroups', { count: summary?.totalDoiDuplicates ?? 0 })}
-          </Badge>
-          <Badge variant="secondary">
+          </Status>
+          <Status variant="secondary">
             {t('duplicates.titleGroups', { count: summary?.totalTitleDuplicates ?? 0 })}
-          </Badge>
-          <Badge variant="outline">
+          </Status>
+          <Status variant="secondary">
             {t('duplicates.affected', { count: summary?.affectedItems ?? 0 })}
-          </Badge>
+          </Status>
         </div>
-        <Button variant="outline" size="sm" onClick={refresh} disabled={loading}>
+        <Action size="sm" onClick={refresh} disabled={loading}>
           <RefreshCw className={`mr-1.5 size-3.5 ${loading ? 'animate-spin' : ''}`} />{' '}
           {t('duplicates.rescan')}
-        </Button>
+        </Action>
       </div>
 
       {duplicateDois.length === 0 && duplicateTitles.length === 0 && (
@@ -104,8 +99,8 @@ function AllDuplicates({ onSelectItem, version }) {
       )}
 
       {duplicateDois.length > 0 && (
-        <section>
-          <h3 className="mb-2 flex items-center gap-1.5 font-display text-base font-semibold">
+        <section className="page-section">
+          <h3 className="section-heading">
             <Copy className="size-4" /> {t('duplicates.doiExact')}
           </h3>
           <div className="grid gap-3 md:grid-cols-2">
@@ -116,6 +111,7 @@ function AllDuplicates({ onSelectItem, version }) {
                 count={d.count}
                 keys={d.item_keys}
                 dates={d.dates_added}
+                titles={d.titles}
                 onSelectItem={onSelectItem}
               />
             ))}
@@ -124,8 +120,8 @@ function AllDuplicates({ onSelectItem, version }) {
       )}
 
       {duplicateTitles.length > 0 && (
-        <section>
-          <h3 className="mb-2 flex items-center gap-1.5 font-display text-base font-semibold">
+        <section className="page-section">
+          <h3 className="section-heading">
             <Copy className="size-4" /> {t('duplicates.titleDup')}
           </h3>
           <div className="grid gap-3 md:grid-cols-2">
@@ -169,30 +165,36 @@ function DuplicateSearch({ onSelectItem }) {
 
   return (
     <div className="space-y-4">
-      <Card>
-        <CardHeader>
-          <CardTitle>{t('duplicates.precheckTitle')}</CardTitle>
-          <CardDescription>{t('duplicates.precheckDesc')}</CardDescription>
-        </CardHeader>
-        <CardContent>
+      <DataPanel>
+        <header className="group-heading">
+          <h2 className="group-title">{t('duplicates.precheckTitle')}</h2>
+          <div className="group-summary">{t('duplicates.precheckDesc')}</div>
+        </header>
+        <div className="group-content">
           <form onSubmit={onSearch} className="grid gap-3 sm:grid-cols-3">
-            <Input
+            <GlassInput
+              clearable={false}
               placeholder="DOI"
+              aria-label="DOI"
               value={form.doi}
-              onChange={(e) => setForm({ ...form, doi: e.target.value })}
+              onValueChange={(nextValue) => setForm({ ...form, doi: nextValue })}
             />
-            <Input
+            <GlassInput
+              clearable={false}
               placeholder={t('duplicates.phTitle')}
+              aria-label={t('duplicates.phTitle')}
               value={form.title}
-              onChange={(e) => setForm({ ...form, title: e.target.value })}
+              onValueChange={(nextValue) => setForm({ ...form, title: nextValue })}
             />
-            <Input
+            <GlassInput
+              clearable={false}
               placeholder={t('duplicates.phAuthor')}
+              aria-label={t('duplicates.phAuthor')}
               value={form.author}
-              onChange={(e) => setForm({ ...form, author: e.target.value })}
+              onValueChange={(nextValue) => setForm({ ...form, author: nextValue })}
             />
             <div className="sm:col-span-3">
-              <Button
+              <Action
                 type="submit"
                 size="sm"
                 disabled={loading || (!form.doi && !form.title && !form.author)}
@@ -203,11 +205,11 @@ function DuplicateSearch({ onSelectItem }) {
                   <Search className="mr-1.5 size-3.5" />
                 )}
                 {t('duplicates.query')}
-              </Button>
+              </Action>
             </div>
           </form>
-        </CardContent>
-      </Card>
+        </div>
+      </DataPanel>
 
       {err && <ErrorState className="py-8" message={err} />}
 
@@ -226,11 +228,11 @@ function SearchResult({ result, onSelectItem }) {
 
   if (nothing) {
     return (
-      <Card>
-        <CardContent>
+      <DataPanel>
+        <div className="group-content">
           <EmptyState className="py-8" title={t('duplicates.safe')} />
-        </CardContent>
-      </Card>
+        </div>
+      </DataPanel>
     );
   }
 
@@ -281,13 +283,13 @@ function SearchResult({ result, onSelectItem }) {
 function ResultBlock({ title, tone, rows, onSelectItem }) {
   const badgeVariant = tone === 'warning' ? 'warning' : tone;
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle className="flex items-center gap-2">
-          <Badge variant={badgeVariant}>{rows.length}</Badge> {title}
-        </CardTitle>
-      </CardHeader>
-      <CardContent>
+    <DataPanel>
+      <header className="group-heading">
+        <h2 className="group-title flex items-center gap-2">
+          <Status variant={badgeVariant}>{rows.length}</Status> {title}
+        </h2>
+      </header>
+      <div className="group-content">
         <ul className="divide-y">
           {rows.map((r, i) => (
             <li
@@ -295,12 +297,12 @@ function ResultBlock({ title, tone, rows, onSelectItem }) {
               className="flex items-center justify-between gap-2 py-1.5 text-sm"
             >
               <ItemKeyButton itemKey={r.key} onSelect={onSelectItem} />
-              <span className="min-w-0 truncate text-xs text-muted-foreground">{r.extra}</span>
+              <span className="muted min-w-0 truncate text-[11px]">{r.extra}</span>
             </li>
           ))}
         </ul>
-      </CardContent>
-    </Card>
+      </div>
+    </DataPanel>
   );
 }
 
@@ -309,6 +311,7 @@ export function DuplicatesPanel() {
   const [selectedKey, setSelectedKey] = useState(null);
   const [detailDirty, setDetailDirty] = useState(false);
   const [pendingKey, setPendingKey] = useState(null);
+  const [section, setSection] = useState('all');
   const [duplicatesVersion, setDuplicatesVersion] = useState(0);
 
   const selectItem = useCallback(
@@ -325,7 +328,7 @@ export function DuplicatesPanel() {
 
   const closeDetail = useCallback(() => {
     if (detailDirty) {
-      toast.message(t('common:unsavedChangesToast'), { description: t('common:unsavedCloseDesc') });
+      toast.info(t('common:unsavedChangesToast'), { description: t('common:unsavedCloseDesc') });
       return;
     }
     setSelectedKey(null);
@@ -351,57 +354,66 @@ export function DuplicatesPanel() {
   return (
     <div className="relative h-full min-h-0 overflow-hidden">
       <div className="h-full overflow-auto">
-        <div className="mx-auto max-w-page space-y-8 px-4 py-8 sm:px-6 lg:px-8">
-          <PageHeader
-            eyebrow={t('common:nav.admin')}
-            title={t('duplicates.title')}
-            actions={<FileSearch className="size-5 text-brand" aria-hidden="true" />}
-          />
-          <Tabs defaultValue="all">
-            <TabsList>
-              <TabsTrigger value="all">{t('duplicates.tabAll')}</TabsTrigger>
-              <TabsTrigger value="search">{t('duplicates.tabSearch')}</TabsTrigger>
-            </TabsList>
-            <TabsContent value="all" className="mt-4">
-              <AllDuplicates onSelectItem={selectItem} version={duplicatesVersion} />
-            </TabsContent>
-            <TabsContent value="search" className="mt-4">
-              <DuplicateSearch onSelectItem={selectItem} />
-            </TabsContent>
-          </Tabs>
+        <div className="page page-stack">
+          <PageHeader eyebrow={t('common:nav.admin')} title={t('duplicates.title')} />
+          <div className="switcher section">
+            <div className="segments">
+              <GlassTabs
+                aria-label={t('duplicates.title')}
+                value={section}
+                onValueChange={setSection}
+                options={[
+                  { value: 'all', label: t('duplicates.tabAll') },
+                  { value: 'search', label: t('duplicates.tabSearch') },
+                ]}
+              />
+            </div>
+            {section === 'all' && (
+              <section className="mt-4">
+                <AllDuplicates onSelectItem={selectItem} version={duplicatesVersion} />
+              </section>
+            )}
+            {section === 'search' && (
+              <section className="mt-4">
+                <DuplicateSearch onSelectItem={selectItem} />
+              </section>
+            )}
+          </div>
         </div>
       </div>
 
-      <ItemDetailDialog open={!!selectedKey} onClose={closeDetail}>
+      <ArticleInspector open={!!selectedKey} onClose={closeDetail}>
         {selectedKey ? (
           <ItemDetail
+            key={selectedKey}
             itemKey={selectedKey}
             onDeleted={handleDeleted}
             onChanged={handleChanged}
             onDirtyChange={setDetailDirty}
           />
         ) : null}
-      </ItemDetailDialog>
+      </ArticleInspector>
 
-      <AlertDialog
+      <GlassDialog
+        alert
         open={!!pendingKey}
         onOpenChange={(open) => {
           if (!open) setPendingKey(null);
         }}
       >
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>{t('common:unsavedSwitchTitle')}</AlertDialogTitle>
-            <AlertDialogDescription>{t('common:unsavedSwitchDesc')}</AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel>{t('common:continueEditing')}</AlertDialogCancel>
-            <AlertDialogAction onClick={confirmSwitch}>
+        <GlassDialogContent>
+          <header>
+            <GlassDialogTitle>{t('common:unsavedSwitchTitle')}</GlassDialogTitle>
+            <GlassDialogDescription>{t('common:unsavedSwitchDesc')}</GlassDialogDescription>
+          </header>
+          <GlassDialogFooter>
+            <GlassDialogClose>{t('common:continueEditing')}</GlassDialogClose>
+            <GlassDialogClose variant="destructive" onClick={confirmSwitch}>
               {t('common:discardAndSwitch')}
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
+            </GlassDialogClose>
+          </GlassDialogFooter>
+        </GlassDialogContent>
+      </GlassDialog>
     </div>
   );
 }

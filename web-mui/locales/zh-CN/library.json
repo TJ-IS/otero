@@ -10,8 +10,12 @@
     "label": "搜索",
     "page": "搜索页",
     "failed": "搜索失败：{{message}}",
-    "emptyPrompt": "输入关键词搜索文献",
-    "emptyHint": "匹配标题、摘要、期刊、DOI、作者与已解析全文",
+    "heading": "搜索文献",
+    "prompt": "搜索标题、作者、DOI 或全文",
+    "journalPrompt": "搜索刊名或缩写",
+    "articles": "文献",
+    "fullTextAction": "在全部文献中检索",
+    "noJournals": "没有匹配的期刊",
     "noResults": "没有找到与「{{query}}」相关的条目",
     "foundApprox": "找到约",
     "results": "条结果",
@@ -47,6 +51,10 @@
     "admin": "后台管理"
   },
   "table": {
+    "slide": "滑动解析 {{count}} 篇文献",
+    "retrySlide": "滑动重试 {{count}} 篇文献",
+    "batchDone": "请求已完成",
+    "batchPending": "正在提交…",
     "title": "标题",
     "dateModified": "最近修改",
     "year": "年份",
@@ -71,6 +79,7 @@
     "batchSuccess": "批量解析：{{summary}}（后台陆续提交到 MinerU）",
     "batchInfo": "批量解析：{{summary}}",
     "batchFailed": "批量解析失败: {{message}}",
+    "empty": "文库暂未收录论文",
     "emptyFiltered": "没有匹配的条目，请尝试调整筛选条件",
     "emptyImport": "暂无条目，可从顶部导入 PDF 开始"
   },

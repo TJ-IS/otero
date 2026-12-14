@@ -1,14 +1,15 @@
+import { GlassBadge } from '@/components/liquid-glass/glass-badge';
+import { GlassTabs } from '@/components/liquid-glass/glass-tabs';
+import { DataGrid, Status, EmptyState, Progress } from '@/components/glass/data';
+import { Action, PanelDialog } from '@/components/glass/actions';
+import {
+  GlassDialog,
+  GlassDialogTitle,
+  GlassDialogDescription,
+} from '@/components/liquid-glass/glass-dialog';
+import { toast } from '@/components/liquid-glass/glass-toast';
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import {
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-  DialogDescription,
-} from '@/components/ui/dialog';
-import { Button } from '@/components/ui/button';
-import { Badge } from '@/components/ui/badge';
 import {
   RefreshCw,
   ExternalLink,
@@ -21,7 +22,6 @@ import {
   ChevronLeft,
   ChevronRight,
 } from 'lucide-react';
-import { toast } from '@/components/ui/sonner';
 import { api } from '@/api/client';
 import { useAuth } from '@/contexts/AuthContext';
 
@@ -59,13 +59,13 @@ function StateBadge({ state }) {
   const Icon = STATE_ICONS[state] || STATE_ICONS.idle;
   const pulse = STATE_PULSE.has(state);
   return (
-    <Badge
+    <Status
       variant={STATE_VARIANTS[state] || 'secondary'}
       className="inline-flex items-center gap-1 font-normal"
     >
       <Icon className={`size-3 ${pulse ? 'animate-spin' : ''}`} />
       {t(`fulltextStatus.${state}`, { defaultValue: state })}
-    </Badge>
+    </Status>
   );
 }
 
@@ -204,25 +204,28 @@ export const MineruTaskLog = memo(function MineruTaskLog({ open, onOpenChange, o
   };
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-5xl w-[calc(100%-2rem)] max-h-[85vh] flex flex-col p-0">
-        <DialogHeader className="px-6 pt-6 pb-3 border-b">
-          <DialogTitle className="flex items-center gap-2">
+    <GlassDialog open={open} onOpenChange={onOpenChange}>
+      <PanelDialog className="max-w-5xl w-[calc(100%-2rem)] max-h-[85vh] flex flex-col p-0">
+        <header className="dialog-heading px-6 pt-6 pb-3 border-b">
+          <GlassDialogTitle className="flex items-center gap-2">
             <ListChecks className="size-5" />
             {t('mineru.title')}
-          </DialogTitle>
-          <DialogDescription>
+            {activeCount > 0 && <GlassBadge>{String(activeCount)}</GlassBadge>}
+          </GlassDialogTitle>
+          <GlassDialogDescription className="dialog-description">
             {t('mineru.totalTasks', { total })}
             {activeCount > 0 && (
-              <span className="text-brand">{t('mineru.activeCount', { count: activeCount })}</span>
+              <span className="text-[var(--accent)]">
+                {t('mineru.activeCount', { count: activeCount })}
+              </span>
             )}
             {counts.done > 0 && (
-              <span className="text-green-600">
+              <span className="text-[var(--green)]">
                 {t('mineru.doneCount', { count: counts.done })}
               </span>
             )}
             {counts.failed > 0 && (
-              <span className="text-red-600">
+              <span className="text-[var(--red)]">
                 {t('mineru.failedCount', { count: counts.failed })}
               </span>
             )}
@@ -231,187 +234,165 @@ export const MineruTaskLog = memo(function MineruTaskLog({ open, onOpenChange, o
                 {t('mineru.autoRefresh', { seconds: POLL_MS / 1000 })}
               </span>
             )}
-          </DialogDescription>
-        </DialogHeader>
+          </GlassDialogDescription>
+        </header>
 
-        <div className="flex items-center gap-1 px-6 py-2 border-b">
-          {filters.map((f) => (
-            <Button
-              key={f.id}
-              size="sm"
-              variant={filter === f.id ? 'default' : 'outline'}
-              className="h-7"
-              onClick={() => changeFilter(f.id)}
-            >
-              {f.label}
-              <span className="ml-1.5 text-xs opacity-70 tabular-nums">{filterCount(f.id)}</span>
-            </Button>
-          ))}
+        <div className="segments">
+          <GlassTabs
+            value={filter}
+            onValueChange={changeFilter}
+            aria-label={t('mineru.title')}
+            options={filters.map((entry) => ({
+              value: entry.id,
+              label: `${entry.label} ${filterCount(entry.id)}`,
+            }))}
+          />
         </div>
 
-        <div className="flex items-center justify-between px-6 py-2 border-b">
-          <span className="text-xs text-muted-foreground">
+        <div className="dialog-toolbar">
+          <span>
             {loading
               ? t('common:loading')
               : t('mineru.updatedAt', { time: new Date().toLocaleTimeString() })}
           </span>
           <div className="flex items-center gap-2">
             {canEdit && counts.failed > 0 && (
-              <Button
+              <Action
                 size="sm"
-                variant="outline"
                 onClick={retryAllFailed}
                 disabled={bulkRetrying || loading}
                 title={t('mineru.retryAllTitle', { count: counts.failed })}
+                loading={bulkRetrying}
+                icon={<RotateCcw />}
+                iconPosition="start"
               >
-                {bulkRetrying ? (
-                  <Loader2 className="size-3.5 animate-spin" />
-                ) : (
-                  <RotateCcw className="size-3.5" />
-                )}
                 {t('mineru.retryAll', { count: counts.failed })}
-              </Button>
+              </Action>
             )}
-            <Button
+            <Action
               size="sm"
-              variant="outline"
               onClick={refresh}
               disabled={loading}
               title={t('common:refresh')}
+              loading={loading}
+              icon={<RefreshCw />}
+              iconPosition="start"
             >
-              <RefreshCw className={`size-3.5 ${loading ? 'animate-spin' : ''}`} />
               {t('common:refresh')}
-            </Button>
+            </Action>
           </div>
         </div>
 
         <div className="flex-1 overflow-auto">
-          {rows.length === 0 ? (
-            <div className="flex h-40 items-center justify-center text-sm text-muted-foreground">
-              {total === 0 ? t('mineru.emptyAll') : t('mineru.emptyFiltered')}
-            </div>
+          {loading && !rows.length ? (
+            <Progress variant="message" />
+          ) : rows.length === 0 ? (
+            <EmptyState
+              className="h-48"
+              icon={ListChecks}
+              title={total === 0 ? t('mineru.emptyAll') : t('mineru.emptyFiltered')}
+            />
           ) : (
-            <div className="overflow-x-auto">
-              <table className="w-full text-sm">
-                <thead className="sticky top-0 z-10 bg-background text-left text-xs uppercase tracking-wider text-muted-foreground border-b">
-                  <tr>
-                    <th className="px-4 py-2 font-medium">{t('mineru.colStatus')}</th>
-                    <th className="px-4 py-2 font-medium">{t('mineru.colTitle')}</th>
-                    <th className="px-4 py-2 font-medium w-20">{t('mineru.colModel')}</th>
-                    <th className="px-4 py-2 font-medium w-28">{t('mineru.colProgress')}</th>
-                    <th className="px-4 py-2 font-medium w-40">{t('mineru.colSubmitted')}</th>
-                    <th className="px-4 py-2 font-medium w-40">{t('mineru.colFinished')}</th>
-                    <th className="px-4 py-2 font-medium w-24">{t('mineru.colActions')}</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {rows.map((r) => {
-                    const isActive = ACTIVE.has(r.state);
-                    return (
-                      <tr
-                        key={r.itemKey}
-                        className="border-b last:border-0 hover:bg-accent/40 align-top"
-                      >
-                        <td className="px-4 py-2">
-                          <StateBadge state={r.state} />
-                        </td>
-                        <td className="px-4 py-2 max-w-[260px]">
+            <DataGrid className="min-w-[980px]">
+              <thead className="table-head--sticky">
+                <tr>
+                  <th>{t('mineru.colStatus')}</th>
+                  <th>{t('mineru.colTitle')}</th>
+                  <th className="w-20">{t('mineru.colModel')}</th>
+                  <th className="w-28">{t('mineru.colProgress')}</th>
+                  <th className="w-40">{t('mineru.colSubmitted')}</th>
+                  <th className="w-40">{t('mineru.colFinished')}</th>
+                  <th className="w-24">{t('mineru.colActions')}</th>
+                </tr>
+              </thead>
+              <tbody>
+                {rows.map((r) => {
+                  const isActive = ACTIVE.has(r.state);
+                  return (
+                    <tr key={r.itemKey} className="align-top">
+                      <td>
+                        <StateBadge state={r.state} />
+                      </td>
+                      <td className="max-w-[280px]">
+                        <div className="truncate font-medium" title={r.title || t('item:untitled')}>
+                          {r.title || t('item:untitled')}
+                        </div>
+                        <div className="muted font-mono text-[10.5px]">{r.itemKey}</div>
+                        {r.state === 'failed' && r.errMsg && (
                           <div
-                            className="truncate font-medium"
-                            title={r.title || t('item:untitled')}
+                            className="mt-1 line-clamp-2 text-[11px] text-[var(--red)]"
+                            title={r.errMsg}
                           >
-                            {r.title || t('item:untitled')}
+                            {r.errMsg}
                           </div>
-                          <div className="text-xs text-muted-foreground font-mono">{r.itemKey}</div>
-                          {r.state === 'failed' && r.errMsg && (
-                            <div
-                              className="mt-1 text-xs text-destructive line-clamp-2"
-                              title={r.errMsg}
-                            >
-                              {r.errMsg}
-                            </div>
-                          )}
-                        </td>
-                        <td className="px-4 py-2 text-xs text-muted-foreground">
-                          {r.modelVersion || '—'}
-                        </td>
-                        <td className="px-4 py-2 text-xs text-muted-foreground tabular-nums">
-                          {isActive && r.totalPages
-                            ? `${r.extractedPages ?? 0} / ${r.totalPages}`
-                            : '—'}
-                        </td>
-                        <td className="px-4 py-2 text-xs text-muted-foreground tabular-nums">
-                          {fmtTime(r.submittedAt)}
-                        </td>
-                        <td className="px-4 py-2 text-xs text-muted-foreground tabular-nums">
-                          {fmtTime(r.completedAt)}
-                        </td>
-                        <td className="px-4 py-2">
-                          <div className="flex items-center gap-1">
-                            <Button
+                        )}
+                      </td>
+                      <td className="muted text-[11px]">{r.modelVersion || '—'}</td>
+                      <td className="muted text-[11px] tabular-nums">
+                        {isActive && r.totalPages
+                          ? `${r.extractedPages ?? 0} / ${r.totalPages}`
+                          : '—'}
+                      </td>
+                      <td className="muted text-[11px] tabular-nums">{fmtTime(r.submittedAt)}</td>
+                      <td className="muted text-[11px] tabular-nums">{fmtTime(r.completedAt)}</td>
+                      <td>
+                        <div className="flex items-center gap-1">
+                          <Action
+                            size="sm"
+                            className="h-7 px-2"
+                            onClick={() => viewItem(r.itemKey)}
+                            title={t('mineru.openDetail')}
+                            aria-label={t('mineru.openDetail')}
+                            icon={<ExternalLink />}
+                          />
+                          {canEdit && r.state === 'failed' && (
+                            <Action
                               size="sm"
-                              variant="ghost"
-                              className="h-7 px-2 text-xs"
-                              onClick={() => viewItem(r.itemKey)}
-                              title={t('mineru.openDetail')}
-                            >
-                              <ExternalLink className="size-3" />
-                            </Button>
-                            {canEdit && r.state === 'failed' && (
-                              <Button
-                                size="sm"
-                                variant="ghost"
-                                className="h-7 px-2 text-xs"
-                                onClick={() => retry(r.itemKey)}
-                                disabled={busyKey === r.itemKey}
-                                title={t('mineru.retry')}
-                              >
-                                {busyKey === r.itemKey ? (
-                                  <Loader2 className="size-3 animate-spin" />
-                                ) : (
-                                  <RefreshCw className="size-3" />
-                                )}
-                              </Button>
-                            )}
-                          </div>
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
+                              className="h-7 px-2"
+                              onClick={() => retry(r.itemKey)}
+                              disabled={busyKey === r.itemKey}
+                              title={t('mineru.retry')}
+                              aria-label={t('mineru.retry')}
+                              loading={busyKey === r.itemKey}
+                              icon={<RefreshCw />}
+                            />
+                          )}
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </DataGrid>
           )}
         </div>
 
         {total > 0 && (
-          <div className="flex items-center justify-between px-6 py-2 border-t text-xs text-muted-foreground">
+          <div className="dialog-footerbar">
             <span>{t('mineru.pageInfo', { page, totalPages, pageSize: PAGE_SIZE })}</span>
             <div className="flex items-center gap-1">
-              <Button
+              <Action
                 size="sm"
-                variant="outline"
                 className="h-7 px-2"
                 onClick={goPrev}
                 disabled={page <= 1 || loading}
                 title={t('common:prevPage')}
-              >
-                <ChevronLeft className="size-3.5" />
-              </Button>
-              <Button
+                aria-label={t('common:prevPage')}
+                icon={<ChevronLeft />}
+              />
+              <Action
                 size="sm"
-                variant="outline"
                 className="h-7 px-2"
                 onClick={goNext}
                 disabled={page >= totalPages || loading}
                 title={t('common:nextPage')}
-              >
-                <ChevronRight className="size-3.5" />
-              </Button>
+                aria-label={t('common:nextPage')}
+                icon={<ChevronRight />}
+              />
             </div>
           </div>
         )}
-      </DialogContent>
-    </Dialog>
+      </PanelDialog>
+    </GlassDialog>
   );
 });

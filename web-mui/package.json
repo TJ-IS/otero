@@ -1,5 +1,5 @@
 {
-  "name": "otero-mui",
+  "name": "otero-web",
   "version": "0.1.0",
   "private": true,
   "type": "module",
@@ -9,23 +9,16 @@
   "scripts": {
     "dev": "next dev --port 3100",
     "build": "next build",
-    "build:workbench-css": "tailwindcss -i app/workbench.source.css -o app/workbench.css --minify",
+    "check:ui": "node ../scripts/check-glass.mjs && tsc --noEmit",
     "lint": "eslint .",
     "start": "next start --port 3100"
   },
   "dependencies": {
     "@ai-sdk/react": "^4.0.21",
-    "@emotion/cache": "^11.14.0",
-    "@emotion/react": "^11.14.0",
-    "@emotion/styled": "^11.14.1",
-    "@fontsource-variable/geist": "^5.3.1",
-    "@fontsource/instrument-serif": "^5.3.1",
-    "@fontsource/noto-serif-sc": "^5.2.6",
-    "@mui/material": "^7.3.11",
-    "@mui/material-nextjs": "^7.3.10",
     "@tanstack/react-virtual": "^3.14.5",
+    "@ui-sdk/core": "0.1.0-beta.13",
+    "@ui-sdk/react": "0.1.0-beta.13",
     "ai": "^7.0.20",
-    "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
     "d3-force": "^3.0.0",
     "dompurify": "^3.4.12",
@@ -43,15 +36,19 @@
     "rehype-raw": "^7.0.0",
     "remark-gfm": "^4.0.1",
     "remark-math": "^6.0.0",
-    "tailwind-merge": "^2.6.0",
+    "tailwind-merge": "^3.3.1",
     "viem": "^2.55.0"
   },
   "devDependencies": {
     "@eslint/eslintrc": "^3.3.7",
+    "@tailwindcss/postcss": "4.3.3",
+    "@types/node": "^22.15.0",
+    "@types/react": "^19.2.18",
+    "@types/react-dom": "^19.2.4",
     "eslint": "^9.39.5",
     "eslint-config-next": "^15.5.29",
-    "tailwindcss": "^3.4.17",
-    "tailwindcss-animate": "^1.0.7",
+    "tailwindcss": "4.3.3",
+    "typescript": "5.9.3",
     "yaml": "^2.9.1"
   }
 }

@@ -7,10 +7,10 @@ const STORAGE_PREFIX = 'otero.chat.';
 
 const PRESET_IDS = ['summary', 'method', 'contribution', 'limitation'];
 
-export function getChatPresets() {
+export function getChatPresets(translate = i18n.t.bind(i18n)) {
   return PRESET_IDS.map((id) => ({
-    label: i18n.t(`item:chat.presets.${id}.label`),
-    prompt: i18n.t(`item:chat.presets.${id}.prompt`),
+    label: translate(`item:chat.presets.${id}.label`),
+    prompt: translate(`item:chat.presets.${id}.prompt`),
   }));
 }
 

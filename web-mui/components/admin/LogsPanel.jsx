@@ -1,22 +1,16 @@
+import { DataGrid, DataPanel, EmptyState, ErrorState } from '@/components/glass/data';
+import { Action, GlassInput } from '@/components/glass/actions';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
 import { useAsync } from '@/hooks/useAsync';
 import { api } from '@/api/client';
+import { AccountAddress, Timestamp } from './RecordFields';
 import { PageHeader } from '@/components/PageHeader';
-import { EmptyState, ErrorState } from '@/components/ui/async-states';
 
 const PAGE_SIZE = 50;
 
-function formatDate(value, locale) {
-  if (!value) return '—';
-  const date = new Date(value.includes('T') ? value : value.replace(' ', 'T') + 'Z');
-  return Number.isNaN(date.getTime()) ? value : date.toLocaleString(locale);
-}
-
 export function LogsPanel() {
-  const { t, i18n } = useTranslation(['admin', 'common']);
+  const { t } = useTranslation(['admin', 'common']);
   const [page, setPage] = useState(1);
   const [filters, setFilters] = useState({ address: '', action: '', path: '' });
   const [draft, setDraft] = useState({ address: '', action: '', path: '' });
@@ -30,20 +24,20 @@ export function LogsPanel() {
   const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
 
   return (
-    <div className="mx-auto w-full max-w-page space-y-8 px-4 py-8 sm:px-6 lg:px-8">
+    <div className="page page-stack">
       <PageHeader
         eyebrow={t('common:nav.admin')}
         title={t('logs.title')}
         description={t('logs.desc')}
         actions={
-          <Button size="sm" variant="outline" onClick={refresh} disabled={loading}>
+          <Action size="sm" onClick={refresh} disabled={loading}>
             {t('status.refresh')}
-          </Button>
+          </Action>
         }
       />
 
       <form
-        className="grid gap-2 sm:grid-cols-4"
+        className="form-bar"
         onSubmit={(e) => {
           e.preventDefault();
           setPage(1);
@@ -54,101 +48,127 @@ export function LogsPanel() {
           });
         }}
       >
-        <Input
+        <GlassInput
+          clearable={false}
           value={draft.address}
-          onChange={(e) => setDraft((d) => ({ ...d, address: e.target.value }))}
+          onValueChange={(nextValue) => setDraft((d) => ({ ...d, address: nextValue }))}
           placeholder={t('logs.phAddress')}
+          aria-label={t('logs.phAddress')}
         />
-        <Input
+        <GlassInput
+          clearable={false}
           value={draft.action}
-          onChange={(e) => setDraft((d) => ({ ...d, action: e.target.value }))}
+          onValueChange={(nextValue) => setDraft((d) => ({ ...d, action: nextValue }))}
           placeholder={t('logs.phAction')}
+          aria-label={t('logs.phAction')}
         />
-        <Input
+        <GlassInput
+          clearable={false}
           value={draft.path}
-          onChange={(e) => setDraft((d) => ({ ...d, path: e.target.value }))}
+          onValueChange={(nextValue) => setDraft((d) => ({ ...d, path: nextValue }))}
           placeholder={t('logs.phPath')}
+          aria-label={t('logs.phPath')}
         />
-        <Button type="submit" size="sm" variant="outline">
+        <Action type="submit" primary size="sm">
           {t('common:nav.search')}
-        </Button>
+        </Action>
+        {(Object.values(filters).some(Boolean) || Object.values(draft).some(Boolean)) && (
+          <Action
+            type="button"
+            size="sm"
+            onClick={() => {
+              const empty = { address: '', action: '', path: '' };
+              setFilters(empty);
+              setDraft(empty);
+              setPage(1);
+            }}
+          >
+            {t('common:reset')}
+          </Action>
+        )}
       </form>
 
       {error ? (
         <ErrorState message={t('logs.loadFailed', { message: error.message })} onRetry={refresh} />
       ) : null}
 
-      <section className="overflow-hidden border border-border/80">
-        {loading && !data ? (
-          <div className="px-4 py-8 text-sm text-muted-foreground">{t('common:loadingDots')}</div>
-        ) : logs.length === 0 ? (
-          <EmptyState title={t('logs.emptyTitle')} description={t('logs.emptyDesc')} />
-        ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full min-w-[960px] text-sm">
-              <thead className="bg-muted/40 text-left text-xs text-muted-foreground">
+      {!error && (
+        <DataPanel className="records-panel" loading={loading && !data}>
+          {logs.length === 0 ? (
+            <EmptyState title={t('logs.emptyTitle')} description={t('logs.emptyDesc')} />
+          ) : (
+            <DataGrid className="property-rows">
+              <thead>
                 <tr>
-                  <th className="px-4 py-2.5 font-medium">{t('logs.colTime')}</th>
-                  <th className="px-4 py-2.5 font-medium">{t('logs.colAction')}</th>
-                  <th className="px-4 py-2.5 font-medium">{t('logs.colWho')}</th>
-                  <th className="px-4 py-2.5 font-medium">{t('logs.colPath')}</th>
-                  <th className="px-4 py-2.5 font-medium">{t('logs.colStatus')}</th>
+                  <th>{t('logs.colTime')}</th>
+                  <th>{t('logs.colAction')}</th>
+                  <th>{t('logs.colWho')}</th>
+                  <th>{t('logs.colPath')}</th>
+                  <th>{t('logs.colStatus')}</th>
                 </tr>
               </thead>
-              <tbody className="divide-y">
+              <tbody>
                 {logs.map((log) => (
-                  <tr key={log.logID} className="transition-colors hover:bg-accent/40">
-                    <td className="whitespace-nowrap px-4 py-3 text-xs text-muted-foreground">
-                      {formatDate(log.createdAt, i18n.language)}
-                    </td>
-                    <td className="px-4 py-3 font-mono text-xs">{log.action}</td>
+                  <tr key={log.logID}>
                     <td
-                      className="max-w-[220px] truncate px-4 py-3 font-mono text-xs"
+                      data-label={t('logs.colTime')}
+                      className="muted whitespace-nowrap text-[11.5px]"
+                    >
+                      <Timestamp value={log.createdAt} />
+                    </td>
+                    <td data-label={t('logs.colAction')} className="font-mono text-[11.5px]">
+                      {log.action}
+                    </td>
+                    <td
+                      data-label={t('logs.colWho')}
+                      className="max-w-[220px] truncate font-mono text-[11.5px]"
                       title={log.address || ''}
                     >
-                      {log.address || t('logs.guest')}
+                      {log.address ? <AccountAddress address={log.address} /> : t('logs.guest')}
                     </td>
                     <td
-                      className="max-w-[320px] truncate px-4 py-3 font-mono text-xs"
+                      data-label={t('logs.colPath')}
+                      className="max-w-[320px] truncate font-mono text-[11.5px]"
                       title={`${log.method || ''} ${log.path || ''}`}
                     >
                       {log.method} {log.path}
                     </td>
-                    <td className="px-4 py-3 font-mono text-xs tabular-nums">
-                      {log.statusCode ?? '—'}
+                    <td
+                      data-label={t('logs.colStatus')}
+                      className="font-mono text-[11.5px] tabular-nums"
+                    >
+                      <span data-tone={log.statusCode >= 400 ? 'error' : undefined}>
+                        {log.statusCode ?? '—'}
+                      </span>
                     </td>
                   </tr>
                 ))}
               </tbody>
-            </table>
-          </div>
-        )}
-        {totalPages > 1 ? (
-          <div className="flex items-center justify-between border-t px-4 py-3">
-            <p className="text-xs text-muted-foreground">
-              {t('logs.pageOf', { page, total: totalPages })}
-            </p>
-            <div className="flex gap-2">
-              <Button
-                variant="outline"
-                size="sm"
-                disabled={page <= 1 || loading}
-                onClick={() => setPage((p) => p - 1)}
-              >
-                {t('common:prevPage')}
-              </Button>
-              <Button
-                variant="outline"
-                size="sm"
-                disabled={page >= totalPages || loading}
-                onClick={() => setPage((p) => p + 1)}
-              >
-                {t('common:nextPage')}
-              </Button>
+            </DataGrid>
+          )}
+          {totalPages > 1 ? (
+            <div className="panel-footer">
+              <p>{t('logs.pageOf', { page, total: totalPages })}</p>
+              <div className="pagination">
+                <Action
+                  size="sm"
+                  disabled={page <= 1 || loading}
+                  onClick={() => setPage((p) => p - 1)}
+                >
+                  {t('common:prevPage')}
+                </Action>
+                <Action
+                  size="sm"
+                  disabled={page >= totalPages || loading}
+                  onClick={() => setPage((p) => p + 1)}
+                >
+                  {t('common:nextPage')}
+                </Action>
+              </div>
             </div>
-          </div>
-        ) : null}
-      </section>
+          ) : null}
+        </DataPanel>
+      )}
     </div>
   );
 }

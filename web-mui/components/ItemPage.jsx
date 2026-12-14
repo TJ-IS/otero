@@ -1,22 +1,24 @@
 'use client';
 
+import { GlassButtonGroupItem } from '@/components/liquid-glass/glass-button-group';
+import { DataPanel, Status, Progress, EmptyState, ErrorState } from '@/components/glass/data';
+import { Action, OptionsMenu } from '@/components/glass/actions';
+import { ArticleImage, ImageLightbox } from './ArticleImage';
+import { GlassTabs } from '@/components/liquid-glass/glass-tabs';
+import { toast } from '@/components/liquid-glass/glass-toast';
 import { copyText } from '@/lib/clipboard';
-import { memo, useCallback, useEffect, useMemo, useRef, useState, Suspense, lazy } from 'react';
+import { memo, useCallback, useEffect, useMemo, useState } from 'react';
 import { useParams, Link } from '@/lib/router';
 import { useTranslation } from 'react-i18next';
-import { Button } from '@/components/ui/button';
-import { Badge } from '@/components/ui/badge';
-import { Separator } from '@/components/ui/separator';
-import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs';
-import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog';
 import {
+  Ellipsis,
+  ChevronDown,
   ArrowLeft,
   BookOpen,
   ExternalLink,
   Copy,
   Check,
   FileText,
-  AlertCircle,
   Image as ImageIcon,
   Table2,
   Sigma,
@@ -24,28 +26,23 @@ import {
   Quote,
   List,
 } from 'lucide-react';
-import { EmptyState, ErrorState, LoadingSkeleton } from '@/components/ui/async-states';
-import { toast } from '@/components/ui/sonner';
 import DOMPurify from 'dompurify';
 import { api } from '@/api/client';
 import { useAsync } from '@/hooks/useAsync';
+import { useFulltext } from '@/hooks/useFulltext';
 import { usePageMeta } from '@/hooks/usePageMeta';
 import { ITEM_TYPE_LABELS, itemTitle, UNFILED, creatorsList, yearOf } from '@/lib/items';
 import { scholarlyArticleJsonLd, truncateMeta } from '@/lib/seo';
 import { AuthorLinks } from './AuthorLinks';
+import { ArticleBody } from './ArticleBody';
 import { headingId } from '@/lib/fulltext';
+import { cleanRichText } from './ItemPublicCard';
+import { CitationExport } from './CitationExport';
 import { ChatPanel } from './ChatPanel';
 import { PageActions } from '@/components/page-actions';
 import { useAuth } from '@/contexts/AuthContext';
 import { ReaderToc } from './ReaderToc';
 import { scrollToReference } from './CitationRef';
-
-const FulltextMarkdown = lazy(() =>
-  import('./FulltextMarkdown').then((m) => ({ default: m.FulltextMarkdown })),
-);
-
-const POLL_INTERVAL_MS = 3000;
-const ACTIVE_STATES = new Set(['submitting', 'pending', 'running', 'converting']);
 
 /** Drop OCR noise from publisher stamp (single letters, JSTOR boilerplate fragments). */
 function cleanStampLines(lines = []) {
@@ -76,53 +73,33 @@ function StateBadge({ state }) {
     failed: 'destructive',
   };
   return (
-    <Badge variant={map[state] || 'secondary'}>
+    <Status variant={map[state] || 'secondary'}>
       {t(`fulltextStatus.${state}`, { defaultValue: state })}
-    </Badge>
-  );
-}
-
-function Lightbox({ src, alt, open, onOpenChange }) {
-  const { t } = useTranslation('item');
-  return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-[92vw] max-h-[92vh] p-2 overflow-hidden flex flex-col items-center justify-center">
-        <DialogTitle className="sr-only">{alt || t('page.preview')}</DialogTitle>
-        <img
-          src={src}
-          alt={alt || ''}
-          className="max-h-[85vh] max-w-full rounded-sm object-contain"
-        />
-        {alt && <p className="mt-2 text-xs text-muted-foreground text-center px-4">{alt}</p>}
-      </DialogContent>
-    </Dialog>
+    </Status>
   );
 }
 
 function AssetCard({ imgUrl, caption, pageIdx, onPreview, children }) {
   const { t } = useTranslation('item');
   return (
-    <figure className="flex flex-col overflow-hidden rounded-sm border bg-background">
-      {imgUrl ? (
-        <button
-          type="button"
-          className="block w-full bg-muted/40 hover:bg-muted/60 transition-colors cursor-zoom-in"
-          onClick={() => onPreview?.(imgUrl, caption)}
-        >
-          <img
-            src={imgUrl}
-            alt={caption || ''}
-            loading="lazy"
-            className="w-full max-h-56 object-contain mx-auto"
-          />
-        </button>
-      ) : null}
-      {children}
-      <figcaption className="px-3 py-2 text-xs text-muted-foreground border-t space-y-0.5">
-        {caption ? <p className="text-foreground/90 leading-snug">{caption}</p> : null}
-        <p className="opacity-70">{t('fulltext.pageN', { n: pageIdx + 1 })}</p>
-      </figcaption>
-    </figure>
+    <DataPanel className="asset-card rounded-2xl">
+      <figure>
+        {imgUrl ? (
+          <GlassButtonGroupItem
+            data-inline-action=""
+            className="asset-preview"
+            onClick={() => onPreview?.(imgUrl, caption)}
+          >
+            <ArticleImage src={imgUrl} alt={caption} />
+          </GlassButtonGroupItem>
+        ) : null}
+        {children}
+        <figcaption className="asset-caption">
+          {caption ? <p className="asset-caption-text">{caption}</p> : null}
+          {Number.isInteger(pageIdx) && <p>{t('fulltext.pageN', { n: pageIdx + 1 })}</p>}
+        </figcaption>
+      </figure>
+    </DataPanel>
   );
 }
 
@@ -156,7 +133,7 @@ function SafeExtractedTable({ html }) {
 
   return (
     <div
-      className="text-xs overflow-x-auto p-3 border-b fulltext-prose"
+      className="extracted-table fulltext-prose"
       dangerouslySetInnerHTML={{ __html: safeHtml }}
     />
   );
@@ -165,9 +142,9 @@ function SafeExtractedTable({ html }) {
 function MetaRow({ label, children }) {
   if (children == null || children === '') return null;
   return (
-    <div className="grid grid-cols-[5.5rem_1fr] gap-x-3 gap-y-1 text-sm">
-      <dt className="text-muted-foreground shrink-0">{label}</dt>
-      <dd className="min-w-0 break-words">{children}</dd>
+    <div className="meta-row">
+      <dt>{label}</dt>
+      <dd>{children}</dd>
     </div>
   );
 }
@@ -176,12 +153,15 @@ export const ItemPage = memo(function ItemPage() {
   const { t } = useTranslation(['item', 'common']);
   const { key } = useParams();
   const { isAuthenticated } = useAuth();
+  const [showDetails, setShowDetails] = useState(false);
+  const [exportFormat, setExportFormat] = useState(null);
+  const [chatOpen, setChatOpen] = useState(false);
   const [copied, setCopied] = useState(false);
   const [pdfOpening, setPdfOpening] = useState(false);
   const [assetTab, setAssetTab] = useState('figures');
   const [pendingRefId, setPendingRefId] = useState(null);
+  const [outline, setOutline] = useState([]);
   const [lightbox, setLightbox] = useState({ open: false, src: '', alt: '' });
-  const readerScrollRef = useRef(null);
 
   const {
     data: item,
@@ -192,11 +172,8 @@ export const ItemPage = memo(function ItemPage() {
     (signal) => api.getItemAttachments(key, { signal }),
     [key],
   );
-  const {
-    data: fulltext,
-    loading: fulltextLoading,
-    refresh: refreshFulltext,
-  } = useAsync((signal) => api.getFulltext(key, { signal }), [key]);
+  const fulltext = useFulltext(key);
+  const { data: row, active: isActive, state } = fulltext;
   const { data: structure, loading: structureLoading } = useAsync(
     (signal) => api.getFulltextStructure(key, { signal }),
     [key],
@@ -223,15 +200,6 @@ export const ItemPage = memo(function ItemPage() {
     jsonLd: item ? scholarlyArticleJsonLd(item) : null,
   });
 
-  const state = fulltext?.state || (fulltextLoading ? 'loading' : 'idle');
-  const isActive = ACTIVE_STATES.has(state);
-
-  useEffect(() => {
-    if (!isActive) return;
-    const timer = setInterval(refreshFulltext, POLL_INTERVAL_MS);
-    return () => clearInterval(timer);
-  }, [isActive, refreshFulltext]);
-
   const copyLink = useCallback(() => {
     copyText(window.location.href)
       .then(() => {
@@ -242,17 +210,24 @@ export const ItemPage = memo(function ItemPage() {
       .catch(() => toast.error(t('common:copyFailed')));
   }, [t]);
 
-  const scrollToHeading = useCallback((text) => {
-    const id = headingId(text);
-    const el = document.getElementById(id);
-    const container = readerScrollRef.current;
-    if (!el || !container) return;
-
-    const top =
-      el.getBoundingClientRect().top - container.getBoundingClientRect().top + container.scrollTop;
-    const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    container.scrollTo({ top, behavior: reduceMotion ? 'auto' : 'smooth' });
-  }, []);
+  const collectHeadings = useCallback(
+    (article) => {
+      if (!article || !structure?.outline?.length) return setOutline([]);
+      const targets = new Map();
+      const headings = article.querySelectorAll('h1[id],h2[id],h3[id],h4[id],h5[id],h6[id]');
+      for (const heading of headings) {
+        if (!targets.has(heading.id)) targets.set(heading.id, []);
+        targets.get(heading.id).push(heading);
+      }
+      setOutline(
+        structure.outline.flatMap((entry) => {
+          const target = targets.get(headingId(entry.text))?.shift();
+          return target ? [{ ...entry, target }] : [];
+        }),
+      );
+    },
+    [structure?.outline],
+  );
 
   const onCiteJump = useCallback((refId) => {
     setAssetTab('references');
@@ -314,7 +289,6 @@ export const ItemPage = memo(function ItemPage() {
   const charts = useMemo(() => structure?.charts || [], [structure]);
   const references = useMemo(() => structure?.references || [], [structure]);
   const footnotes = useMemo(() => structure?.footnotes || [], [structure]);
-  const outline = structure?.outline || [];
 
   const assetTabs = useMemo(() => {
     const tabs = [];
@@ -326,7 +300,7 @@ export const ItemPage = memo(function ItemPage() {
         icon: ImageIcon,
       });
     if (charts.length)
-      tabs.push({ id: 'charts', label: 'Chart', count: charts.length, icon: BarChart3 });
+      tabs.push({ id: 'charts', label: t('page.charts'), count: charts.length, icon: BarChart3 });
     if (tables.length)
       tabs.push({ id: 'tables', label: t('page.tables'), count: tables.length, icon: Table2 });
     if (equations.length)
@@ -359,26 +333,20 @@ export const ItemPage = memo(function ItemPage() {
     }
   }, [assetTabs, assetTab]);
 
-  if (itemLoading) {
-    return (
-      <div className="mx-auto w-full max-w-page px-4 py-8 sm:px-6 lg:px-8">
-        <LoadingSkeleton variant="lines" />
-      </div>
-    );
-  }
+  if (itemLoading) return <Progress />;
 
   if (itemError) {
     return (
-      <div className="mx-auto w-full max-w-page px-4 py-8 sm:px-6 lg:px-8">
+      <div className="page">
         <ErrorState
           message={t('common:loadFailed', { message: itemError.message })}
           action={
-            <Button variant="outline" size="sm" asChild>
+            <Action size="sm" asChild>
               <Link to="/library">
                 <ArrowLeft className="size-4" />
                 {t('common:backToLibrary')}
               </Link>
-            </Button>
+            </Action>
           }
         />
       </div>
@@ -387,14 +355,14 @@ export const ItemPage = memo(function ItemPage() {
 
   if (!item) {
     return (
-      <div className="mx-auto w-full max-w-page px-4 py-8 sm:px-6 lg:px-8">
+      <div className="page">
         <EmptyState
           icon={FileText}
           title={t('page.notFound')}
           action={
-            <Button variant="outline" size="sm" asChild>
+            <Action size="sm" asChild>
               <Link to="/library">{t('common:backToLibrary')}</Link>
-            </Button>
+            </Action>
           }
         />
       </div>
@@ -409,222 +377,227 @@ export const ItemPage = memo(function ItemPage() {
   const f = item.fields || {};
 
   return (
-    <div className="flex h-[calc(100dvh-58px)] flex-col overflow-hidden bg-background md:h-[calc(100dvh-68px)]">
+    <div className="reading-page item-page">
+      <CitationExport itemKey={key} format={exportFormat} onChange={setExportFormat} />
       <PageActions>
-        {hasPdf ? (
-          <Button size="sm" variant="outline" onClick={openPdf} disabled={pdfOpening}>
-            <BookOpen className="size-3.5 sm:mr-1" />
-            <span className="hidden sm:inline">PDF</span>
-          </Button>
-        ) : null}
-        {doi && (
-          <Button
+        {hasPdf && (
+          <Action
+            className="pdf-action"
             size="sm"
-            variant="outline"
-            className="hidden sm:inline-flex"
-            asChild
-            title={`DOI: ${doi}`}
+            aria-label="PDF"
+            onClick={openPdf}
+            disabled={pdfOpening}
           >
-            <a href={`https://doi.org/${doi}`} target="_blank" rel="noreferrer">
-              <ExternalLink className="size-3.5" />
-            </a>
-          </Button>
+            <BookOpen aria-hidden />
+            PDF
+          </Action>
         )}
-        <Button
+        <Action
+          className="reader-cite"
           size="sm"
-          variant="outline"
-          className="hidden sm:inline-flex"
-          onClick={copyLink}
-          title={t('page.copyLink')}
+          onClick={() => setExportFormat('bibtex')}
+          aria-label={t('common:cite')}
+          title={t('common:cite')}
         >
-          {copied ? <Check className="size-3.5" /> : <Copy className="size-3.5" />}
-        </Button>
+          <Quote />
+          <span>{t('common:cite')}</span>
+        </Action>
+        <ChatPanel itemKey={key} open={chatOpen} setOpen={setChatOpen} />
+        <OptionsMenu
+          label={t('common:moreActions')}
+          icon={<Ellipsis size={18} />}
+          items={[
+            ...(doi
+              ? [
+                  {
+                    label: 'DOI',
+                    icon: <ExternalLink />,
+                    onSelect: () =>
+                      window.open(`https://doi.org/${doi}`, '_blank', 'noopener,noreferrer'),
+                  },
+                ]
+              : []),
+            { label: t('page.copyLink'), icon: copied ? <Check /> : <Copy />, onSelect: copyLink },
+          ]}
+        />
       </PageActions>
 
-      <div className="relative min-h-0 w-full flex-1">
-        <div
-          ref={readerScrollRef}
-          data-reader-scroll
-          className="absolute inset-0 overflow-y-auto overflow-x-hidden overscroll-contain"
-        >
-          <div
-            className={
-              structureLoading || outline.length > 0
-                ? 'mx-auto grid w-full max-w-page grid-cols-1 gap-x-4 px-4 py-7 sm:px-6 sm:py-10 md:grid-cols-[3rem_minmax(0,1fr)] lg:px-8'
-                : 'mx-auto grid w-full max-w-page grid-cols-1 px-4 py-7 sm:px-6 sm:py-10 lg:px-8'
-            }
-          >
-            {(structureLoading || outline.length > 0) && (
-              <div className="pointer-events-none sticky top-6 z-20 hidden h-[calc(100dvh-9rem)] overflow-visible md:block">
-                <ReaderToc
-                  outline={outline}
-                  loading={structureLoading}
-                  onSelect={scrollToHeading}
-                  scrollRef={readerScrollRef}
-                  observeKey={fulltext?.markdown}
-                />
+      <div className="item-layout">
+        {!structureLoading && outline.length > 0 && (
+          <aside className="item-toc">
+            <ReaderToc chatOpen={chatOpen} outline={outline} />
+          </aside>
+        )}
+        <article className="item-main">
+          <header className="item-header">
+            <div className="item-venue">
+              {f.publicationTitle && f.publicationTitle !== UNFILED ? (
+                <Link to={`/library?journal=${encodeURIComponent(f.publicationTitle)}`}>
+                  {f.publicationTitle}
+                </Link>
+              ) : (
+                typeLabel
+              )}
+              {yearOf(f.date) && <time>{yearOf(f.date)}</time>}
+            </div>
+            <h1>{title}</h1>
+            {authors.length > 0 && (
+              <div className="item-byline">
+                <AuthorLinks creators={authors} />
               </div>
             )}
-            <div className="min-w-0 space-y-9">
-              <header className="space-y-3 text-left">
-                <div className="flex flex-wrap items-center gap-2">
-                  <Badge variant="outline" className="text-[11px] font-normal">
-                    {typeLabel}
-                  </Badge>
-                  {state !== 'loading' && <StateBadge state={state} />}
-                  {structure?.pageCount > 0 && (
-                    <span className="text-xs text-muted-foreground">
-                      {t('fulltext.pagesShort', { count: structure.pageCount })}
-                    </span>
-                  )}
-                </div>
-                <h1 className="font-display text-2xl font-semibold leading-tight text-balance sm:text-3xl">
-                  {title}
-                </h1>
-                {authors.length > 0 && (
-                  <p className="text-sm text-muted-foreground leading-relaxed">
-                    <AuthorLinks creators={authors} />
-                  </p>
+            <GlassButtonGroupItem
+              data-inline-action=""
+              className="metadata-toggle"
+              aria-expanded={showDetails}
+              aria-controls="item-details"
+              onClick={() => setShowDetails(!showDetails)}
+            >
+              {t('common:details')}
+              <ChevronDown size={14} />
+            </GlassButtonGroupItem>
+          </header>
+          <section id="item-details" hidden={!showDetails} className="item-metadata">
+            <div className="flex flex-wrap items-center gap-2 mb-3">
+              <Status variant="secondary">{typeLabel}</Status>
+              {!fulltext.error && state !== 'loading' && <StateBadge state={state} />}
+              {structure?.pageCount > 0 && (
+                <span className="meta-text">
+                  {t('fulltext.pagesShort', { count: structure.pageCount })}
+                </span>
+              )}
+            </div>
+            <dl className="group-content">
+              <MetaRow label={t('field.publicationTitle')}>
+                {f.publicationTitle === UNFILED && stampLines[0] ? (
+                  <span>
+                    <span className="meta-muted">{t('common:unfiled')}</span>
+                    <span className="meta-separator">·</span>
+                    <span title={t('detail.stampFromMineru')}>{stampLines[0]}</span>
+                  </span>
+                ) : f.publicationTitle === UNFILED ? (
+                  t('common:unfiled')
+                ) : (
+                  f.publicationTitle
                 )}
-              </header>
-
-              {/* Bibliographic metadata — dense but readable */}
-              <section className="space-y-2.5 border-y border-border/80 py-5">
-                <MetaRow label={t('field.publicationTitle')}>
-                  {f.publicationTitle === UNFILED && stampLines[0] ? (
-                    <span>
-                      <span className="text-muted-foreground">{t('common:unfiled')}</span>
-                      <span className="mx-1.5 text-muted-foreground/50">·</span>
-                      <span title={t('detail.stampFromMineru')}>{stampLines[0]}</span>
-                    </span>
-                  ) : f.publicationTitle === UNFILED ? (
-                    t('common:unfiled')
-                  ) : (
-                    f.publicationTitle
-                  )}
+              </MetaRow>
+              <MetaRow label={t('detail.volumeIssuePages')}>
+                {[
+                  f.volume && `Vol. ${f.volume}`,
+                  f.issue && `No. ${f.issue}`,
+                  f.pages && `pp. ${f.pages}`,
+                ]
+                  .filter(Boolean)
+                  .join(' · ') || null}
+              </MetaRow>
+              <MetaRow label={t('field.date')}>{f.date}</MetaRow>
+              <MetaRow label={t('field.DOI')}>
+                {doi ? (
+                  <a
+                    href={`https://doi.org/${doi}`}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="break-all"
+                  >
+                    {doi}
+                  </a>
+                ) : null}
+              </MetaRow>
+              <MetaRow label={t('field.url')}>
+                {url ? (
+                  <a href={url} target="_blank" rel="noreferrer" className="inline-link break-all">
+                    {url} <ExternalLink className="size-3 shrink-0" />
+                  </a>
+                ) : null}
+              </MetaRow>
+              <MetaRow label={t('field.ISSN')}>{f.ISSN}</MetaRow>
+              <MetaRow label={t('field.language')}>{f.language}</MetaRow>
+              {stampLines.length > 0 && f.publicationTitle !== UNFILED && (
+                <MetaRow label={t('detail.stamp')}>
+                  <ul className="meta-list">
+                    {stampLines.map((line, i) => (
+                      <li key={i}>{line}</li>
+                    ))}
+                  </ul>
                 </MetaRow>
-                <MetaRow label={t('detail.volumeIssuePages')}>
+              )}
+            </dl>
+          </section>
+
+          {f.abstractNote && (
+            <section className="reading-surface item-abstract">
+              <h2>{t('detail.abstract')}</h2>
+              <p>{cleanRichText(f.abstractNote)}</p>
+            </section>
+          )}
+
+          {/* MinerU assets — tabbed gallery in main flow */}
+          {structureLoading && <Progress label={t('page.loadingStructure')} />}
+
+          {!structureLoading && assetTabs.length > 0 && (
+            <section className="asset-section">
+              <div className="asset-section-heading">
+                <h2 className="section-title">{t('page.assets')}</h2>
+                <span className="meta-text">
                   {[
-                    f.volume && `Vol. ${f.volume}`,
-                    f.issue && `No. ${f.issue}`,
-                    f.pages && `pp. ${f.pages}`,
+                    figures.length && t('page.nFigures', { count: figures.length }),
+                    tables.length && t('page.nTables', { count: tables.length }),
+                    equations.length && t('page.nEquations', { count: equations.length }),
+                    references.length && t('page.nReferences', { count: references.length }),
                   ]
                     .filter(Boolean)
-                    .join(' · ') || null}
-                </MetaRow>
-                <MetaRow label={t('field.date')}>{f.date}</MetaRow>
-                <MetaRow label={t('field.DOI')}>
-                  {doi ? (
-                    <a
-                      href={`https://doi.org/${doi}`}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="text-brand hover:underline break-all"
-                    >
-                      {doi}
-                    </a>
-                  ) : null}
-                </MetaRow>
-                <MetaRow label={t('field.url')}>
-                  {url ? (
-                    <a
-                      href={url}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="text-brand hover:underline break-all inline-flex items-center gap-1"
-                    >
-                      {url} <ExternalLink className="size-3 shrink-0" />
-                    </a>
-                  ) : null}
-                </MetaRow>
-                <MetaRow label={t('field.ISSN')}>{f.ISSN}</MetaRow>
-                <MetaRow label={t('field.language')}>{f.language}</MetaRow>
-                {stampLines.length > 0 && f.publicationTitle !== UNFILED && (
-                  <MetaRow label={t('detail.stamp')}>
-                    <ul className="space-y-1 text-muted-foreground">
-                      {stampLines.map((line, i) => (
-                        <li key={i}>{line}</li>
+                    .join(' · ')}
+                </span>
+              </div>
+              <div className="switcher assetTab">
+                <div className="segments">
+                  <GlassTabs
+                    aria-label={t('page.assets')}
+                    value={assetTab}
+                    onValueChange={setAssetTab}
+                    options={assetTabs.map((entry) => ({
+                      value: entry.id,
+                      icon: <entry.icon />,
+                      label: `${entry.label} ${entry.count}`,
+                    }))}
+                  />
+                </div>
+
+                {assetTab === 'figures' && (
+                  <section className="asset-panel">
+                    <div className="asset-grid">
+                      {figures.map((fig) => (
+                        <AssetCard
+                          key={fig.id}
+                          imgUrl={fig.imgUrl}
+                          caption={fig.caption}
+                          pageIdx={fig.pageIdx}
+                          onPreview={openPreview}
+                        />
                       ))}
-                    </ul>
-                  </MetaRow>
+                    </div>
+                  </section>
                 )}
-              </section>
 
-              {f.abstractNote && (
-                <section>
-                  <h2 className="mb-3 font-display text-lg font-semibold">
-                    {t('detail.abstract')}
-                  </h2>
-                  <p className="whitespace-pre-wrap font-serif text-[15px] leading-7 text-foreground/90">
-                    {f.abstractNote}
-                  </p>
-                </section>
-              )}
-
-              {/* MinerU assets — tabbed gallery in main flow */}
-              {structureLoading && (
-                <LoadingSkeleton variant="chart" label={t('page.loadingStructure')} />
-              )}
-
-              {!structureLoading && assetTabs.length > 0 && (
-                <section className="space-y-3">
-                  <div className="flex items-baseline justify-between gap-2">
-                    <h2 className="font-display text-lg font-semibold">{t('page.assets')}</h2>
-                    <span className="text-[11px] text-muted-foreground">
-                      {[
-                        figures.length && t('page.nFigures', { count: figures.length }),
-                        tables.length && t('page.nTables', { count: tables.length }),
-                        equations.length && t('page.nEquations', { count: equations.length }),
-                        references.length && t('page.nReferences', { count: references.length }),
-                      ]
-                        .filter(Boolean)
-                        .join(' · ')}
-                    </span>
-                  </div>
-                  <Tabs value={assetTab} onValueChange={setAssetTab}>
-                    <TabsList className="h-auto w-full flex-wrap justify-start gap-5 rounded-none border-b border-border bg-transparent p-0">
-                      {assetTabs.map((tab) => (
-                        <TabsTrigger
-                          key={tab.id}
-                          value={tab.id}
-                          className="gap-1.5 rounded-none border-b-2 border-transparent px-0 py-2 text-xs shadow-none data-[state=active]:border-brand data-[state=active]:bg-transparent data-[state=active]:text-brand data-[state=active]:shadow-none"
-                        >
-                          <tab.icon className="size-3.5" />
-                          {tab.label}
-                          <span className="opacity-60">{tab.count}</span>
-                        </TabsTrigger>
+                {assetTab === 'charts' && (
+                  <section className="asset-panel">
+                    <div className="asset-grid">
+                      {charts.map((c) => (
+                        <AssetCard
+                          key={c.id}
+                          imgUrl={c.imgUrl}
+                          caption={c.caption}
+                          pageIdx={c.pageIdx}
+                          onPreview={openPreview}
+                        />
                       ))}
-                    </TabsList>
+                    </div>
+                  </section>
+                )}
 
-                    <TabsContent value="figures" className="mt-3">
-                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                        {figures.map((fig) => (
-                          <AssetCard
-                            key={fig.id}
-                            imgUrl={fig.imgUrl}
-                            caption={fig.caption}
-                            pageIdx={fig.pageIdx}
-                            onPreview={openPreview}
-                          />
-                        ))}
-                      </div>
-                    </TabsContent>
-
-                    <TabsContent value="charts" className="mt-3">
-                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                        {charts.map((c) => (
-                          <AssetCard
-                            key={c.id}
-                            imgUrl={c.imgUrl}
-                            caption={c.caption}
-                            pageIdx={c.pageIdx}
-                            onPreview={openPreview}
-                          />
-                        ))}
-                      </div>
-                    </TabsContent>
-
-                    <TabsContent value="tables" className="mt-3 space-y-3">
+                {assetTab === 'tables' && (
+                  <section className="asset-panel">
+                    <div className="asset-stack">
                       {tables.map((tbl) => (
                         <AssetCard
                           key={tbl.id}
@@ -636,150 +609,101 @@ export const ItemPage = memo(function ItemPage() {
                           {tbl.html && <SafeExtractedTable html={tbl.html} />}
                         </AssetCard>
                       ))}
-                    </TabsContent>
+                    </div>
+                  </section>
+                )}
 
-                    <TabsContent value="equations" className="mt-3">
-                      <div className="grid grid-cols-1 gap-2">
-                        {equations.map((e) => (
-                          <AssetCard
-                            key={e.id}
-                            imgUrl={e.imgUrl}
-                            caption={e.text}
-                            pageIdx={e.pageIdx}
-                            onPreview={openPreview}
-                          >
-                            {!e.imgUrl && e.text && (
-                              <pre className="px-3 py-2 text-xs whitespace-pre-wrap font-mono overflow-x-auto">
-                                {e.text}
-                              </pre>
-                            )}
-                          </AssetCard>
-                        ))}
-                      </div>
-                    </TabsContent>
+                {assetTab === 'equations' && (
+                  <section className="asset-panel">
+                    <div className="asset-stack">
+                      {equations.map((e) => (
+                        <AssetCard
+                          key={e.id}
+                          imgUrl={e.imgUrl}
+                          caption={e.text}
+                          pageIdx={e.pageIdx}
+                          onPreview={openPreview}
+                        >
+                          {!e.imgUrl && e.text && (
+                            <pre className="px-3 py-2 text-xs whitespace-pre-wrap font-mono overflow-x-auto">
+                              {e.text}
+                            </pre>
+                          )}
+                        </AssetCard>
+                      ))}
+                    </div>
+                  </section>
+                )}
 
-                    <TabsContent value="references" className="mt-3">
-                      <ol className="text-sm space-y-2 list-decimal pl-5 marker:text-muted-foreground">
-                        {references.map((r) => (
-                          <li
-                            key={r.id}
-                            id={`ref-${r.id}`}
-                            className="leading-relaxed pl-1 scroll-mt-16 rounded-sm transition-colors"
-                          >
-                            <span className="text-foreground/90">{r.text}</span>
-                            <span className="ml-1.5 text-xs text-muted-foreground">
-                              p.{r.pageIdx + 1}
-                            </span>
-                          </li>
-                        ))}
-                      </ol>
-                    </TabsContent>
+                {assetTab === 'references' && (
+                  <section className="asset-panel">
+                    <ol className="reference-list">
+                      {references.map((r) => (
+                        <li key={r.id} id={`ref-${r.id}`} className="reference-item">
+                          <span>{r.text}</span>
+                          {Number.isInteger(r.pageIdx) && (
+                            <span className="reference-page">p.{r.pageIdx + 1}</span>
+                          )}
+                        </li>
+                      ))}
+                    </ol>
+                  </section>
+                )}
 
-                    <TabsContent value="footnotes" className="mt-3">
-                      <ul className="text-sm space-y-2 list-disc pl-5 marker:text-muted-foreground">
-                        {footnotes.map((n) => (
-                          <li key={n.id} className="leading-relaxed pl-1">
-                            <span className="text-foreground/90">{n.text}</span>
-                            <span className="ml-1.5 text-xs text-muted-foreground">
-                              p.{n.pageIdx + 1}
-                            </span>
-                          </li>
-                        ))}
-                      </ul>
-                    </TabsContent>
-                  </Tabs>
-                </section>
+                {assetTab === 'footnotes' && (
+                  <section className="asset-panel">
+                    <ul className="footnote-list">
+                      {footnotes.map((n) => (
+                        <li key={n.id} className="reference-item">
+                          <span>{n.text}</span>
+                          {Number.isInteger(n.pageIdx) && (
+                            <span className="reference-page">p.{n.pageIdx + 1}</span>
+                          )}
+                        </li>
+                      ))}
+                    </ul>
+                  </section>
+                )}
+              </div>
+            </section>
+          )}
+
+          <hr />
+
+          {/* Full text */}
+          <section className="reading-surface item-fulltext">
+            <div className="flex items-center justify-between gap-2">
+              <h2>
+                <FileText className="size-3.5" /> {t('detail.tabFulltext')}
+              </h2>
+              {fulltext.format === 'plainText' && (
+                <span className="meta-text">{t('fulltext.plainText')}</span>
               )}
-
-              <Separator />
-
-              {/* Full text */}
-              <section className="space-y-3">
-                <div className="flex items-center justify-between gap-2">
-                  <h2 className="text-xs font-medium uppercase tracking-wide text-muted-foreground flex items-center gap-1.5">
-                    <FileText className="size-3.5" /> {t('detail.tabFulltext')}
-                  </h2>
-                  {isActive && fulltext?.totalPages && (
-                    <span className="text-xs text-muted-foreground">
-                      {t('fulltext.pages', {
-                        extracted: fulltext.extractedPages ?? 0,
-                        total: fulltext.totalPages,
-                      })}
-                    </span>
-                  )}
-                </div>
-
-                {(fulltextLoading || state === 'loading') && (
-                  <LoadingSkeleton
-                    variant="chart"
-                    className="rounded-sm border border-border/80 px-6 py-8"
-                    label={t('fulltext.loadingMd')}
-                  />
-                )}
-
-                {!fulltextLoading && state === 'idle' && (
-                  <EmptyState
-                    className="rounded-sm border border-dashed border-border/80"
-                    icon={FileText}
-                    title={t('fulltext.notParsed')}
-                    description={t('fulltext.notParsedHint')}
-                  />
-                )}
-
-                {!fulltextLoading && isActive && (
-                  <EmptyState
-                    className="rounded-sm border border-border/80"
-                    title={`${t(`fulltextStatus.${state}`)}…`}
-                    description={t('fulltext.autoRefreshShort')}
-                  />
-                )}
-
-                {!fulltextLoading && state === 'failed' && (
-                  <div className="rounded-sm border px-6 py-10 text-center text-sm text-destructive">
-                    <AlertCircle className="size-7 mx-auto mb-2" />
-                    <p>{t('fulltext.parseFailed')}</p>
-                    <p className="text-xs text-muted-foreground max-w-md mx-auto mt-1">
-                      {fulltext?.errMsg || t('common:unknownError')}
-                    </p>
-                  </div>
-                )}
-
-                {!fulltextLoading && state === 'done' && fulltext?.markdown && (
-                  <Suspense
-                    fallback={
-                      <div className="text-sm text-muted-foreground py-6">
-                        {t('fulltext.loadingRenderer')}
-                      </div>
-                    }
-                  >
-                    <FulltextMarkdown
-                      markdown={fulltext.markdown}
-                      imagesBaseUrl={fulltext.imagesBaseUrl}
-                      references={references}
-                      onCiteJump={onCiteJump}
-                    />
-                  </Suspense>
-                )}
-
-                {!fulltextLoading && state === 'done' && !fulltext?.markdown && (
-                  <div className="rounded-sm border border-dashed px-6 py-10 text-center text-sm text-muted-foreground">
-                    {t('fulltext.mdMissing')}
-                  </div>
-                )}
-              </section>
+              {isActive && row?.totalPages > 0 && (
+                <span className="meta-text">
+                  {t('fulltext.pages', {
+                    extracted: row.extractedPages ?? 0,
+                    total: row.totalPages,
+                  })}
+                </span>
+              )}
             </div>
-          </div>
-        </div>
+            <ArticleBody
+              fulltext={fulltext}
+              contentRef={collectHeadings}
+              references={references}
+              onCiteJump={onCiteJump}
+            />
+          </section>
+        </article>
       </div>
 
-      <Lightbox
+      <ImageLightbox
         src={lightbox.src}
         alt={lightbox.alt}
         open={lightbox.open}
         onOpenChange={(open) => setLightbox((s) => ({ ...s, open }))}
       />
-
-      <ChatPanel itemKey={key} />
     </div>
   );
 });

@@ -1,49 +1,37 @@
+import { EmptyState, ErrorState, Progress, Status } from '@/components/glass/data';
+import { Action, Tick, PanelDialog } from '@/components/glass/actions';
+import {
+  GlassDialog,
+  GlassDialogTitle,
+  GlassDialogDescription,
+} from '@/components/liquid-glass/glass-dialog';
+import { toast } from '@/components/liquid-glass/glass-toast';
 import { copyText } from '@/lib/clipboard';
 import { memo, useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import {
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-  DialogDescription,
-} from '@/components/ui/dialog';
-import { Checkbox } from '@/components/ui/checkbox';
-import { Button } from '@/components/ui/button';
-import { Badge } from '@/components/ui/badge';
-import { toast } from '@/components/ui/sonner';
-import {
-  Wand2,
-  Loader2,
-  CheckCircle2,
-  AlertCircle,
-  ChevronRight,
-  ChevronDown,
-  Copy,
-  Check,
-} from 'lucide-react';
+import { Wand2, CheckCircle2, ChevronRight, ChevronDown, Copy, Check } from 'lucide-react';
 
 const STATUS_VARIANTS = {
-  correct: { variant: 'secondary' },
+  correct: { variant: 'success' },
   incorrect: { variant: 'destructive' },
-  missing: { variant: 'outline', cls: 'text-amber-600 dark:text-amber-500' },
-  extra: { variant: 'outline', cls: 'text-muted-foreground' },
+  missing: { variant: 'warning' },
+  extra: { variant: 'secondary' },
 };
 
 const ACCURACY_CLS = {
-  high: 'text-green-600 dark:text-green-500',
-  medium: 'text-amber-600 dark:text-amber-500',
-  low: 'text-red-600 dark:text-red-500',
-  unknown: 'text-muted-foreground',
+  high: 'text-[var(--green)]',
+  medium: 'text-[var(--orange)]',
+  low: 'text-[var(--red)]',
+  unknown: 'muted',
 };
 
 function StatusBadge({ status }) {
   const { t } = useTranslation('item');
   const m = STATUS_VARIANTS[status] || STATUS_VARIANTS.correct;
   return (
-    <Badge variant={m.variant} className={`font-normal ${m.cls || ''}`}>
+    <Status variant={m.variant} className="font-normal">
       {t(`calibrate.status.${status}`, { defaultValue: status })}
-    </Badge>
+    </Status>
   );
 }
 
@@ -57,23 +45,19 @@ function DebugBlock({ label, content, copied, onCopy }) {
   const { t } = useTranslation(['item', 'common']);
   return (
     <div>
-      <div className="mb-1 flex items-center justify-between">
-        <span className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
-          {label}
-        </span>
-        <Button
+      <div className="section-heading mb-2">
+        <span className="micro-label">{label}</span>
+        <Action
           size="sm"
-          variant="ghost"
-          className="h-6 px-2 text-xs text-muted-foreground"
+          className="h-7 px-2 text-[11px]"
           onClick={() => onCopy(content)}
+          icon={copied ? <Check /> : <Copy />}
+          iconPosition="start"
         >
-          {copied ? <Check className="size-3" /> : <Copy className="size-3" />}
           {copied ? t('common:copied') : t('calibrate.copy')}
-        </Button>
+        </Action>
       </div>
-      <pre className="max-h-[60vh] overflow-auto rounded-md border bg-background p-3 text-xs leading-relaxed whitespace-pre-wrap break-all font-mono">
-        {content || t('calibrate.empty')}
-      </pre>
+      <pre className="debug-pre">{content || t('calibrate.empty')}</pre>
     </div>
   );
 }
@@ -86,46 +70,40 @@ function FieldRow({ field, checked, onToggle }) {
   const fieldLabel = t(`field.${field.field}`, field.field);
 
   return (
-    <label
-      className={`flex items-start gap-3 py-2.5 transition-colors ${
-        isCorrect ? 'opacity-60' : 'hover:bg-accent/40 -mx-2 px-2 rounded-sm'
-      }`}
-    >
-      <Checkbox
+    <div className="selection-row" data-disabled={isCorrect || !changed ? '' : undefined}>
+      <Tick
+        label={fieldLabel}
         checked={checked}
-        onCheckedChange={onToggle}
+        onChange={onToggle}
         disabled={isCorrect || !changed}
-        className="mt-0.5"
       />
-      <div className="min-w-0 flex-1">
-        <div className="flex flex-wrap items-center gap-2">
-          <span className="text-sm font-medium">{fieldLabel}</span>
+      <div className="selection-copy">
+        <div className="selection-title">
+          <span>{fieldLabel}</span>
           <StatusBadge status={field.status} />
           {pct != null && (
-            <span className="text-xs text-muted-foreground tabular-nums">
+            <span className="muted text-[11px] tabular-nums">
               {t('calibrate.confidencePct', { pct })}
             </span>
           )}
         </div>
-        <div className="mt-1 space-y-0.5 text-xs">
-          <div className="text-muted-foreground">
-            <span className="text-muted-foreground/80">{t('calibrate.current')}</span>
+        <div className="comparison-fields">
+          <div className="selection-detail">
+            <span className="muted">{t('calibrate.current')}</span>
             <span className="break-all">{field.current || <em>{t('calibrate.empty')}</em>}</span>
           </div>
           {changed && (
-            <div className="text-foreground">
-              <span className="text-muted-foreground/80">{t('calibrate.suggested')}</span>
-              <span className="break-all font-medium">
-                {field.suggested || (
-                  <em className="text-muted-foreground">{t('calibrate.clearValue')}</em>
-                )}
-              </span>
+            <div className="selection-detail">
+              <span className="muted">{t('calibrate.suggested')}</span>
+              <strong className="break-all">
+                {field.suggested || <em className="muted">{t('calibrate.clearValue')}</em>}
+              </strong>
             </div>
           )}
-          {field.reason && <div className="text-muted-foreground italic">{field.reason}</div>}
+          {field.reason && <div className="selection-detail">{field.reason}</div>}
         </div>
       </div>
-    </label>
+    </div>
   );
 }
 
@@ -140,48 +118,41 @@ function CreatorRow({ creator, checked, onToggle }) {
   const isCorrect = creator.status === 'correct';
 
   return (
-    <label
-      className={`flex items-start gap-3 py-2.5 transition-colors ${
-        isCorrect ? 'opacity-60' : 'hover:bg-accent/40 -mx-2 px-2 rounded-sm'
-      }`}
-    >
-      <Checkbox
+    <div className="selection-row" data-disabled={isCorrect || !changed ? '' : undefined}>
+      <Tick
+        label={t('calibrate.authorN', { n: (creator.index ?? 0) + 1 })}
         checked={checked}
-        onCheckedChange={onToggle}
+        onChange={onToggle}
         disabled={isCorrect || !changed}
-        className="mt-0.5"
       />
-      <div className="min-w-0 flex-1">
-        <div className="flex flex-wrap items-center gap-2">
-          <span className="text-sm font-medium">
+      <div className="selection-copy">
+        <div className="selection-title">
+          <span>
             {t('calibrate.authorN', { n: (creator.index ?? 0) + 1 })}
-            <span className="text-muted-foreground font-normal">
-              {' '}
-              · {cur.creatorType || 'author'}
-            </span>
+            <span className="muted font-normal"> · {cur.creatorType || 'author'}</span>
           </span>
           <StatusBadge status={creator.status} />
           {pct != null && (
-            <span className="text-xs text-muted-foreground tabular-nums">
+            <span className="muted text-[11px] tabular-nums">
               {t('calibrate.confidencePct', { pct })}
             </span>
           )}
         </div>
-        <div className="mt-1 space-y-0.5 text-xs">
-          <div className="text-muted-foreground">
-            <span className="text-muted-foreground/80">{t('calibrate.current')}</span>
+        <div className="comparison-fields">
+          <div className="selection-detail">
+            <span className="muted">{t('calibrate.current')}</span>
             {curName}
           </div>
           {changed && (
-            <div className="text-foreground">
-              <span className="text-muted-foreground/80">{t('calibrate.suggested')}</span>
-              <span className="font-medium">{sugName}</span>
+            <div className="selection-detail">
+              <span className="muted">{t('calibrate.suggested')}</span>
+              <strong>{sugName}</strong>
             </div>
           )}
-          {creator.reason && <div className="text-muted-foreground italic">{creator.reason}</div>}
+          {creator.reason && <div className="selection-detail">{creator.reason}</div>}
         </div>
       </div>
-    </label>
+    </div>
   );
 }
 
@@ -294,44 +265,35 @@ export const CalibratePanel = memo(function CalibratePanel({
   const creatorTotal = result?.creators?.length || 0;
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-3xl max-h-[85vh] flex flex-col p-0">
-        <DialogHeader className="px-6 pt-6 pb-3 border-b">
-          <DialogTitle className="flex items-center gap-2">
+    <GlassDialog open={open} onOpenChange={onOpenChange}>
+      <PanelDialog className="max-w-3xl max-h-[85vh] flex flex-col p-0">
+        <header className="dialog-heading px-6 pt-6 pb-3 border-b">
+          <GlassDialogTitle className="flex items-center gap-2">
             <Wand2 className="size-5" /> {t('calibrate.title')}
-          </DialogTitle>
-          <DialogDescription>
+          </GlassDialogTitle>
+          <GlassDialogDescription>
             {result ? (
               <>
                 {t('calibrate.overallAccuracy')}
                 <span className={`ml-1 font-medium ${accCls}`}>
                   {t(`calibrate.confidence.${accuracyKey}`, { defaultValue: accuracyKey })}
                 </span>
-                <span className="text-muted-foreground/80">{t('calibrate.comparePdf')}</span>
+                <span className="muted">{t('calibrate.comparePdf')}</span>
               </>
             ) : (
               t('calibrate.hint')
             )}
-          </DialogDescription>
-        </DialogHeader>
+          </GlassDialogDescription>
+        </header>
 
         {loading ? (
-          <div className="flex h-40 items-center justify-center gap-3 text-sm text-muted-foreground">
-            <Loader2 className="size-5 animate-spin" />
-            {t('calibrate.loading')}
-          </div>
+          <Progress variant="message" label={t('calibrate.loading')} />
         ) : error ? (
-          <div className="flex h-40 flex-col items-center justify-center gap-3 text-center">
-            <AlertCircle className="size-5 text-destructive" />
-            <span className="text-sm text-destructive">{error}</span>
-            <Button variant="outline" size="sm" onClick={() => onOpenChange(false)}>
-              {t('common:close')}
-            </Button>
-          </div>
+          <ErrorState message={error} />
         ) : result ? (
           <>
-            <div className="flex items-center justify-between px-6 py-2 border-b">
-              <div className="text-xs text-muted-foreground">
+            <div className="dialog-toolbar">
+              <div>
                 {t('calibrate.fieldSummary', {
                   total: fieldTotal,
                   changes: changeableFields.length,
@@ -347,25 +309,18 @@ export const CalibratePanel = memo(function CalibratePanel({
                 )}
               </div>
               <div className="flex items-center gap-1">
-                <Button size="sm" variant="ghost" className="h-7 px-2 text-xs" onClick={selectAll}>
+                <Action size="sm" className="h-7 px-2" onClick={selectAll}>
                   {t('calibrate.selectAll')}
-                </Button>
-                <Button
-                  size="sm"
-                  variant="ghost"
-                  className="h-7 px-2 text-xs text-muted-foreground"
-                  onClick={selectNone}
-                >
+                </Action>
+                <Action size="sm" className="h-7 px-2" onClick={selectNone}>
                   {t('calibrate.clear')}
-                </Button>
+                </Action>
               </div>
             </div>
 
-            <div className="flex-1 overflow-auto px-6 py-3">
-              <h3 className="mb-1 text-xs font-medium uppercase tracking-wider text-muted-foreground">
-                {t('calibrate.fields')}
-              </h3>
-              <div className="divide-y">
+            <div className="dialog-scroll">
+              <h3 className="dialog-section-title">{t('calibrate.fields')}</h3>
+              <div className="selection-list">
                 {(result.fields || []).map((f) => (
                   <FieldRow
                     key={f.field}
@@ -378,10 +333,8 @@ export const CalibratePanel = memo(function CalibratePanel({
 
               {result.creators && result.creators.length > 0 && (
                 <>
-                  <h3 className="mb-1 mt-5 text-xs font-medium uppercase tracking-wider text-muted-foreground">
-                    {t('calibrate.authors')}
-                  </h3>
-                  <div className="divide-y">
+                  <h3 className="dialog-section-title mt-5">{t('calibrate.authors')}</h3>
+                  <div className="selection-list">
                     {result.creators.map((c, i) => (
                       <CreatorRow
                         key={i}
@@ -398,11 +351,11 @@ export const CalibratePanel = memo(function CalibratePanel({
             </div>
 
             {debugOpen && result?.debug && (
-              <div className="max-h-[40vh] overflow-auto border-t bg-muted/30 px-6 py-3 space-y-3">
+              <div className="space-y-4">
                 <div className="flex items-center justify-between">
-                  <span className="text-xs text-muted-foreground">
+                  <span className="muted text-[11px]">
                     {t('calibrate.model')}{' '}
-                    <span className="font-mono text-foreground">{result.debug.model}</span>
+                    <span className="font-mono text-[var(--ink)]">{result.debug.model}</span>
                     {t('calibrate.markdownChars', {
                       count: result.debug.markdownChars?.toLocaleString() ?? 0,
                     })}
@@ -429,13 +382,12 @@ export const CalibratePanel = memo(function CalibratePanel({
               </div>
             )}
 
-            <div className="flex items-center justify-between px-6 py-3 border-t">
+            <div className="dialog-footerbar">
               <div className="flex items-center gap-2">
                 {result?.debug && (
-                  <Button
+                  <Action
                     size="sm"
-                    variant="ghost"
-                    className="h-7 px-2 text-xs text-muted-foreground"
+                    aria-expanded={debugOpen}
                     onClick={() => setDebugOpen((o) => !o)}
                   >
                     {debugOpen ? (
@@ -444,29 +396,25 @@ export const CalibratePanel = memo(function CalibratePanel({
                       <ChevronRight className="size-3.5" />
                     )}
                     {t('calibrate.io')}
-                  </Button>
+                  </Action>
                 )}
-                <span className="text-xs text-muted-foreground">
-                  {t('calibrate.applyDraftHint')}
-                </span>
+                <span className="muted text-[11px]">{t('calibrate.applyDraftHint')}</span>
               </div>
               <div className="flex items-center gap-2">
-                <Button variant="outline" size="sm" onClick={() => onOpenChange(false)}>
+                <Action size="sm" onClick={() => onOpenChange(false)}>
                   {t('common:cancel')}
-                </Button>
-                <Button size="sm" onClick={handleApply} disabled={totalSelected === 0}>
+                </Action>
+                <Action primary size="sm" onClick={handleApply} disabled={totalSelected === 0}>
                   <CheckCircle2 className="size-3.5" />
                   {t('calibrate.applyDraft', { count: totalSelected })}
-                </Button>
+                </Action>
               </div>
             </div>
           </>
         ) : (
-          <div className="flex h-40 items-center justify-center text-sm text-muted-foreground">
-            {t('calibrate.noResult')}
-          </div>
+          <EmptyState title={t('calibrate.noResult')} />
         )}
-      </DialogContent>
-    </Dialog>
+      </PanelDialog>
+    </GlassDialog>
   );
 });

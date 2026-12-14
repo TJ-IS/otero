@@ -96,21 +96,21 @@ export function volumeIssuePages(fields) {
 }
 
 // Human-readable label for the active list filter.
-export function filterTitle(filter, collections) {
-  if (!filter) return i18n.t('item:filterLabel.all');
+export function filterTitle(filter, collections, translate = i18n.t) {
+  if (!filter) return translate('item:filterLabel.all');
   if (filter.search) {
-    return i18n.t('item:filterLabel.search', { query: filter.search });
+    return translate('item:filterLabel.search', { query: filter.search });
   }
   if (filter.journal) {
-    const name = filter.journal === UNFILED ? i18n.t('common:unfiled') : filter.journal;
+    const name = filter.journal === UNFILED ? translate('common:unfiled') : filter.journal;
     return filter.year ? `${name} · ${filter.year}` : name;
   }
   if (filter.collection) {
     const c = collections?.find((c) => c.key === filter.collection);
-    return c?.name || i18n.t('item:filterLabel.collection');
+    return c?.name || translate('item:filterLabel.collection');
   }
   if (filter.year) {
-    return i18n.t('item:filterLabel.year', { year: filter.year });
+    return translate('item:filterLabel.year', { year: filter.year });
   }
-  return i18n.t('item:filterLabel.all');
+  return translate('item:filterLabel.all');
 }

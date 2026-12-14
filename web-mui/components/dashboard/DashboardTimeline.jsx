@@ -1,17 +1,24 @@
+import {
+  DataGrid,
+  DataPanel,
+  Metric,
+  Progress,
+  EmptyState,
+  ErrorState,
+  ChartReadout,
+} from '@/components/glass/data';
+import { Link, useNavigate } from '@/lib/router';
 import { useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from 'recharts';
-import { Card, CardHeader, CardTitle, CardDescription, CardContent } from '@/components/ui/card';
 import { useAsync } from '@/hooks/useAsync';
 import { api } from '@/api/client';
 import { SINGLE_SERIES_COLOR } from '@/lib/chartColors';
-import { StatTile } from '@/components/ui/stat-tile';
-import { ChartTooltip } from '@/components/ui/chart-tooltip';
-import { EmptyState, ErrorState, LoadingSkeleton } from '@/components/ui/async-states';
 import { PageHeader } from '@/components/PageHeader';
 
 export function DashboardTimeline() {
   const { t } = useTranslation(['dashboard', 'common']);
+  const navigate = useNavigate();
   const { data: years, error, loading } = useAsync(() => api.getStatsYears(), []);
 
   const total = useMemo(() => (years || []).reduce((sum, y) => sum + y.count, 0), [years]);
@@ -23,28 +30,28 @@ export function DashboardTimeline() {
   }, [years]);
 
   return (
-    <div className="mx-auto w-full max-w-page space-y-8 px-4 py-8 sm:px-6 lg:px-8">
+    <div className="page page-stack">
       <PageHeader eyebrow={t('common:nav.dashboard')} title={t('nav.timeline')} />
-      {loading && <LoadingSkeleton variant="stats" className="py-8" />}
+      {loading && <Progress />}
       {error && <ErrorState message={t('loadFailed', { message: error.message })} />}
 
       {years && (
         <>
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-            <StatTile label={t('timeline.totalPubs')} value={total} />
-            <StatTile label={t('timeline.yearSpan')} value={span || '—'} />
-            <StatTile
+          <div className="stat-grid timeline-stats">
+            <Metric label={t('timeline.totalPubs')} value={total} />
+            <Metric label={t('timeline.yearSpan')} value={span || '—'} />
+            <Metric
               label={t('timeline.peakYear')}
               value={peak ? `${peak.year} (${peak.count})` : '—'}
             />
           </div>
 
-          <Card>
-            <CardHeader>
-              <CardTitle>{t('timeline.distTitle')}</CardTitle>
-              <CardDescription>{t('timeline.distDesc')}</CardDescription>
-            </CardHeader>
-            <CardContent>
+          <DataPanel>
+            <header className="group-heading">
+              <h2 className="group-title">{t('timeline.distTitle')}</h2>
+              <div className="group-summary">{t('timeline.distDesc')}</div>
+            </header>
+            <div className="group-content">
               {years.length === 0 ? (
                 <EmptyState className="h-64 py-0" title={t('noData')} />
               ) : (
@@ -69,10 +76,15 @@ export function DashboardTimeline() {
                       />
                       <Tooltip
                         content={
-                          <ChartTooltip yearLabel={(y) => t('timeline.yearTooltip', { year: y })} />
+                          <ChartReadout yearLabel={(y) => t('timeline.yearTooltip', { year: y })} />
                         }
                       />
                       <Bar
+                        cursor="pointer"
+                        onClick={(entry) => {
+                          const year = entry.payload?.year ?? entry.year;
+                          if (year) navigate(`/library?year=${year}`);
+                        }}
                         dataKey="count"
                         name={t('itemCount')}
                         fill={SINGLE_SERIES_COLOR}
@@ -81,31 +93,32 @@ export function DashboardTimeline() {
                     </BarChart>
                   </ResponsiveContainer>
 
-                  {/* Accessible table fallback */}
-                  <div className="mt-4 max-h-56 overflow-y-auto border border-border/80 sm:hidden">
-                    <table className="w-full text-sm">
-                      <thead className="sticky top-0 z-10 border-b bg-muted/40 text-left text-xs uppercase tracking-wider text-muted-foreground">
+                  <div className="year-index">
+                    <DataGrid>
+                      <thead className="table-head--sticky">
                         <tr>
-                          <th className="px-4 py-2 font-medium">{t('timeline.colYear')}</th>
-                          <th className="px-4 py-2 font-medium text-right">
-                            {t('timeline.colCount')}
-                          </th>
+                          <th>{t('timeline.colYear')}</th>
+                          <th className="text-right">{t('timeline.colCount')}</th>
                         </tr>
                       </thead>
                       <tbody>
                         {years.map((y) => (
-                          <tr key={y.year} className="border-b last:border-0 hover:bg-accent/40">
-                            <td className="px-4 py-2 tabular-nums">{y.year}</td>
-                            <td className="px-4 py-2 text-right tabular-nums">{y.count}</td>
+                          <tr key={y.year}>
+                            <td className="tabular-nums">
+                              <Link prefetch={false} to={`/library?year=${y.year}`}>
+                                {y.year}
+                              </Link>
+                            </td>
+                            <td className="text-right tabular-nums">{y.count}</td>
                           </tr>
                         ))}
                       </tbody>
-                    </table>
+                    </DataGrid>
                   </div>
                 </>
               )}
-            </CardContent>
-          </Card>
+            </div>
+          </DataPanel>
         </>
       )}
     </div>
