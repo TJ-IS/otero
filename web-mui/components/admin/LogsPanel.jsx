@@ -1,3 +1,4 @@
+import { PageButtons } from '@/components/glass/toolbar';
 import { DataGrid, DataPanel, EmptyState, ErrorState } from '@/components/glass/data';
 import { Action, GlassInput } from '@/components/glass/actions';
 import { useState } from 'react';
@@ -149,22 +150,13 @@ export function LogsPanel() {
           {totalPages > 1 ? (
             <div className="panel-footer">
               <p>{t('logs.pageOf', { page, total: totalPages })}</p>
-              <div className="pagination">
-                <Action
-                  size="sm"
-                  disabled={page <= 1 || loading}
-                  onClick={() => setPage((p) => p - 1)}
-                >
-                  {t('common:prevPage')}
-                </Action>
-                <Action
-                  size="sm"
-                  disabled={page >= totalPages || loading}
-                  onClick={() => setPage((p) => p + 1)}
-                >
-                  {t('common:nextPage')}
-                </Action>
-              </div>
+              <PageButtons
+                label={t('logs.pageOf', { page, total: totalPages })}
+                page={page}
+                totalPages={totalPages}
+                loading={loading}
+                onChange={setPage}
+              />
             </div>
           ) : null}
         </DataPanel>

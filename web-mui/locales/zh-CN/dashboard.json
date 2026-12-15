@@ -136,6 +136,7 @@
     "nEdges": "{{count}} 条关系",
     "nCommunities": "{{count}} 个社区",
     "searchPlaceholder": "搜索当前网络中的学者",
+    "searchMobile": "学者",
     "nPapersShort": "{{count}} 篇",
     "noMatchScholars": "当前筛选范围内没有匹配学者，可降低发文阈值",
     "fitCanvas": "适应画布",

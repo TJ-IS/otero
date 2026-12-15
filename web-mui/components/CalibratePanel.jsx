@@ -1,3 +1,4 @@
+import { ToolbarGroup, GlassButtonGroupItem } from '@/components/glass/toolbar';
 import { EmptyState, ErrorState, Progress, Status } from '@/components/glass/data';
 import { Action, Tick, PanelDialog } from '@/components/glass/actions';
 import {
@@ -49,7 +50,6 @@ function DebugBlock({ label, content, copied, onCopy }) {
         <span className="micro-label">{label}</span>
         <Action
           size="sm"
-          className="h-7 px-2 text-[11px]"
           onClick={() => onCopy(content)}
           icon={copied ? <Check /> : <Copy />}
           iconPosition="start"
@@ -308,14 +308,14 @@ export const CalibratePanel = memo(function CalibratePanel({
                   </>
                 )}
               </div>
-              <div className="flex items-center gap-1">
-                <Action size="sm" className="h-7 px-2" onClick={selectAll}>
+              <ToolbarGroup className="selection-tools" size="sm" aria-label={t('calibrate.title')}>
+                <GlassButtonGroupItem onClick={selectAll}>
                   {t('calibrate.selectAll')}
-                </Action>
-                <Action size="sm" className="h-7 px-2" onClick={selectNone}>
+                </GlassButtonGroupItem>
+                <GlassButtonGroupItem onClick={selectNone}>
                   {t('calibrate.clear')}
-                </Action>
-              </div>
+                </GlassButtonGroupItem>
+              </ToolbarGroup>
             </div>
 
             <div className="dialog-scroll">

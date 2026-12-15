@@ -1,8 +1,8 @@
-import { DataGrid, Status } from '@/components/glass/data';
+import { DataGrid, Status, TintLayer } from '@/components/glass/data';
 import { Action } from '@/components/glass/actions';
 import { toast } from '@/components/liquid-glass/glass-toast';
 import { copyText } from '@/lib/clipboard';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Copy } from 'lucide-react';
 import { cn } from '@/lib/utils';
@@ -154,6 +154,55 @@ function CodeBlock({ children, className }) {
   return <pre className={cn('code', className)}>{children}</pre>;
 }
 
+function DocsNavigation() {
+  const { t } = useTranslation('docs');
+  const nav = useRef(null);
+  const [active, setActive] = useState('api-intro');
+  useEffect(() => {
+    const sections = Array.from(nav.current.querySelectorAll('a'), (link) =>
+      document.getElementById(link.hash.slice(1)),
+    );
+    const bar = document.querySelector('.command-bar');
+    function update() {
+      const top = bar.getBoundingClientRect().bottom + 16;
+      const current = sections.findLast((section) => section.getBoundingClientRect().top <= top);
+      setActive(current?.id || 'api-intro');
+    }
+    update();
+    window.addEventListener('scroll', update, true);
+    window.addEventListener('resize', update);
+    return () => {
+      window.removeEventListener('scroll', update, true);
+      window.removeEventListener('resize', update);
+    };
+  }, []);
+
+  const links = [
+    ['api-intro', t('nav.api')],
+    ['api-filters', t('api.filterTitle')],
+    ['api-endpoints', t('api.endpointsTitle')],
+    ...ENDPOINTS.map((entry) => [
+      `endpoint-${entry.id}`,
+      <code key={entry.id}>{entry.path.replace('/api/open/v1', '')}</code>,
+    ]),
+  ];
+  return (
+    <nav ref={nav} className="docs-nav" aria-label={t('api.endpointsTitle')}>
+      {links.map(([id, label]) => (
+        <a
+          key={id}
+          href={`#${id}`}
+          aria-current={id === active ? 'location' : undefined}
+          data-glass-host={id === active ? '' : undefined}
+        >
+          {id === active && <TintLayer selected />}
+          {label}
+        </a>
+      ))}
+    </nav>
+  );
+}
+
 export function OpenApiDocsPage() {
   const { t } = useTranslation(['docs', 'common']);
   const [base, setBase] = useState('');
@@ -192,16 +241,7 @@ export function OpenApiDocsPage() {
 
   return (
     <div className="page page-stack docs-page">
-      <nav className="docs-nav" aria-label={t('api.endpointsTitle')}>
-        <a href="#api-intro">{t('nav.api')}</a>
-        <a href="#api-filters">{t('api.filterTitle')}</a>
-        <a href="#api-endpoints">{t('api.endpointsTitle')}</a>
-        {ENDPOINTS.map((entry) => (
-          <a key={entry.id} href={'#endpoint-' + entry.id}>
-            <code>{entry.path.replace('/api/open/v1', '')}</code>
-          </a>
-        ))}
-      </nav>
+      <DocsNavigation />
       <div className="page-stack doc-content" id="api-intro">
         <PageHeader
           eyebrow={t('common:nav.openApi')}

@@ -1,3 +1,4 @@
+import { overlayGlass } from '@/components/glass/materials';
 import { Status, EmptyState, ErrorState, Progress } from '@/components/glass/data';
 import { Action, Spinner } from '@/components/glass/actions';
 import {
@@ -126,7 +127,7 @@ export const FullTextView = memo(function FullTextView({ itemKey, fulltext }) {
                 <Trash2 className="size-3.5" />
               </Action>
               <GlassDialog alert open={confirmDelete} onOpenChange={setConfirmDelete}>
-                <GlassDialogContent>
+                <GlassDialogContent {...overlayGlass}>
                   <GlassDialogTitle>{t('fulltext.delete')}</GlassDialogTitle>
                   <GlassDialogDescription>{t('fulltext.deleteConfirm')}</GlassDialogDescription>
                   <GlassDialogFooter>

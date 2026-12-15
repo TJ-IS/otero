@@ -1,4 +1,5 @@
-import { GlassButtonGroupItem } from '@/components/liquid-glass/glass-button-group';
+import { overlayGlass } from '@/components/glass/materials';
+import { InlineAction, ToolbarGroup, GlassButtonGroupItem } from '@/components/glass/toolbar';
 import { Status, Progress, EmptyState, ErrorState, Notice } from '@/components/glass/data';
 import { Action, OptionsMenu, NoteField, GlassInput } from '@/components/glass/actions';
 import { GlassSelect } from '@/components/liquid-glass/glass-select';
@@ -145,14 +146,12 @@ function fieldHref(name, value) {
   return null;
 }
 
-const fieldOptics = { shadow: 0.45, shadowSoftness: 1, shadowOffset: 0.7 };
-
 function MetadataInput({ href, linkLabel, ...props }) {
   return (
     <GlassInput
       clearable={false}
       className="editor-input"
-      optics={fieldOptics}
+      size="lg"
       end={
         href && (
           <a href={href} target="_blank" rel="noreferrer" aria-label={linkLabel} title={linkLabel}>
@@ -597,16 +596,23 @@ export const ItemDetail = memo(function ItemDetail({
           <div className="editor-subtitle">{ITEM_TYPE_LABELS[item.itemType] || item.itemType}</div>
         </div>
         <div className="editor-actions">
-          <Action size="sm" disabled={dirty} onClick={() => setEditing(false)}>
-            {t('common:preview')}
-          </Action>
-          {!dirty && (
-            <Action asChild compact title={t('detail.openDedicated')}>
-              <Link to={`/items/${itemKey}`}>
-                <BookOpen />
-              </Link>
-            </Action>
-          )}
+          <ToolbarGroup aria-label={t('common:preview')} size="sm">
+            <GlassButtonGroupItem disabled={dirty} onClick={() => setEditing(false)}>
+              {t('common:preview')}
+            </GlassButtonGroupItem>
+            {!dirty && (
+              <GlassButtonGroupItem
+                asChild
+                className="tool-icon"
+                aria-label={t('detail.openDedicated')}
+                title={t('detail.openDedicated')}
+              >
+                <Link to={`/items/${itemKey}`}>
+                  <BookOpen />
+                </Link>
+              </GlassButtonGroupItem>
+            )}
+          </ToolbarGroup>
           <CollectionAdder key={itemKey} itemKey={itemKey} />
           <OptionsMenu
             label={t('common:moreActions')}
@@ -770,7 +776,7 @@ export const ItemDetail = memo(function ItemDetail({
                               />
                               {canEdit && (
                                 <Action
-                                  size="sm"
+                                  size="lg"
                                   className="doi-lookup"
                                   onClick={triggerCrossref}
                                   disabled={crossrefLoading || !(draft.fields.DOI || '').trim()}
@@ -825,8 +831,8 @@ export const ItemDetail = memo(function ItemDetail({
                 >
                   <div className="space-y-2">
                     {creatorsDraft.map((c, idx) => (
-                      <div key={idx} className="flex items-start gap-2">
-                        <div className="flex-1 grid grid-cols-2 gap-2">
+                      <div key={idx} className="creator-row">
+                        <div className="grid min-w-0 flex-1 grid-cols-2 gap-2">
                           <MetadataInput
                             placeholder={t('detail.lastName')}
                             aria-label={`${t('calibrate.authorN', { n: idx + 1 })} · ${t('detail.lastName')}`}
@@ -856,35 +862,40 @@ export const ItemDetail = memo(function ItemDetail({
                             />
                           </div>
                         </div>
-                        <div className="flex flex-col gap-0.5">
-                          <Action
-                            compact
+                        <ToolbarGroup
+                          orientation="vertical"
+                          size="sm"
+                          className="creator-tools"
+                          aria-label={t('calibrate.authorN', { n: idx + 1 })}
+                        >
+                          <GlassButtonGroupItem
                             onClick={() => moveCreator(idx, -1)}
                             disabled={idx === 0 || !canEdit}
-                            className="h-6 w-6"
+                            className="tool-icon"
+                            aria-label={t('detail.moveUp')}
                             title={t('detail.moveUp')}
                           >
                             <ChevronUp className="size-3" />
-                          </Action>
-                          <Action
-                            compact
+                          </GlassButtonGroupItem>
+                          <GlassButtonGroupItem
                             onClick={() => moveCreator(idx, 1)}
                             disabled={idx === creatorsDraft.length - 1 || !canEdit}
-                            className="h-6 w-6"
+                            className="tool-icon"
+                            aria-label={t('detail.moveDown')}
                             title={t('detail.moveDown')}
                           >
                             <ChevronDown className="size-3" />
-                          </Action>
-                          <Action
-                            compact
+                          </GlassButtonGroupItem>
+                          <GlassButtonGroupItem
                             onClick={() => removeCreator(idx)}
                             disabled={!canEdit}
-                            className="h-6 w-6"
+                            className="tool-icon"
+                            aria-label={t('common:delete')}
                             title={t('common:delete')}
                           >
                             <X className="size-3" />
-                          </Action>
-                        </div>
+                          </GlassButtonGroupItem>
+                        </ToolbarGroup>
                       </div>
                     ))}
                     {creatorsDraft.length === 0 && <Notice>{t('detail.noAuthors')}</Notice>}
@@ -915,8 +926,7 @@ export const ItemDetail = memo(function ItemDetail({
                       const isPdf = (a.contentType || '').includes('pdf');
                       const filename = a.path ? a.path.split('/').pop() : a.key;
                       return (
-                        <GlassButtonGroupItem
-                          data-inline-action=""
+                        <InlineAction
                           key={a.key}
                           onClick={() => (isPdf ? openPreview(a.key) : undefined)}
                           disabled={!isPdf}
@@ -927,7 +937,7 @@ export const ItemDetail = memo(function ItemDetail({
                           <span className="attachment-name">{filename}</span>
                           <Status variant="secondary">{a.contentType || 'file'}</Status>
                           {isPdf && <ExternalLink className="size-3" />}
-                        </GlassButtonGroupItem>
+                        </InlineAction>
                       );
                     })}
                     {(attachments || []).length === 0 && (
@@ -956,7 +966,7 @@ export const ItemDetail = memo(function ItemDetail({
                   onValueChange={setActivePdfKey}
                 />
                 {activePdfKey ? (
-                  <Action size="sm" onClick={openSignedPdf} className="pdf-new-window">
+                  <Action size="lg" onClick={openSignedPdf} className="pdf-new-window">
                     <ExternalLink className="size-3" /> {t('detail.newWindow')}
                   </Action>
                 ) : null}
@@ -987,7 +997,7 @@ export const ItemDetail = memo(function ItemDetail({
       <CitationExport itemKey={itemKey} format={exportFormat} onChange={openExport} />
 
       <GlassDialog alert open={canEdit && deleteOpen} onOpenChange={setDeleteOpen}>
-        <GlassDialogContent>
+        <GlassDialogContent {...overlayGlass}>
           <header>
             <GlassDialogTitle>{t('detail.deleteTitle')}</GlassDialogTitle>
             <GlassDialogDescription>{t('detail.deleteDesc')}</GlassDialogDescription>

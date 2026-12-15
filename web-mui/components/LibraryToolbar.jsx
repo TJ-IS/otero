@@ -1,3 +1,4 @@
+import { overlayGlass } from '@/components/glass/materials';
 import {
   GlassPopover,
   GlassPopoverTrigger,
@@ -120,6 +121,7 @@ function LibraryFilters({ filter, onFilterChange, locked, journalsVersion }) {
             <label htmlFor="library-year">{t('table.year')}</label>
             <GlassInput
               id="library-year"
+              size="lg"
               inputMode="numeric"
               placeholder="1500 – 2099"
               maxLength={4}
@@ -167,6 +169,7 @@ export const LibraryToolbar = memo(function LibraryToolbar({
   const internalRef = useRef(null);
   const fileInput = externalRef || internalRef;
   const [searchValue, setSearchValue] = useState(filter?.search || '');
+  const [composing, setComposing] = useState(false);
   const [logOpen, setLogOpen] = useState(false);
   const isMobile = useIsMobile();
   const [submitted, setSubmitted] = useState(false);
@@ -184,11 +187,12 @@ export const LibraryToolbar = memo(function LibraryToolbar({
   }, [canEdit]);
 
   useEffect(() => {
+    if (composing || locked || searchValue === (filter?.search || '')) return;
     const timer = setTimeout(() => {
-      if (searchValue !== (filter?.search || '')) onSearch(searchValue);
+      onSearch(searchValue);
     }, 300);
     return () => clearTimeout(timer);
-  }, [searchValue, filter?.search, onSearch]);
+  }, [composing, locked, searchValue, filter?.search, onSearch]);
 
   useEffect(() => {
     setSearchValue(filter?.search || '');
@@ -341,13 +345,15 @@ export const LibraryToolbar = memo(function LibraryToolbar({
       <div className="library-controls">
         <QueryField
           disabled={locked}
-          size="md"
           placeholder={t('search.placeholder')}
+          mobilePlaceholder={t('search.mobilePlaceholder')}
           aria-label={t('search.label')}
           value={searchValue}
           onValueChange={setSearchValue}
+          onCompositionStart={() => setComposing(true)}
+          onCompositionEnd={() => setComposing(false)}
           onKeyDown={(event) => {
-            if (event.key === 'Enter' && searchValue.trim()) {
+            if (event.key === 'Enter' && !composing && searchValue.trim()) {
               event.preventDefault();
               navigate(`/search?q=${encodeURIComponent(searchValue.trim())}`);
             }
@@ -391,7 +397,7 @@ export const LibraryToolbar = memo(function LibraryToolbar({
             if (!batchParsing) setConfirming(next);
           }}
         >
-          <GlassDialogContent className="batch-confirm">
+          <GlassDialogContent {...overlayGlass} className="batch-confirm">
             <GlassDialogTitle>{t('table.batchParse')}</GlassDialogTitle>
             <GlassDialogDescription>
               {t('table.itemCount', { count: total })} · {t('table.batchParseTitle')}

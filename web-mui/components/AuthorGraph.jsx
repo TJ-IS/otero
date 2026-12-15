@@ -1,17 +1,17 @@
-import { GlassButtonGroupItem } from '@/components/liquid-glass/glass-button-group';
+import { overlayGlass } from '@/components/glass/materials';
+import { InlineAction } from '@/components/glass/toolbar';
 import { Status, Progress, EmptyState, ErrorState, Notice } from '@/components/glass/data';
-import { Action, PanelDialog } from '@/components/glass/actions';
+import { Action, GlassInput, PanelDialog, QueryField } from '@/components/glass/actions';
 import { GlassCard } from '@/components/liquid-glass/glass-card';
 import {
   GlassDialog,
   GlassDialogClose,
   GlassDialogTitle,
 } from '@/components/liquid-glass/glass-dialog';
-import { GlassInput } from '@/components/glass/actions';
 import { GlassSelect } from '@/components/liquid-glass/glass-select';
 import { RangeSlider } from '@/components/liquid-glass/controls/RangeSlider';
-import { useCallback, useEffect, useMemo, useState } from 'react';
-import { useNavigate } from '@/lib/router';
+import { useCallback, useEffect, useId, useMemo, useState } from 'react';
+import { Link, useNavigate } from '@/lib/router';
 import { useTranslation } from 'react-i18next';
 import { Network, BarChart3, Scan, SlidersHorizontal } from 'lucide-react';
 import { api } from '@/api/client';
@@ -92,6 +92,8 @@ export function AuthorGraph() {
   const [error, setError] = useState(null);
   const [searchQuery, setSearchQuery] = useState('');
   const [searchOpen, setSearchOpen] = useState(false);
+  const [highlight, setHighlight] = useState(-1);
+  const resultsId = useId();
   const [selectedId, setSelectedId] = useState(null);
   const [resetToken, setResetToken] = useState(0);
   const [focusToken, setFocusToken] = useState(0);
@@ -138,6 +140,13 @@ export function AuthorGraph() {
     if (!normalized) return [];
     return nodes.filter((node) => node.name.toLocaleLowerCase().includes(normalized)).slice(0, 7);
   }, [nodes, searchQuery]);
+  const showResults = searchOpen && Boolean(searchQuery.trim());
+  const activeOption =
+    showResults && searchMatches[highlight] ? `${resultsId}-${highlight}` : undefined;
+
+  useEffect(() => {
+    if (activeOption) document.getElementById(activeOption)?.scrollIntoView({ block: 'nearest' });
+  }, [activeOption]);
 
   const updateFilter = useCallback((key, value) => {
     setFilters((current) => ({ ...current, [key]: value }));
@@ -148,6 +157,26 @@ export function AuthorGraph() {
     setSearchOpen(false);
     setFocusToken((token) => token + 1);
   }, []);
+
+  function handleSearchKey(event) {
+    if (event.key === 'Escape' && showResults) {
+      event.preventDefault();
+      setSearchOpen(false);
+      return;
+    }
+    const count = searchMatches.length;
+    if (!count) return;
+    if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+      event.preventDefault();
+      setSearchOpen(true);
+      const direction = event.key === 'ArrowDown' ? 1 : -1;
+      const current = activeOption ? highlight : direction > 0 ? -1 : 0;
+      setHighlight((current + direction + count) % count);
+    } else if (event.key === 'Enter' && showResults) {
+      event.preventDefault();
+      chooseAuthor((searchMatches[highlight] || searchMatches[0]).id);
+    }
+  }
 
   const openAuthor = useCallback(
     (id) => {
@@ -194,34 +223,49 @@ export function AuthorGraph() {
         <div className="toolbar">
           <div
             className="graph-search"
-            onFocus={() => setSearchOpen(true)}
+            onFocus={() => {
+              setHighlight(-1);
+              setSearchOpen(true);
+            }}
             onBlur={(event) => {
               if (!event.currentTarget.contains(event.relatedTarget)) setSearchOpen(false);
             }}
           >
-            <GlassInput
-              clearable={false}
+            <QueryField
               type="search"
+              role="combobox"
+              aria-autocomplete="list"
+              aria-controls={showResults ? resultsId : undefined}
+              aria-expanded={showResults}
+              aria-activedescendant={activeOption}
               value={searchQuery}
               onValueChange={(nextValue) => {
                 setSearchQuery(nextValue);
+                setHighlight(-1);
                 setSearchOpen(true);
               }}
-              onKeyDown={(event) => {
-                if (event.key === 'Enter' && searchMatches[0]) chooseAuthor(searchMatches[0].id);
-                if (event.key === 'Escape') setSearchOpen(false);
-              }}
-              className="h-8 text-xs"
+              onKeyDown={handleSearchKey}
               placeholder={t('authors.searchPlaceholder')}
+              mobilePlaceholder={t('authors.searchMobile')}
               aria-label={t('authors.searchPlaceholder')}
             />
-            {searchOpen && searchQuery.trim() ? (
-              <GlassCard className="graph-results" tint={0.95}>
+            {showResults ? (
+              <GlassCard
+                {...overlayGlass}
+                id={resultsId}
+                role="listbox"
+                aria-label={t('authors.searchPlaceholder')}
+                className="graph-results"
+              >
                 {searchMatches.length ? (
-                  searchMatches.map((node) => (
-                    <GlassButtonGroupItem
-                      data-inline-action=""
+                  searchMatches.map((node, index) => (
+                    <InlineAction
                       key={node.id}
+                      id={`${resultsId}-${index}`}
+                      role="option"
+                      tabIndex={-1}
+                      aria-selected={index === highlight}
+                      onMouseDown={(event) => event.preventDefault()}
                       className="graph-result"
                       onClick={() => chooseAuthor(node.id)}
                     >
@@ -229,10 +273,10 @@ export function AuthorGraph() {
                       <span className="graph-result-meta">
                         {t('authors.nPapersShort', { count: node.paperCount })}
                       </span>
-                    </GlassButtonGroupItem>
+                    </InlineAction>
                   ))
                 ) : (
-                  <p className="muted p-3" role="status">
+                  <p className="muted p-3" role="option" aria-selected="false" aria-disabled="true">
                     {t('authors.noMatchScholars')}
                   </p>
                 )}
@@ -240,18 +284,14 @@ export function AuthorGraph() {
             ) : null}
           </div>
 
-          <Action
-            size="sm"
-            className="ml-auto h-8"
-            onClick={() => navigate('/dashboard/authors/stats')}
-            title={t('authors.statsTitle')}
-          >
-            <BarChart3 className="size-4" />
-            <span className="hidden lg:inline">{t('authors.stats')}</span>
+          <Action asChild className="ml-auto" title={t('authors.statsTitle')}>
+            <Link to="/dashboard/authors/stats" aria-label={t('authors.statsTitle')}>
+              <BarChart3 className="size-4" />
+              <span className="hidden lg:inline">{t('authors.stats')}</span>
+            </Link>
           </Action>
           <Action
             compact
-            className="size-8"
             onClick={() => setResetToken((token) => token + 1)}
             title={t('authors.fitCanvas')}
             aria-label={t('authors.fitCanvas')}
@@ -285,7 +325,8 @@ export function AuthorGraph() {
                 inputMode="numeric"
                 value={filters.yearFrom}
                 onValueChange={(nextValue) => updateFilter('yearFrom', nextValue)}
-                className="h-8 text-xs tabular-nums"
+                size="lg"
+                className="tabular-nums"
                 placeholder={t('authors.unlimited')}
               />
             </CompactField>
@@ -299,7 +340,8 @@ export function AuthorGraph() {
                 inputMode="numeric"
                 value={filters.yearTo}
                 onValueChange={(nextValue) => updateFilter('yearTo', nextValue)}
-                className="h-8 text-xs tabular-nums"
+                size="lg"
+                className="tabular-nums"
                 placeholder={t('authors.unlimited')}
               />
             </CompactField>
@@ -351,7 +393,7 @@ export function AuthorGraph() {
               />
             </CompactField>
 
-            <Action size="sm" className="h-8" onClick={resetFilters}>
+            <Action onClick={resetFilters}>
               <SlidersHorizontal className="size-4" />
               {t('authors.resetFilters')}
             </Action>

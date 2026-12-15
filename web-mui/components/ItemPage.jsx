@@ -1,6 +1,6 @@
 'use client';
 
-import { GlassButtonGroupItem } from '@/components/liquid-glass/glass-button-group';
+import { InlineAction, ToolbarGroup, GlassButtonGroupItem } from '@/components/glass/toolbar';
 import { DataPanel, Status, Progress, EmptyState, ErrorState } from '@/components/glass/data';
 import { Action, OptionsMenu } from '@/components/glass/actions';
 import { ArticleImage, ImageLightbox } from './ArticleImage';
@@ -85,13 +85,9 @@ function AssetCard({ imgUrl, caption, pageIdx, onPreview, children }) {
     <DataPanel className="asset-card rounded-2xl">
       <figure>
         {imgUrl ? (
-          <GlassButtonGroupItem
-            data-inline-action=""
-            className="asset-preview"
-            onClick={() => onPreview?.(imgUrl, caption)}
-          >
+          <InlineAction className="asset-preview" onClick={() => onPreview?.(imgUrl, caption)}>
             <ArticleImage src={imgUrl} alt={caption} />
-          </GlassButtonGroupItem>
+          </InlineAction>
         ) : null}
         {children}
         <figcaption className="asset-caption">
@@ -380,28 +376,28 @@ export const ItemPage = memo(function ItemPage() {
     <div className="reading-page item-page">
       <CitationExport itemKey={key} format={exportFormat} onChange={setExportFormat} />
       <PageActions>
-        {hasPdf && (
-          <Action
-            className="pdf-action"
-            size="sm"
-            aria-label="PDF"
-            onClick={openPdf}
-            disabled={pdfOpening}
+        <ToolbarGroup aria-label={t('common:moreActions')}>
+          {hasPdf && (
+            <GlassButtonGroupItem
+              className="pdf-action"
+              aria-label="PDF"
+              onClick={openPdf}
+              disabled={pdfOpening}
+            >
+              <BookOpen aria-hidden />
+              PDF
+            </GlassButtonGroupItem>
+          )}
+          <GlassButtonGroupItem
+            className="reader-cite"
+            onClick={() => setExportFormat('bibtex')}
+            aria-label={t('common:cite')}
+            title={t('common:cite')}
           >
-            <BookOpen aria-hidden />
-            PDF
-          </Action>
-        )}
-        <Action
-          className="reader-cite"
-          size="sm"
-          onClick={() => setExportFormat('bibtex')}
-          aria-label={t('common:cite')}
-          title={t('common:cite')}
-        >
-          <Quote />
-          <span>{t('common:cite')}</span>
-        </Action>
+            <Quote />
+            <span>{t('common:cite')}</span>
+          </GlassButtonGroupItem>
+        </ToolbarGroup>
         <ChatPanel itemKey={key} open={chatOpen} setOpen={setChatOpen} />
         <OptionsMenu
           label={t('common:moreActions')}
@@ -446,8 +442,7 @@ export const ItemPage = memo(function ItemPage() {
                 <AuthorLinks creators={authors} />
               </div>
             )}
-            <GlassButtonGroupItem
-              data-inline-action=""
+            <InlineAction
               className="metadata-toggle"
               aria-expanded={showDetails}
               aria-controls="item-details"
@@ -455,7 +450,7 @@ export const ItemPage = memo(function ItemPage() {
             >
               {t('common:details')}
               <ChevronDown size={14} />
-            </GlassButtonGroupItem>
+            </InlineAction>
           </header>
           <section id="item-details" hidden={!showDetails} className="item-metadata">
             <div className="flex flex-wrap items-center gap-2 mb-3">

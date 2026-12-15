@@ -1,5 +1,6 @@
+import { PageButtons } from '@/components/glass/toolbar';
 import { DataGrid, DataPanel, EmptyState, ErrorState, Status } from '@/components/glass/data';
-import { Action, GlassInput } from '@/components/glass/actions';
+import { Action, QueryField } from '@/components/glass/actions';
 import { GlassSelect } from '@/components/liquid-glass/glass-select';
 import { toast } from '@/components/liquid-glass/glass-toast';
 import { useState } from 'react';
@@ -51,8 +52,7 @@ export function AccountsPanel() {
           setQ(draftQ.trim());
         }}
       >
-        <GlassInput
-          clearable={false}
+        <QueryField
           value={draftQ}
           onValueChange={(nextValue) => setDraftQ(nextValue)}
           placeholder={t('accounts.searchPh')}
@@ -140,22 +140,13 @@ export function AccountsPanel() {
           {totalPages > 1 ? (
             <div className="panel-footer">
               <p>{t('accounts.pageOf', { page, total: totalPages })}</p>
-              <div className="pagination">
-                <Action
-                  size="sm"
-                  disabled={page <= 1 || loading}
-                  onClick={() => setPage((p) => p - 1)}
-                >
-                  {t('common:prevPage')}
-                </Action>
-                <Action
-                  size="sm"
-                  disabled={page >= totalPages || loading}
-                  onClick={() => setPage((p) => p + 1)}
-                >
-                  {t('common:nextPage')}
-                </Action>
-              </div>
+              <PageButtons
+                label={t('accounts.pageOf', { page, total: totalPages })}
+                page={page}
+                totalPages={totalPages}
+                loading={loading}
+                onChange={setPage}
+              />
             </div>
           ) : null}
         </DataPanel>

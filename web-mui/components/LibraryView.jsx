@@ -1,5 +1,6 @@
 'use client';
 
+import { overlayGlass } from '@/components/glass/materials';
 import {
   GlassDialog,
   GlassDialogContent,
@@ -300,7 +301,7 @@ export function LibraryView() {
           if (!open) setConfirmSwitchTarget(null);
         }}
       >
-        <GlassDialogContent>
+        <GlassDialogContent {...overlayGlass}>
           <header>
             <GlassDialogTitle>{t('common:unsavedSwitchTitle')}</GlassDialogTitle>
             <GlassDialogDescription>{t('common:unsavedSwitchDesc')}</GlassDialogDescription>

@@ -52,7 +52,9 @@ npm --prefix web-mui run dev
 
 `components/glass/actions.jsx` 组合操作控件、搜索、菜单、多行输入与弹窗。`components/glass/data.jsx` 提供语义表格、指标、状态与图表提示。`SearchLanding.jsx` 使用上游 `GlassSearch`，与期刊页共用 `JournalShelf.jsx` 和 `JournalCover.jsx`。`app/glass.css` 引入基础主题和 `library.css`、`discovery.css`、`reading.css`、`workspace.css`。Tailwind 4 经 PostCSS 随 Next.js 编译。详细映射见 [组件清单](../plans/013-liquid-glass-migration.md)。
 
-浏览器禁用 WebGL2 时，复选框与范围滑块通过 `app/glass.css` 显示选中标记和滑块位置。升级上游后运行 `smoke:ui`，检查深色菜单、图谱缩放、复选框与滑块。再在启用 WebGL 的浏览器检查玻璃渲染效果与高对比度模式。当前布局和阅读返回验收步骤见 [014](../plans/014-library-workspace.md)。
+`components/glass/materials.js` 管理搜索、表单、浮层、移动导航和选中项的材质。`components/glass/toolbar.jsx` 提供共享工具组、行内操作和分页。组件映射和验收步骤见 [015](../plans/015-apple-design-liquid-glass.md)，布局和阅读返回见 [014](../plans/014-library-workspace.md)。
+
+`smoke:ui` 默认禁用 WebGL2，检查 CSS 降级后的菜单、复选框和范围滑块。`--webgl` 使用 Chromium 的 SwiftShader 检查画布就绪、键盘焦点和滚动位置。两种模式都覆盖增强对比度和减少透明度。
 
 ## 验证
 
@@ -68,6 +70,7 @@ npm --prefix web-mui run build
 ```sh
 npm run smoke -- --base http://127.0.0.1:3100 --timeout 90000
 npm run smoke:ui -- --base http://127.0.0.1:3100 --artifacts artifacts/glass/smoke
+npm run smoke:ui -- --base http://127.0.0.1:3100 --webgl --artifacts artifacts/glass/smoke-webgl
 ```
 
 冒烟链路会检查 `/health`、`/api/open/v1/journals`、`/en`、`/zh-CN/library`、缺失条目的真实 `404`、旧 `/workbench/*` 的 `308`、`/en/docs` 重定向和 SEO 端点。

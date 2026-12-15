@@ -1,4 +1,5 @@
-import { GlassButtonGroupItem } from '@/components/liquid-glass/glass-button-group';
+import { overlayGlass } from '@/components/glass/materials';
+import { InlineAction } from '@/components/glass/toolbar';
 import { DataPanel, Status, Progress, EmptyState, ErrorState } from '@/components/glass/data';
 import { Action, GlassInput } from '@/components/glass/actions';
 import {
@@ -24,14 +25,13 @@ import { PageHeader } from '@/components/PageHeader';
 function ItemKeyButton({ itemKey, onSelect }) {
   const { t } = useTranslation('admin');
   return (
-    <GlassButtonGroupItem
-      data-inline-action=""
+    <InlineAction
       onClick={() => onSelect(itemKey)}
       className="inline-link font-mono text-[11.5px] hover:underline"
       title={t('duplicates.openItem')}
     >
       {itemKey} <PanelRightOpen className="size-3" />
-    </GlassButtonGroupItem>
+    </InlineAction>
   );
 }
 
@@ -401,7 +401,7 @@ export function DuplicatesPanel() {
           if (!open) setPendingKey(null);
         }}
       >
-        <GlassDialogContent>
+        <GlassDialogContent {...overlayGlass}>
           <header>
             <GlassDialogTitle>{t('common:unsavedSwitchTitle')}</GlassDialogTitle>
             <GlassDialogDescription>{t('common:unsavedSwitchDesc')}</GlassDialogDescription>

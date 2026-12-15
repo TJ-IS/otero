@@ -1,5 +1,5 @@
 import { DataPanel, Progress, EmptyState, Notice } from '@/components/glass/data';
-import { Action, GlassInput } from '@/components/glass/actions';
+import { Action, QueryField } from '@/components/glass/actions';
 import { copyText } from '@/lib/clipboard';
 import { toast } from '@/components/liquid-glass/glass-toast';
 import { useState, useCallback } from 'react';
@@ -96,22 +96,21 @@ export function MerkleTreeView() {
       />
       <DataPanel>
         <form
-          className="toolbar"
+          className="toolbar doi-filter"
           onSubmit={(event) => {
             event.preventDefault();
             handleVerify();
           }}
         >
           <div className="relative flex min-w-[180px] flex-1 items-center">
-            <GlassInput
-              clearLabel={t('common:clear')}
+            <QueryField
               type="search"
               aria-label={t('merkle.doiPlaceholder')}
               placeholder={t('merkle.doiPlaceholder')}
+              mobilePlaceholder="DOI"
               value={doiInput}
               onValueChange={(nextValue) => (nextValue ? setDoiInput(nextValue) : clearQuery())}
               disabled={verifying}
-              className="h-9 w-full"
               autoFocus
             />
           </div>

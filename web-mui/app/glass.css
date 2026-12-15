@@ -19,10 +19,10 @@
   --subtle: #626268;
   --line: rgb(0 0 0 / 9%);
   --canvas: #f5f5f7;
-  --sidebar: #f0f0f2;
+  --sidebar: #f2f2f5;
   --wash: #74748013;
   --accent: #0066cc;
-  --selection: #007aff16;
+  --selection: #007aff1c;
   --button: #006ad9;
   --red: #c82a33;
   --orange: #a85d00;
@@ -42,6 +42,9 @@
   --bar: 52px;
   --rail: 216px;
   --radius: 12px;
+  --compact-size: 32px;
+  --control-size: 40px;
+  --focus: #007aff;
   --gutter: clamp(22px, 3vw, 48px);
   --bottom: 0px;
   --font-sans:
@@ -61,6 +64,7 @@
   --line: rgb(255 255 255 / 12%);
   --wash: #f4f4ff10;
   --selection: #0a84ff36;
+  --focus: #64b5ff;
   --accent: #64b5ff;
   --button: #006de0;
   --red: #ff716d;
@@ -112,7 +116,7 @@ body {
     opacity: 0.5;
   }
   :focus-visible {
-    outline: 3px solid #3396ff;
+    outline: 2px solid var(--focus);
     outline-offset: 3px;
   }
   a {
@@ -154,16 +158,19 @@ body {
     isolation: isolate;
   }
 }
-@layer utilities {
+@layer base {
   [data-inline-action] {
-    display: inline;
-    white-space: normal;
     min-width: 0;
-    height: auto;
     border-radius: 6px;
-    padding: 0;
-    line-height: inherit;
-    font-size: inherit;
+    touch-action: manipulation;
+    transition:
+      color 140ms,
+      background-color 140ms,
+      opacity 100ms;
+  }
+  [data-inline-action]:enabled:active,
+  .author-link:active {
+    opacity: 0.65;
   }
 }
 .workspace {
@@ -196,7 +203,10 @@ body {
   top: 0;
   display: flex;
   flex-direction: column;
-  background: var(--sidebar);
+  background: linear-gradient(
+    color-mix(in srgb, var(--accent) 3%, var(--sidebar)),
+    var(--sidebar) 45%
+  );
   border-right: 1px solid var(--line);
   transition:
     transform 200ms ease-out,
@@ -278,12 +288,17 @@ body {
 .nav-disclosure[aria-expanded='true'] .disclosure-arrow {
   rotate: 90deg;
 }
-.navigation :is(a, button):hover,
-.rail-toggle:hover {
+.navigation :is(a, button):hover {
   background: var(--wash);
+}
+.navigation a[aria-current],
+.docs-nav a[aria-current],
+.toc-entry[aria-current] {
+  overflow: clip;
 }
 .navigation a[aria-current] {
   background: var(--selection);
+  color: var(--accent);
   font-weight: 600;
 }
 .navigation a[aria-current] svg {
@@ -291,12 +306,12 @@ body {
 }
 .preferences {
   display: grid;
-  gap: 12px;
+  gap: 14px;
   min-width: 184px;
 }
 .rail .preferences,
 .navigator .preferences {
-  padding: 12px 16px 16px;
+  padding: 14px 16px 18px;
   border-top: 1px solid var(--line);
 }
 .preference-actions {
@@ -309,7 +324,8 @@ body {
 .preferences .wallet {
   width: 100%;
   justify-content: center;
-  height: 34px;
+  height: var(--control-size);
+  padding: 0 12px;
   font-size: 13px;
 }
 .command-bar {
@@ -318,9 +334,9 @@ body {
   z-index: 12;
   height: var(--bar);
   padding: 0 18px;
-  background: color-mix(in srgb, var(--surface) 87%, transparent);
-  backdrop-filter: saturate(145%) blur(22px);
+  background: color-mix(in srgb, var(--surface) 80%, transparent);
   -webkit-backdrop-filter: saturate(145%) blur(22px);
+  backdrop-filter: saturate(145%) blur(22px);
   border-bottom: 1px solid var(--line);
 }
 .workspace-body:has(.page-progress) > .command-bar::after,
@@ -367,8 +383,8 @@ body {
 .command-bar .settings-trigger {
   display: inline-grid;
   place-items: center;
-  width: 32px;
-  height: 32px;
+  width: var(--compact-size);
+  height: var(--compact-size);
   padding: 0;
   flex: none;
 }
@@ -387,7 +403,8 @@ body {
   gap: 3px;
   font-weight: 500;
   flex: none;
-  min-height: 36px;
+  padding-inline: 8px 13px;
+  color: var(--accent);
 }
 .dock {
   display: none;
@@ -413,10 +430,47 @@ body {
   outline: none;
 }
 .action,
-.options-trigger {
+.options-trigger,
+.tool-group {
   max-width: 100%;
   vertical-align: middle;
   letter-spacing: -0.1px;
+  touch-action: manipulation;
+}
+.tool-group {
+  font-weight: 550;
+  color: var(--ink);
+}
+/* The glass renderer removes the host's box-shadow, including Tailwind focus rings. */
+[data-glass-host][data-glass-ready]:is(button, a, [role='combobox']):focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+.dark :is(.tool-group, .action:not(.primary, .danger)) {
+  --glass-tint: #333336;
+}
+.tool-group :is(button, a) {
+  color: inherit;
+  text-decoration: none;
+  transition:
+    background-color 140ms,
+    color 140ms;
+}
+.tool-group :is(button, a):not([aria-disabled='true']):hover {
+  background: var(--wash);
+}
+.tool-group .tool-icon {
+  padding-inline: 0;
+}
+.selection-tools {
+  flex-wrap: wrap;
+  justify-content: center;
+}
+.selection-tools button {
+  padding-inline: 10px;
+  white-space: normal;
+  height: auto;
+  min-height: 28px;
 }
 .action.primary {
   background-color: var(--button);
@@ -426,8 +480,8 @@ body {
   background-color: color-mix(in srgb, var(--red) 12%, transparent);
   color: var(--red);
 }
-.action:hover,
-.options-trigger:hover {
+.action:not(:disabled):hover,
+.options-trigger:not(:disabled):hover {
   filter: brightness(0.96);
 }
 .dark :is(.action, .options-trigger):hover {
@@ -435,50 +489,50 @@ body {
 }
 .symbol.action,
 .options-trigger {
-  width: 34px;
-  height: 34px;
+  width: var(--compact-size);
+  height: var(--compact-size);
   padding: 0;
 }
-.options-trigger.wallet {
-  width: auto;
-  padding: 0 12px;
+.action.symbol svg,
+.options-trigger svg {
+  width: 16px;
+  height: 16px;
 }
 :root [data-glass-popup] {
   color: var(--ink);
 }
 :root[data-theme] [data-glass-popup][data-glass-off] {
-  background: color-mix(in srgb, var(--surface) 97%, transparent);
+  background: color-mix(in srgb, var(--surface) 90%, transparent);
 }
 [data-glass-popup][data-glass-tone] > [data-glass-card-shadow] {
-  background: color-mix(in srgb, var(--surface) 77%, transparent);
+  background: color-mix(in srgb, var(--surface) 40%, transparent);
+  -webkit-backdrop-filter: blur(7px);
+  backdrop-filter: blur(7px);
   z-index: -1;
 }
-[data-glass-host]:is([role='dialog'], [role='alertdialog'], .chat-panel) {
-  color: var(--ink);
-  &::after {
-    content: '';
-    position: absolute;
-    inset: 1px;
-    pointer-events: none;
-    z-index: -1;
-    border-radius: inherit;
-    background: color-mix(in srgb, var(--surface) 94%, transparent);
-  }
-}
+:root [data-glass-host]:is([role='dialog'], [role='alertdialog'], .chat-panel),
 :is([role='dialog'], [role='alertdialog'], .chat-panel)
-  :is([data-glass-anchor], .action:not(.primary, .danger))[data-glass-ready]:not(
-    [data-glass-morphing]
-  ) {
+  :is([data-glass-anchor], .action:not(.primary, .danger), .glass-field, .note-field) {
   color: var(--ink);
-  &::after {
-    content: '';
-    position: absolute;
-    inset: 2px;
-    z-index: -1;
-    pointer-events: none;
-    border-radius: inherit;
-    background: color-mix(in srgb, var(--sidebar) 94%, transparent);
-  }
+}
+/* Frost nested controls above the canvas, which samples the page behind the overlay. */
+:where([data-glass-popup], [role='dialog'], .chat-panel, .graph-detail)
+  :where([data-glass-anchor], .action:not(.primary, .danger), .tool-group)[data-glass-ready]:not(
+    [data-glass-morphing]
+  )::after,
+:where(.dark [data-glass-anchor])[data-glass-ready]:not([data-glass-morphing])::after {
+  content: '';
+  position: absolute;
+  pointer-events: none;
+  z-index: -1;
+  inset: 0;
+  border-radius: inherit;
+  background: rgb(255 255 255 / 12%);
+}
+:where([data-glass-popup], [role='dialog'], .chat-panel, .graph-detail) [data-glass-ready]::after {
+  box-shadow: inset 0 0 0 1px var(--line);
+  -webkit-backdrop-filter: blur(6px);
+  backdrop-filter: blur(6px);
 }
 .dark [data-glass-popup] [data-destructive] {
   color: var(--red);
@@ -502,7 +556,6 @@ body {
 .navigator > header,
 .heading-tools,
 .toolbar,
-.pagination,
 .dialog-footer,
 .dialog-toolbar,
 .dialog-footerbar,
@@ -687,7 +740,6 @@ body {
   white-space: nowrap;
 }
 .picker [role='combobox'] {
-  height: 40px;
   padding-inline: 15px;
   font-size: 14px;
   overflow: hidden;
@@ -754,6 +806,38 @@ body {
     0 1px 3px #0002,
     0 3px 10px #0002;
 }
+.glass-field {
+  min-width: 0;
+  color: var(--ink);
+}
+.glass-field input::placeholder,
+.note-field textarea::placeholder {
+  color: var(--subtle);
+}
+.glass-field input::-webkit-search-cancel-button {
+  display: none;
+}
+.glass-field input,
+.note-field textarea {
+  caret-color: var(--focus);
+}
+.glass-field input {
+  text-overflow: ellipsis;
+}
+.glass-field:not([data-glass-ready]) {
+  border-color: var(--line);
+  background: color-mix(in srgb, var(--surface) 80%, transparent);
+  box-shadow:
+    0 1px 3px #0000000a,
+    0 3px 10px #00000008,
+    inset 0 1px #ffffff38;
+}
+.query:not([data-glass-ready]) {
+  box-shadow:
+    0 1px 3px #0000000d,
+    0 5px 14px #0000000d,
+    inset 0 1px #ffffff40;
+}
 .note-field textarea {
   display: block;
   min-height: 76px;
@@ -762,10 +846,16 @@ body {
   outline: none;
   resize: vertical;
 }
+.note-field > [aria-hidden]:not(canvas) {
+  opacity: 0.12;
+}
 .note-field:focus-within,
-[data-glass-host]:has(> input:focus-visible) {
-  outline: 2px solid #3396ff;
+.glass-field:has(> input:focus-visible) {
+  outline: 2px solid var(--focus);
   outline-offset: 2px;
+}
+.glass-field:has(> input[aria-invalid='true']) {
+  outline: 2px solid var(--red);
 }
 .panel-dialog {
   width: calc(100vw - 32px);
@@ -786,8 +876,8 @@ body {
   position: absolute;
   top: 16px;
   right: 16px;
-  height: 34px;
-  width: 34px;
+  height: var(--compact-size);
+  width: var(--compact-size);
   padding: 0;
   z-index: 2;
 }
@@ -809,12 +899,11 @@ body {
   padding: 14px 0;
 }
 .dialog-footer,
-.dialog-footerbar,
-.pagination {
+.dialog-footerbar {
   margin-top: 16px;
   justify-content: flex-end;
 }
-.dialog-footerbar > div {
+.dialog-footerbar > div:not(.tool-group) {
   flex-wrap: wrap;
   min-width: 0;
 }
@@ -916,8 +1005,18 @@ body {
   vertical-align: middle;
 }
 .query {
-  min-width: 0;
   flex: 1;
+}
+.query input {
+  font-size: 15px;
+}
+.query svg {
+  width: 17px;
+  height: 17px;
+}
+.author-link {
+  border-radius: 4px;
+  text-underline-offset: 3px;
 }
 .list-row {
   border-bottom: 1px solid var(--line);
@@ -991,8 +1090,10 @@ body {
 }
 @media (max-width: 767px) {
   :root {
-    --bar: 50px;
+    --bar: 56px;
     --gutter: 16px;
+    --compact-size: 44px;
+    --control-size: 48px;
   }
   .workspace[data-reader='false'] {
     --dock-height: 64px;
@@ -1074,6 +1175,10 @@ body {
   }
   .dock-item {
     position: relative;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: inherit;
     flex-direction: column;
     height: 100%;
     min-width: 0;
@@ -1147,13 +1252,62 @@ body {
   .panel-dialog {
     width: calc(100vw - 20px);
   }
-  .panel-scroll :is(input, textarea),
-  .library-filters input,
+  .glass-field input,
   .note-field textarea {
     font-size: 16px;
   }
+  .action,
+  .tool-group :is(button, a),
+  .options [role='menuitem'],
+  [data-glass-host] [role='radio'],
+  [role='option'],
+  [data-glass-pick],
+  .metadata-toggle,
+  .docs-nav a,
+  .account-address,
+  .journal-disclosure,
+  .graph-link {
+    min-height: 44px;
+    min-width: 44px;
+  }
+  .tool-group {
+    padding: 2px;
+  }
+  .tick {
+    min-height: 44px;
+  }
+  .tick [role='checkbox']::before {
+    content: '';
+    position: absolute;
+    inset: -13px;
+  }
+  .tool-group :is(button, a) {
+    padding-inline: 9px;
+  }
+  .glass-field > [data-glass-drop] {
+    min-height: 44px;
+    min-width: 44px;
+  }
 }
 @media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
+  :root [data-glass-host][data-glass-ready]::after {
+    content: none;
+  }
+  :root [data-glass-popup] > [data-glass-card-shadow] {
+    background: none;
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+  :root [data-glass-anchor][data-glass-morphing] > :not(canvas) {
+    filter: none;
+  }
+  :root [data-glass-anchor][data-glass-morphing] :is(svg, [data-glass-char]) {
+    opacity: 1 !important;
+  }
+  [role='radiogroup'] [data-glass-highlight] {
+    background: var(--surface);
+    box-shadow: inset 0 0 0 1px var(--accent);
+  }
   [data-glass-popup] {
     outline: 1px solid var(--subtle);
   }
@@ -1169,8 +1323,14 @@ body {
   :root
     [data-glass-host]:is(
       .action,
+      .tool-group,
       .dock,
-      .graph-zoom,
+      .graph-results,
+      .graph-hover,
+      .graph-detail,
+      .graph-legend,
+      .readout,
+      .citation-tooltip,
       .chat-panel,
       .note-field,
       [role='dialog'],

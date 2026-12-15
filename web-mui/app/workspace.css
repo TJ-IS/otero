@@ -56,8 +56,16 @@
 .duplicate-group li:last-child {
   padding-bottom: 0;
 }
-.form-bar .action {
-  height: 40px;
+.form-bar .action,
+.doi-filter .action {
+  height: var(--control-size);
+}
+.panel-scroll .doi-filter {
+  padding-block: 10px 14px;
+  border-bottom: 1px solid var(--line);
+}
+.doi-filter > .query {
+  flex: 1 1 180px;
 }
 .data-scroll td .inline-link,
 button.inline-link {
@@ -358,9 +366,6 @@ button.inline-link {
 .data-scroll .picker {
   min-width: 126px;
 }
-.data-scroll .picker [role='combobox'] {
-  height: 34px;
-}
 .table-head--sticky {
   position: sticky;
   top: 0;
@@ -481,6 +486,7 @@ button.inline-link {
   font-weight: 400;
 }
 .docs-nav a:hover,
+.docs-nav a[aria-current],
 .docs-nav a:focus-visible {
   background: var(--selection);
   color: var(--accent);
@@ -637,6 +643,10 @@ button.inline-link {
 .graph-header .toolbar {
   min-width: 0;
 }
+.graph-header .action.symbol {
+  width: var(--control-size);
+  height: var(--control-size);
+}
 .graph-field {
   display: grid;
   gap: 6px;
@@ -654,15 +664,9 @@ button.inline-link {
   font-size: 12px;
 }
 .graph-field > [data-glass-host],
-.graph-search > [data-glass-host] {
+.graph-search > .glass-field {
   width: 100%;
   min-width: 0;
-  padding-inline: 12px;
-}
-.graph-field .picker [role='combobox'],
-.graph-field > [data-glass-host] {
-  height: 36px;
-  font-size: 13px;
 }
 .graph-field:has([role='slider']) > div {
   width: 100%;
@@ -686,7 +690,7 @@ button.inline-link {
 .graph-results {
   top: calc(100% + 6px);
   width: min(400px, calc(100vw - 44px));
-  max-height: 300px;
+  max-height: min(340px, 50dvh);
   overflow: auto;
   padding: 6px;
 }
@@ -702,6 +706,10 @@ button.inline-link {
 .graph-result:hover,
 .graph-link:hover {
   background: var(--wash);
+}
+.graph-result[aria-selected='true'] {
+  background: var(--selection);
+  color: var(--accent);
 }
 .graph-stage {
   position: relative;
@@ -723,15 +731,8 @@ button.inline-link {
   gap: 1px;
   align-items: center;
 }
-.graph-zoom:not([data-glass-ready]) {
-  background: var(--surface);
-  color: var(--ink);
-}
 .graph-zoom button {
   padding-inline: 8px;
-}
-.graph-zoom button:hover {
-  background: var(--wash);
 }
 .graph-zoom-readout {
   font-size: 13px;
@@ -803,6 +804,13 @@ button.inline-link {
     white-space: nowrap;
   }
   .docs-nav a {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    border-radius: 999px;
+  }
+  .docs-nav a:not([aria-current]) {
     background: var(--wash);
   }
 }
@@ -970,7 +978,8 @@ button.inline-link {
   }
   .graph-header .toolbar .action {
     padding: 0;
-    width: 34px;
+    width: var(--control-size);
+    height: var(--control-size);
     gap: 0;
   }
 }

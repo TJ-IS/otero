@@ -16,6 +16,8 @@ import { GlassDialogClose, GlassDialogContent } from '../liquid-glass/glass-dial
 import { Checkbox } from '../liquid-glass/controls/Checkbox';
 import { useAppTheme } from '../theme-provider';
 import { cn } from '@/lib/utils';
+import { useIsMobile } from '@/hooks/useMediaQuery';
+import { formGlass, overlayGlass, searchGlass } from './materials';
 
 export function Action({ primary, danger, compact, loading, disabled, icon, className, ...props }) {
   return (
@@ -28,10 +30,11 @@ export function Action({ primary, danger, compact, loading, disabled, icon, clas
         className,
       )}
       material={primary || danger ? 'tinted' : 'clear'}
+      size={compact ? 'sm' : 'md'}
       icon={loading && icon ? <Spinner /> : icon}
       pull={false}
       tempo="quick"
-      aria-label={compact ? props.title : undefined}
+      {...(compact && props.title ? { 'aria-label': props.title } : {})}
       aria-busy={loading || undefined}
       disabled={disabled || loading}
       {...props}
@@ -39,28 +42,32 @@ export function Action({ primary, danger, compact, loading, disabled, icon, clas
   );
 }
 
-const fieldOptics = {
-  shadow: 0.12,
-  shadowSoftness: 0.5,
-  shadowOffset: 0.45,
-  light: 0.3,
-  refraction: 0.3,
-  rim: 0.3,
-  saturation: 1,
-  cursorLight: false,
-};
-
-export function GlassInput(props) {
-  return <Input optics={fieldOptics} tint={0.9} {...props} />;
+export function GlassInput({ className, size = 'md', placeholder, mobilePlaceholder, ...props }) {
+  const { t } = useTranslation('common');
+  const mobile = useIsMobile();
+  return (
+    <Input
+      {...formGlass}
+      clearLabel={t('clear')}
+      size={mobile ? 'lg' : size}
+      placeholder={mobile && mobilePlaceholder ? mobilePlaceholder : placeholder}
+      className={cn('glass-field', className)}
+      {...props}
+    />
+  );
 }
 
-export function QueryField({ className, ...props }) {
-  const { t } = useTranslation('common');
+export function QueryField({ className, onKeyDown, ...props }) {
   return (
     <GlassInput
+      {...searchGlass}
       start={<Search aria-hidden />}
-      clearLabel={t('clear')}
+      enterKeyHint="search"
       className={cn('query w-full', className)}
+      onKeyDown={(event) => {
+        if (event.nativeEvent.isComposing || event.keyCode === 229) return;
+        onKeyDown?.(event);
+      }}
       {...props}
     />
   );
@@ -68,7 +75,7 @@ export function QueryField({ className, ...props }) {
 
 export function NoteField({ className, ...props }) {
   return (
-    <GlassCard className="note-field rounded-2xl" tint={0.9} optics={fieldOptics}>
+    <GlassCard className="note-field rounded-2xl" {...formGlass}>
       <textarea className={className} {...props} />
     </GlassCard>
   );
@@ -123,7 +130,7 @@ export function OptionsMenu({ label, icon, items, children, className }) {
 export function PanelDialog({ className, children }) {
   const { t } = useTranslation('common');
   return (
-    <GlassDialogContent tint={0.9} className={cn('panel-dialog', className)}>
+    <GlassDialogContent {...overlayGlass} className={cn('panel-dialog', className)}>
       <GlassDialogClose className="dismiss" aria-label={t('close')}>
         <X />
       </GlassDialogClose>

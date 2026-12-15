@@ -6,7 +6,7 @@ import { itemTitle, yearOf } from '@/lib/items';
 import { highlight, snippetAround } from '@/lib/highlight';
 import { AuthorLinks } from './AuthorLinks';
 import { RecordRow } from './glass/data';
-import { GlassButtonGroupItem } from './liquid-glass/glass-button-group';
+import { InlineAction } from '@/components/glass/toolbar';
 
 export const ArticleRow = memo(function ArticleRow({
   item,
@@ -30,15 +30,14 @@ export const ArticleRow = memo(function ArticleRow({
     >
       <div className="list-copy">
         {onSelect ? (
-          <GlassButtonGroupItem
-            data-inline-action=""
+          <InlineAction
             className="record-title"
             aria-pressed={selected}
             title={title}
             onClick={() => onSelect(item.key)}
           >
             <span>{highlight(title, query)}</span>
-          </GlassButtonGroupItem>
+          </InlineAction>
         ) : (
           <Link prefetch={false} className="record-title" to={`/items/${item.key}`}>
             {title}

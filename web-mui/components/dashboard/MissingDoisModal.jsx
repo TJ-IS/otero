@@ -1,7 +1,7 @@
-import { GlassButtonGroupItem } from '@/components/liquid-glass/glass-button-group';
+import { InlineAction } from '@/components/glass/toolbar';
 import { EmptyState, ErrorState, Progress } from '@/components/glass/data';
-import { Action, PanelDialog } from '@/components/glass/actions';
-import { GlassInput } from '@/components/glass/actions';
+import { Action, PanelDialog, QueryField } from '@/components/glass/actions';
+import { useIsMobile } from '@/hooks/useMediaQuery';
 import {
   GlassDialog,
   GlassDialogTitle,
@@ -14,8 +14,6 @@ import { useTranslation } from 'react-i18next';
 import { useVirtualizer } from '@tanstack/react-virtual';
 import { Copy, Check, FileSearch } from 'lucide-react';
 import { api } from '@/api/client';
-
-const ROW_HEIGHT = 32;
 
 function formatCount(n, lng) {
   return Number(n || 0).toLocaleString(lng || 'zh-CN');
@@ -32,6 +30,7 @@ export function MissingDoisModal({ open, onOpenChange, journal = null, year = nu
   const [copied, setCopied] = useState(false);
   const deferredQuery = useDeferredValue(query.trim().toLowerCase());
   const scrollRef = useRef(null);
+  const rowHeight = useIsMobile() ? 44 : 32;
 
   useEffect(() => {
     if (!open) return undefined;
@@ -69,9 +68,12 @@ export function MissingDoisModal({ open, onOpenChange, journal = null, year = nu
   const virtualizer = useVirtualizer({
     count: filtered.length,
     getScrollElement: () => scrollRef.current,
-    estimateSize: () => ROW_HEIGHT,
+    estimateSize: () => rowHeight,
     overscan: 12,
   });
+  useEffect(() => {
+    virtualizer.measure();
+  }, [rowHeight, virtualizer]);
 
   async function copyAll() {
     const text = (deferredQuery ? filtered : dois).join('\n');
@@ -116,20 +118,18 @@ export function MissingDoisModal({ open, onOpenChange, journal = null, year = nu
           </GlassDialogDescription>
         </header>
 
-        <div className="toolbar px-6 py-3 shadow-[inset_0_-0.5px_var(--line)]">
-          <GlassInput
-            clearable={false}
+        <div className="toolbar doi-filter">
+          <QueryField
             type="search"
             value={query}
-            onValueChange={(nextValue) => setQuery(nextValue)}
+            onValueChange={setQuery}
             placeholder={t('missingDois.filterPlaceholder')}
             aria-label={t('missingDois.filterPlaceholder')}
-            className="min-w-0 flex-1 font-mono"
+            inputClassName="font-mono"
             disabled={loading || !!error}
           />
           <Action
             type="button"
-            size="sm"
             onClick={copyAll}
             disabled={loading || !!error || filtered.length === 0}
           >
@@ -157,12 +157,11 @@ export function MissingDoisModal({ open, onOpenChange, journal = null, year = nu
                 {virtualizer.getVirtualItems().map((row) => {
                   const doi = filtered[row.index];
                   return (
-                    <GlassButtonGroupItem
-                      data-inline-action=""
+                    <InlineAction
                       key={doi}
                       className="group absolute left-0 flex w-full items-center justify-between gap-3 px-3 text-left font-mono text-[11px] hover:bg-[var(--wash)]"
                       style={{
-                        height: ROW_HEIGHT,
+                        height: rowHeight,
                         transform: `translateY(${row.start}px)`,
                       }}
                       onClick={() => copyOne(doi)}
@@ -170,7 +169,7 @@ export function MissingDoisModal({ open, onOpenChange, journal = null, year = nu
                     >
                       <span className="min-w-0 truncate">{doi}</span>
                       <Copy className="muted size-3 shrink-0 opacity-40 transition-opacity group-hover:opacity-100" />
-                    </GlassButtonGroupItem>
+                    </InlineAction>
                   );
                 })}
               </div>

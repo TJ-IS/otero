@@ -147,14 +147,9 @@
   margin-top: auto;
 }
 .journal-actions .journal-menu {
-  width: 30px;
-  height: 30px;
+  width: var(--compact-size);
+  height: var(--compact-size);
   padding: 0;
-}
-.journal-menu::after {
-  content: '';
-  position: absolute;
-  inset: -7px;
 }
 .journal-options [role='menuitem'] {
   color: inherit;
@@ -210,11 +205,8 @@
   font-size: 17px;
 }
 .spotlight [data-glass-host]:has(input:focus-visible) {
-  outline: 2px solid color-mix(in srgb, var(--accent) 30%, transparent);
-  outline-offset: 1px;
-}
-.spotlight [data-glass-host]:has([data-glass-drop]:not([aria-hidden])) {
-  outline: none;
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
 }
 .spotlight [role='listbox'] {
   max-height: min(336px, 46dvh);
@@ -235,8 +227,8 @@
   height: 100%;
 }
 .spotlight-bar .action.spotlight-clear {
-  height: 44px;
-  width: 44px;
+  height: 48px;
+  width: 48px;
 }
 .search-journals {
   margin-top: clamp(54px, 7dvh, 86px);

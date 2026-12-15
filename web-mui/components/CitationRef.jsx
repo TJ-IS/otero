@@ -1,3 +1,4 @@
+import { overlayGlass } from '@/components/glass/materials';
 import { GlassCard } from '@/components/liquid-glass/glass-card';
 import { memo, useCallback, useId, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
@@ -116,6 +117,7 @@ export const CitationRef = memo(function CitationRef({ refs, children, onNavigat
       {open &&
         createPortal(
           <GlassCard
+            {...overlayGlass}
             id={cardId}
             role="tooltip"
             onMouseEnter={show}

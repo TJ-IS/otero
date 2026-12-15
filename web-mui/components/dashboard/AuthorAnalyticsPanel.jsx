@@ -1,4 +1,3 @@
-import { GlassButtonGroupItem } from '@/components/liquid-glass/glass-button-group';
 import {
   DataGrid,
   DataPanel,
@@ -8,7 +7,7 @@ import {
   ChartReadout,
 } from '@/components/glass/data';
 import { useMemo } from 'react';
-import { useNavigate } from '@/lib/router';
+import { Link } from '@/lib/router';
 import { useTranslation } from 'react-i18next';
 import {
   BarChart,
@@ -45,7 +44,6 @@ const JOURNAL_SHORT = {
 };
 
 export function AuthorAnalyticsPanel() {
-  const navigate = useNavigate();
   const { t, i18n } = useTranslation('dashboard');
   const lng = i18n.language;
   const { data, loading, error } = useAsync(
@@ -106,13 +104,9 @@ export function AuthorAnalyticsPanel() {
                     <tr key={a.id}>
                       <td className="muted tabular-nums">{i + 1}</td>
                       <td>
-                        <GlassButtonGroupItem
-                          data-inline-action=""
-                          className="hover:underline"
-                          onClick={() => navigate(`/authors/${a.id}`)}
-                        >
+                        <Link prefetch={false} className="hover:underline" to={`/authors/${a.id}`}>
                           {a.name || t('authors.unnamed')}
-                        </GlassButtonGroupItem>
+                        </Link>
                       </td>
                       <td className="text-right font-medium tabular-nums">{a.paperCount}</td>
                     </tr>
@@ -257,14 +251,14 @@ export function AuthorAnalyticsPanel() {
                   <ol className="space-y-1">
                     {jc.authors.map((a, i) => (
                       <li key={a.id} className="flex items-baseline justify-between gap-2 text-xs">
-                        <GlassButtonGroupItem
-                          data-inline-action=""
+                        <Link
+                          prefetch={false}
                           className="min-w-0 truncate text-left hover:underline"
-                          onClick={() => navigate(`/authors/${a.id}`)}
+                          to={`/authors/${a.id}`}
                         >
                           <span className="muted mr-1 tabular-nums">{i + 1}.</span>
                           {a.name || t('authors.unnamed')}
-                        </GlassButtonGroupItem>
+                        </Link>
                         <span className="muted shrink-0 tabular-nums">{a.paperCount}</span>
                       </li>
                     ))}

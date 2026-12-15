@@ -1,7 +1,6 @@
-import {
-  GlassButtonGroup,
-  GlassButtonGroupItem,
-} from '@/components/liquid-glass/glass-button-group';
+import { overlayGlass } from '@/components/glass/materials';
+import { ToolbarGroup, GlassButtonGroupItem } from '@/components/glass/toolbar';
+import { Link } from '@/lib/router';
 import { GlassCard } from '@/components/liquid-glass/glass-card';
 import { Action } from '@/components/glass/actions';
 import { Metric, Progress } from '@/components/glass/data';
@@ -241,11 +240,16 @@ const GraphScene = memo(function GraphScene({
   );
 });
 
-function AuthorDetails({ node, neighbors, onClose, onOpenAuthor }) {
+function AuthorDetails({ node, neighbors, onClose }) {
   const { t, i18n } = useTranslation('dashboard');
   if (!node) return null;
   return (
-    <GlassCard className="graph-detail" role="complementary" aria-label={node.name} tint={0.95}>
+    <GlassCard
+      {...overlayGlass}
+      className="graph-detail"
+      role="complementary"
+      aria-label={node.name}
+    >
       <div className="flex items-start gap-3">
         <div className="min-w-0 flex-1">
           <div className="graph-detail-kicker">
@@ -261,7 +265,6 @@ function AuthorDetails({ node, neighbors, onClose, onOpenAuthor }) {
         </div>
         <Action
           compact
-          className="size-8 shrink-0"
           onClick={onClose}
           title={t('authors.closeDetail')}
           aria-label={t('authors.closeDetail')}
@@ -288,14 +291,14 @@ function AuthorDetails({ node, neighbors, onClose, onOpenAuthor }) {
           <ol className="graph-links">
             {neighbors.slice(0, 5).map((entry) => (
               <li key={entry.node.id}>
-                <GlassButtonGroupItem
-                  data-inline-action=""
+                <Link
                   className="graph-link text-left"
-                  onClick={() => onOpenAuthor(entry.node.id)}
+                  to={`/authors/${entry.node.id}`}
+                  prefetch={false}
                   title={entry.node.name}
                 >
                   {entry.node.name}
-                </GlassButtonGroupItem>
+                </Link>
                 <span className="graph-link-meta">
                   {t('authors.nPapersUnit', { count: entry.weight })}
                 </span>
@@ -307,9 +310,11 @@ function AuthorDetails({ node, neighbors, onClose, onOpenAuthor }) {
         )}
       </div>
 
-      <Action className="mt-4 w-full" size="sm" onClick={() => onOpenAuthor(node.id)}>
-        {t('authors.viewAuthorPapers')}
-        <ArrowUpRight className="size-4" />
+      <Action asChild className="mt-4 w-full">
+        <Link to={`/authors/${node.id}`}>
+          {t('authors.viewAuthorPapers')}
+          <ArrowUpRight className="size-4" />
+        </Link>
       </Action>
     </GlassCard>
   );
@@ -684,9 +689,8 @@ export function AuthorGraphCanvas({
         <Progress label={t('authors.layouting')} />
       )}
 
-      <GlassButtonGroup
+      <ToolbarGroup
         size="sm"
-        material="clear"
         className="graph-zoom"
         data-detail={selectedNode ? '' : undefined}
         aria-label={t('authors.zoomAria')}
@@ -702,7 +706,6 @@ export function AuthorGraphCanvas({
           <Minus />
         </GlassButtonGroupItem>
         <GlassButtonGroupItem
-          data-inline-action=""
           className="graph-zoom-readout"
           onClick={() => {
             markUserInteraction();
@@ -734,10 +737,10 @@ export function AuthorGraphCanvas({
         >
           <LocateFixed />
         </GlassButtonGroupItem>
-      </GlassButtonGroup>
+      </ToolbarGroup>
 
       {hoveredNode && hoveredId !== selectedId ? (
-        <GlassCard className="graph-hover" tint={0.9}>
+        <GlassCard {...overlayGlass} className="graph-hover">
           <div className="graph-hover-title">{hoveredNode.name || t('authors.unnamed')}</div>
           <div className="graph-hover-meta">
             {t('authors.hoverPapers', {
@@ -749,7 +752,7 @@ export function AuthorGraphCanvas({
       ) : null}
 
       {!selectedNode && visibleCommunities.length ? (
-        <GlassCard className="graph-legend hidden sm:block" tint={0.9}>
+        <GlassCard {...overlayGlass} className="graph-legend hidden sm:block">
           <div className="graph-legend-title">
             <Network className="size-3.5" />
             {t('authors.mainCommunities')}
@@ -775,7 +778,6 @@ export function AuthorGraphCanvas({
         node={selectedNode}
         neighbors={selectedNeighbors}
         onClose={() => onSelect(null)}
-        onOpenAuthor={onOpenAuthor}
       />
     </div>
   );

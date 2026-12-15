@@ -136,6 +136,7 @@
     "nEdges": "{{count}} ties",
     "nCommunities": "{{count}} communities",
     "searchPlaceholder": "Search scholars in the current network",
+    "searchMobile": "Author",
     "nPapersShort": "{{count}}",
     "noMatchScholars": "No matching scholars in this filter; try lowering the paper threshold",
     "fitCanvas": "Fit to canvas",

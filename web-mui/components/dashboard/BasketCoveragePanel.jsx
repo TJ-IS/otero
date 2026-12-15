@@ -1,4 +1,4 @@
-import { GlassButtonGroupItem } from '@/components/liquid-glass/glass-button-group';
+import { InlineAction } from '@/components/glass/toolbar';
 import {
   CoverageBar,
   DataGrid,
@@ -108,8 +108,7 @@ export function BasketCoveragePanel({ data, error }) {
                       <Fragment key={r.name}>
                         <tr data-selected={active || undefined}>
                           <td>
-                            <GlassButtonGroupItem
-                              data-inline-action=""
+                            <InlineAction
                               className="journal-disclosure"
                               aria-expanded={active}
                               onClick={() => setSelectedJournal(active ? null : r.name)}
@@ -119,22 +118,21 @@ export function BasketCoveragePanel({ data, error }) {
                                 {displayJournalName(r.name, t)}
                               </span>
                               <span className="sm:hidden">{shortName(r.name, t)}</span>
-                            </GlassButtonGroupItem>
+                            </InlineAction>
                           </td>
                           <td className="text-right tabular-nums">{formatCount(r.target, lng)}</td>
                           <td className="text-right tabular-nums text-[hsl(var(--chart-good))]">
                             {formatCount(r.collected, lng)}
                           </td>
                           <td className="text-right">
-                            <GlassButtonGroupItem
-                              data-inline-action=""
+                            <InlineAction
                               className="tabular-nums text-[hsl(var(--chart-1))] hover:underline disabled:no-underline disabled:opacity-40"
                               aria-label={`${t('basket.colMissing')} · ${r.name} · ${r.missing}`}
                               disabled={!r.missing}
                               onClick={() => setMissingFilter({ journal: r.name, year: null })}
                             >
                               {formatCount(r.missing, lng)}
-                            </GlassButtonGroupItem>
+                            </InlineAction>
                           </td>
                           <td className="text-right">
                             <div className="inline-flex min-w-[4.5rem] flex-col items-end gap-1">

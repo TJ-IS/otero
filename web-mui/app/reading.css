@@ -34,6 +34,9 @@
   font-size: 13px;
   min-height: 32px;
 }
+.metadata-toggle svg {
+  transition: rotate 180ms ease-out;
+}
 .metadata-toggle[aria-expanded='true'] svg {
   rotate: 180deg;
 }
@@ -249,7 +252,7 @@
   line-height: 1.45;
   text-align: left;
   color: var(--subtle);
-  border-radius: 8px;
+  border-radius: 10px;
 }
 .toc-entry:hover {
   background: var(--wash);
@@ -308,7 +311,6 @@ body:has(.chat-panel) .item-toc:has(.toc) {
   padding: env(safe-area-inset-top) 0 env(safe-area-inset-bottom);
 }
 .chat-header,
-.chat-header-actions,
 .chat-title,
 .chat-form,
 .chat-presets,
@@ -362,7 +364,8 @@ body:has(.chat-panel) .item-toc:has(.toc) {
   padding: 12px 16px;
 }
 .chat-composer {
-  padding: 0 14px 14px;
+  border-top: 1px solid var(--line);
+  padding: 4px 14px 14px;
 }
 .chat-presets {
   overflow-x: auto;
@@ -380,7 +383,8 @@ body:has(.chat-panel) .item-toc:has(.toc) {
 }
 .chat-send.action {
   padding: 0;
-  width: 40px;
+  width: var(--control-size);
+  height: var(--control-size);
 }
 .chat-typing-dot,
 .chat-streaming-caret {
@@ -426,18 +430,17 @@ body:has(.chat-panel) .item-toc:has(.toc) {
   .workspace[data-reader='true'] .command-bar {
     padding-inline: 8px;
     gap: 4px;
-    overflow-x: clip;
   }
   .workspace[data-reader='true'] .page-tools {
     gap: 4px;
   }
   .reader-cite span:not([aria-hidden]),
-  .pdf-action svg {
+  .page-tools .pdf-action svg {
     display: none;
   }
-  .page-tools .reader-cite {
+  .page-tools .tool-group .reader-cite {
     font-size: 0;
-    width: 34px;
+    width: var(--compact-size);
     gap: 0;
     padding: 0;
   }
@@ -445,17 +448,25 @@ body:has(.chat-panel) .item-toc:has(.toc) {
     width: 16px;
     height: 16px;
   }
-  .page-tools .pdf-action {
-    padding-inline: 10px;
+  .page-tools .tool-group .pdf-action {
+    padding-inline: 6px;
     font-size: 13px;
     gap: 0;
   }
 }
-@media (max-width: 365px) {
+@media (max-width: 400px) {
   .workspace .command-bar .return {
     font-size: 0;
     gap: 0;
-    min-width: 36px;
+    width: var(--compact-size);
+    padding: 0;
     justify-content: center;
+  }
+}
+@media (max-width: 350px) {
+  .workspace[data-reader='true'] .command-bar,
+  .workspace[data-reader='true'] .page-tools {
+    gap: 1px;
+    padding-inline: 0;
   }
 }

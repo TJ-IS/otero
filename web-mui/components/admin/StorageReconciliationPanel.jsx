@@ -1,3 +1,4 @@
+import { overlayGlass } from '@/components/glass/materials';
 import { DataPanel, Metric, Status, Notice, Progress, ErrorState } from '@/components/glass/data';
 import { Action, Tick } from '@/components/glass/actions';
 import {
@@ -388,7 +389,7 @@ export function StorageReconciliationPanel() {
       )}
 
       <GlassDialog alert open={confirmOpen} onOpenChange={setConfirmOpen}>
-        <GlassDialogContent>
+        <GlassDialogContent {...overlayGlass}>
           <header>
             <GlassDialogTitle>{t('reconcile.confirmTitle')}</GlassDialogTitle>
             <GlassDialogDescription>

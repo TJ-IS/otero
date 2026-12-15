@@ -1,3 +1,4 @@
+import { ToolbarGroup, GlassButtonGroupItem } from '@/components/glass/toolbar';
 import { EmptyState, ErrorState, Progress, Status } from '@/components/glass/data';
 import { Action, Tick, PanelDialog } from '@/components/glass/actions';
 import {
@@ -195,19 +196,19 @@ export const CrossrefPanel = memo(function CrossrefPanel({
                   ? t('crossref.allMatch')
                   : t('crossref.reviewConflicts')}
               </div>
-              <div className="flex flex-wrap items-center gap-1">
-                <Action size="sm" className="h-7 px-2" onClick={selectFillable}>
+              <ToolbarGroup className="selection-tools" size="sm" aria-label={t('crossref.title')}>
+                <GlassButtonGroupItem onClick={selectFillable}>
                   {t('crossref.selectFillable')}
-                </Action>
+                </GlassButtonGroupItem>
                 {conflictFields.length > 0 && (
-                  <Action size="sm" className="h-7 px-2" onClick={selectConflicts}>
+                  <GlassButtonGroupItem onClick={selectConflicts}>
                     {t('crossref.includeConflicts')}
-                  </Action>
+                  </GlassButtonGroupItem>
                 )}
-                <Action size="sm" className="h-7 px-2" onClick={selectNone}>
+                <GlassButtonGroupItem onClick={selectNone}>
                   {t('crossref.clear')}
-                </Action>
-              </div>
+                </GlassButtonGroupItem>
+              </ToolbarGroup>
             </div>
 
             <div className="dialog-scroll">

@@ -1,5 +1,5 @@
 import { DataGrid, Status, Progress, EmptyState, ErrorState } from '@/components/glass/data';
-import { GlassButtonGroupItem } from '@/components/liquid-glass/glass-button-group';
+import { InlineAction } from '@/components/glass/toolbar';
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useVirtualizer } from '@tanstack/react-virtual';
@@ -183,13 +183,10 @@ export const ItemTable = memo(function ItemTable({
                   return (
                     <th key={field} scope="col" aria-sort={sortable ? direction : undefined}>
                       {sortable ? (
-                        <GlassButtonGroupItem
-                          data-inline-action=""
-                          onClick={() => toggleSort(field)}
-                        >
+                        <InlineAction onClick={() => toggleSort(field)}>
                           {label}
                           <SortIcon field={field} sortField={sortField} sortDir={sortDir} />
-                        </GlassButtonGroupItem>
+                        </InlineAction>
                       ) : (
                         label
                       )}
@@ -226,13 +223,9 @@ export const ItemTable = memo(function ItemTable({
                   className="cursor-pointer"
                 >
                   <td className="truncate font-medium" title={rowTitle}>
-                    <GlassButtonGroupItem
-                      data-inline-action=""
-                      className="table-record"
-                      aria-pressed={selectedKey === it.key}
-                    >
+                    <InlineAction className="table-record" aria-pressed={selectedKey === it.key}>
                       {highlight(rowTitle, searchQuery)}
-                    </GlassButtonGroupItem>
+                    </InlineAction>
                   </td>
                   <td className="w-52 truncate">
                     <AuthorLinks creators={it.creators} query={searchQuery} className="truncate" />

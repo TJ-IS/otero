@@ -6,11 +6,17 @@ import { cn } from '@/lib/utils';
 import { Action, Spinner } from './actions';
 import { GlassCard } from '../liquid-glass/glass-card';
 import { GlassLayer } from '../liquid-glass/glass-layer';
+import { labelOptics, overlayGlass, selectionOptics } from './materials';
 
-const labelOptics = { shadow: 0, light: 0.25, cursorLight: false };
-
-export function TintLayer() {
-  return <GlassLayer material="tinted" swell={false} pull={false} optics={labelOptics} />;
+export function TintLayer({ selected = false }) {
+  return (
+    <GlassLayer
+      material="tinted"
+      swell={false}
+      pull={false}
+      optics={selected ? selectionOptics : labelOptics}
+    />
+  );
 }
 
 export function GlassSymbol({ className, children }) {
@@ -43,7 +49,7 @@ export function RecordRow({ selected, itemKey, className, children }) {
       data-selected={selected || undefined}
       data-key={itemKey}
     >
-      {selected && <TintLayer />}
+      {selected && <TintLayer selected />}
       {children}
     </article>
   );
@@ -169,7 +175,7 @@ export function ChartReadout({ active, payload, label, yearLabel, formatter, sor
   if (!active || !payload?.length) return null;
   const series = sort ? [...payload].sort((left, right) => right.value - left.value) : payload;
   return (
-    <GlassCard tint={0.9} className="readout rounded-2xl">
+    <GlassCard {...overlayGlass} className="readout rounded-2xl">
       <strong>{yearLabel ? yearLabel(label) : label}</strong>
       <dl>
         {series.map((entry, index) => (

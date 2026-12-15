@@ -1,4 +1,5 @@
-import { GlassButtonGroupItem } from '@/components/liquid-glass/glass-button-group';
+import { InlineAction } from '@/components/glass/toolbar';
+import { TintLayer } from '@/components/glass/data';
 import { PageActions } from './page-actions';
 import { OptionsMenu } from './glass/actions';
 import { ListTree } from 'lucide-react';
@@ -142,8 +143,7 @@ export const ReaderToc = memo(function ReaderToc({ chatOpen, outline = [] }) {
         {items.map((item) => {
           const active = item.id === activeId;
           return (
-            <GlassButtonGroupItem
-              data-inline-action=""
+            <InlineAction
               key={item.id}
               data-toc-id={item.id}
               onClick={() => selectSection(item)}
@@ -151,11 +151,13 @@ export const ReaderToc = memo(function ReaderToc({ chatOpen, outline = [] }) {
               className="toc-entry"
               data-depth={item.depth}
               data-active={active ? '' : undefined}
+              data-glass-host={active ? '' : undefined}
               style={{ paddingLeft: `${0.75 + (item.depth - 1) * 0.7}rem` }}
               title={item.label}
             >
+              {active && <TintLayer selected />}
               <span className="line-clamp-2">{item.label}</span>
-            </GlassButtonGroupItem>
+            </InlineAction>
           );
         })}
       </div>

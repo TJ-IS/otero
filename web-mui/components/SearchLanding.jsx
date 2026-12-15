@@ -6,7 +6,7 @@ import { BookOpen, ChevronRight, FileText, X } from 'lucide-react';
 import { JOURNAL_META } from '@/lib/journal-meta';
 import { Link, useNavigate } from '@/lib/router';
 import { GlassSearch } from './liquid-glass/glass-search';
-import { GlassButtonGroupItem } from './liquid-glass/glass-button-group';
+import { searchGlass } from './glass/materials';
 import { Action } from './glass/actions';
 import { JournalCover } from './JournalCover';
 import { journalPath, JournalShelf } from './JournalShelf';
@@ -18,13 +18,6 @@ const journalItems = JOURNAL_META.map((journal) => ({
   keywords: [journal.abbr],
   icon: <JournalCover abbr={journal.abbr} />,
 }));
-
-const optics = {
-  shadow: 0.66,
-  shadowSoftness: 2.4,
-  shadowOffset: 0.94,
-  dark: { tintColor: '#343437', tint: 0.88 },
-};
 
 function Spotlight({ onSubmit, onClear, focus }) {
   const { t } = useTranslation(['library', 'common']);
@@ -54,9 +47,7 @@ function Spotlight({ onSubmit, onClear, focus }) {
         label={t('search.heading')}
         placeholder={layer === 'journals' ? t('search.journalPrompt') : t('search.prompt')}
         tempo="quick"
-        optics={optics}
-        tint={0.84}
-        blur={12}
+        {...searchGlass}
         empty={term ? t('search.noJournals') : t('search.prompt')}
         onQueryChange={setQuery}
         onLayerChange={setLayer}
@@ -106,12 +97,10 @@ export function SearchLanding({ onSubmit, focus }) {
         <section className="search-journals">
           <header>
             <h2>{t('journals:browse')}</h2>
-            <GlassButtonGroupItem asChild data-inline-action="" className="all-journals">
-              <Link to="/journals">
-                {t('journals:seeAll')}
-                <ChevronRight size={15} aria-hidden />
-              </Link>
-            </GlassButtonGroupItem>
+            <Link to="/journals" className="all-journals">
+              {t('journals:seeAll')}
+              <ChevronRight size={15} aria-hidden />
+            </Link>
           </header>
           <JournalShelf compact />
         </section>

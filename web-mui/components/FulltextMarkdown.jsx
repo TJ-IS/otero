@@ -1,4 +1,4 @@
-import { GlassButtonGroupItem } from '@/components/liquid-glass/glass-button-group';
+import { InlineAction } from '@/components/glass/toolbar';
 import { Progress } from '@/components/glass/data';
 import { ArticleImage, ImageLightbox } from './ArticleImage';
 import { lazy, memo, Suspense, useMemo, useState } from 'react';
@@ -73,13 +73,12 @@ export const FulltextMarkdown = memo(function FulltextMarkdown({
             : `${imagesBaseUrl || ''}/${String(src).replace(/^\.\//, '')}`;
         return (
           <span className="markdown-image">
-            <GlassButtonGroupItem
-              data-inline-action=""
+            <InlineAction
               className="markdown-image-button"
               onClick={() => setLightbox({ open: true, src: fullSrc, alt: alt || '' })}
             >
               <ArticleImage src={fullSrc} alt={alt} />
-            </GlassButtonGroupItem>
+            </InlineAction>
             {alt && <span className="markdown-image-caption">{alt}</span>}
           </span>
         );

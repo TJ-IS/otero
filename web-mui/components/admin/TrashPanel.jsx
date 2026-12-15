@@ -1,3 +1,5 @@
+import { PageButtons } from '@/components/glass/toolbar';
+import { overlayGlass } from '@/components/glass/materials';
 import {
   DataGrid,
   DataPanel,
@@ -171,28 +173,19 @@ export function TrashPanel() {
         {data && data.totalPages > 1 ? (
           <div className="panel-footer">
             <p>{t('trash.pageOf', { page: data.page, total: data.totalPages })}</p>
-            <div className="pagination">
-              <Action
-                size="sm"
-                disabled={page <= 1 || loading}
-                onClick={() => setPage((p) => p - 1)}
-              >
-                {t('common:prevPage')}
-              </Action>
-              <Action
-                size="sm"
-                disabled={page >= data.totalPages || loading}
-                onClick={() => setPage((p) => p + 1)}
-              >
-                {t('common:nextPage')}
-              </Action>
-            </div>
+            <PageButtons
+              label={t('trash.pageOf', { page: data.page, total: data.totalPages })}
+              page={page}
+              totalPages={data.totalPages}
+              loading={loading}
+              onChange={setPage}
+            />
           </div>
         ) : null}
       </DataPanel>
 
       <GlassDialog alert open={confirmOpen} onOpenChange={setConfirmOpen}>
-        <GlassDialogContent>
+        <GlassDialogContent {...overlayGlass}>
           <header>
             <GlassDialogTitle>{t('trash.confirmTitle')}</GlassDialogTitle>
             <GlassDialogDescription className="space-y-2">

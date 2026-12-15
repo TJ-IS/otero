@@ -1,7 +1,7 @@
 import { Copy } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { copyText } from '@/lib/clipboard';
-import { GlassButtonGroupItem } from '../liquid-glass/glass-button-group';
+import { InlineAction } from '@/components/glass/toolbar';
 import { toast } from '../liquid-glass/glass-toast';
 
 export function AccountAddress({ address }) {
@@ -16,8 +16,7 @@ export function AccountAddress({ address }) {
     }
   }
   return (
-    <GlassButtonGroupItem
-      data-inline-action=""
+    <InlineAction
       className="account-address"
       onClick={copy}
       title={address}
@@ -25,7 +24,7 @@ export function AccountAddress({ address }) {
     >
       <code>{address.length > 23 ? `${address.slice(0, 10)}…${address.slice(-8)}` : address}</code>
       <Copy />
-    </GlassButtonGroupItem>
+    </InlineAction>
   );
 }
 

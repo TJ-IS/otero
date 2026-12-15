@@ -1,5 +1,6 @@
 'use client';
 
+import { dockGlass, overlayGlass } from '@/components/glass/materials';
 import { useState, useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
 import { usePathname, useRouter } from 'next/navigation';
@@ -13,7 +14,7 @@ import { usePageActions } from './page-actions';
 import { rememberReader, useBrowseHistory } from './browse-history';
 import { Action } from './glass/actions';
 import { TintLayer } from './glass/data';
-import { GlassButtonGroupItem } from './liquid-glass/glass-button-group';
+import { InlineAction } from '@/components/glass/toolbar';
 import { GlassLayer } from './liquid-glass/glass-layer';
 import {
   GlassDialog,
@@ -41,23 +42,12 @@ function NavigationLink({ current, entry, close }) {
       data-glass-host={current ? '' : undefined}
       aria-current={current ? 'page' : undefined}
     >
-      {current && <TintLayer />}
+      {current && <TintLayer selected />}
       <entry.icon aria-hidden size={18} strokeWidth={1.75} />
       {entry.label}
     </Link>
   );
 }
-
-const dockOptics = {
-  saturation: 1.6,
-  refraction: 0.85,
-  light: 0.8,
-  outlineAlpha: 0.09,
-  shadow: 0.92,
-  shadowOffset: 0.48,
-  shadowSoftness: 1.65,
-  dark: { tintColor: '#27272a', tint: 0.8, borderColor: '#ffffff', borderAlpha: 0.2 },
-};
 
 function MobileDock({ entries, active, open, onMore }) {
   const { t } = useTranslation('common');
@@ -66,14 +56,7 @@ function MobileDock({ entries, active, open, onMore }) {
   const selected = open || moreActive ? entries.length : current;
   return (
     <nav className="dock" data-glass-host="" aria-label={t('primaryNavigation')}>
-      <GlassLayer
-        material="clear"
-        tint={0.7}
-        blur={14}
-        optics={dockOptics}
-        swell={false}
-        pull={false}
-      />
+      <GlassLayer material="clear" {...dockGlass} swell={false} pull={false} />
       {selected >= 0 && (
         <span
           className="dock-indicator"
@@ -81,23 +64,23 @@ function MobileDock({ entries, active, open, onMore }) {
           data-glass-host=""
           style={{ translate: `${selected * 100}%` }}
         >
-          <TintLayer />
+          <TintLayer selected />
         </span>
       )}
       {entries.map((entry, index) => (
-        <GlassButtonGroupItem key={entry.key} asChild className="dock-item">
-          <Link
-            to={entry.href}
-            prefetch={false}
-            aria-current={current === index ? 'page' : undefined}
-            data-selected={selected === index || undefined}
-          >
-            <entry.icon aria-hidden />
-            {entry.label}
-          </Link>
-        </GlassButtonGroupItem>
+        <Link
+          key={entry.key}
+          className="dock-item"
+          to={entry.href}
+          prefetch={false}
+          aria-current={current === index ? 'page' : undefined}
+          data-selected={selected === index || undefined}
+        >
+          <entry.icon aria-hidden />
+          {entry.label}
+        </Link>
       ))}
-      <GlassButtonGroupItem
+      <InlineAction
         className="dock-item"
         aria-current={moreActive ? 'true' : undefined}
         aria-expanded={open}
@@ -107,7 +90,7 @@ function MobileDock({ entries, active, open, onMore }) {
       >
         <Ellipsis aria-hidden />
         {t('nav.more')}
-      </GlassButtonGroupItem>
+      </InlineAction>
     </nav>
   );
 }
@@ -125,16 +108,15 @@ function Navigation({ groups, active, close }) {
         return (
           <section key={group.key}>
             {group.key !== 'browse' && (
-              <GlassButtonGroupItem
+              <InlineAction
                 className="nav-disclosure"
-                data-inline-action=""
                 aria-expanded={open}
                 onClick={() => setExpanded((old) => ({ ...old, [group.key]: !open }))}
               >
                 <Icon size={18} strokeWidth={1.75} />
                 {group.label}
                 <ChevronRight className="disclosure-arrow" size={14} />
-              </GlassButtonGroupItem>
+              </InlineAction>
             )}
             {open &&
               entries.map((entry) => (
@@ -246,23 +228,25 @@ export function AppShell({ children }) {
       <div className="workspace-body">
         <header className="command-bar">
           {reader ? (
-            <Link
-              className="return"
-              to={point?.href || `/library?item=${encodeURIComponent(pathname.split('/').pop())}`}
-              onClick={(event) => {
-                if (!point || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey)
-                  return;
-                event.preventDefault();
-                router.back();
-              }}
-            >
-              <ChevronLeft size={19} />
-              {point ? t('back') : t('nav.library')}
-            </Link>
+            <Action asChild size="sm" className="return">
+              <Link
+                aria-label={point ? t('back') : t('nav.library')}
+                to={point?.href || `/library?item=${encodeURIComponent(pathname.split('/').pop())}`}
+                onClick={(event) => {
+                  if (!point || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey)
+                    return;
+                  event.preventDefault();
+                  router.back();
+                }}
+              >
+                <ChevronLeft size={19} />
+                {point ? t('back') : t('nav.library')}
+              </Link>
+            </Action>
           ) : (
             <>
-              <GlassButtonGroupItem
-                data-inline-action=""
+              <Action
+                compact
                 className="rail-toggle"
                 aria-label={t(
                   wide ? (hidden ? 'expandSidebar' : 'collapseSidebar') : 'allSections',
@@ -271,7 +255,7 @@ export function AppShell({ children }) {
                 onClick={toggleNavigation}
               >
                 <PanelLeft size={19} />
-              </GlassButtonGroupItem>
+              </Action>
               <span className="current-section">
                 {section?.label || (author ? t('author') : current?.label || 'Otero')}
               </span>
@@ -308,7 +292,7 @@ export function AppShell({ children }) {
         />
       )}
       <GlassDialog open={open} onOpenChange={setOpen}>
-        <GlassDialogContent className="navigator" data-more={!reader} tint={0.96}>
+        <GlassDialogContent {...overlayGlass} className="navigator" data-more={!reader}>
           <header>
             <GlassDialogTitle>{t('allSections')}</GlassDialogTitle>
             <GlassDialogClose>{t('close')}</GlassDialogClose>

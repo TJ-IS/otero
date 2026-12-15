@@ -133,14 +133,12 @@ function SearchResults({ submitted, onSubmit }) {
           >
             <QueryField
               disabled={detailDirty}
-              size="md"
-              enterKeyHint="search"
               placeholder={t('search.placeholder')}
+              mobilePlaceholder={t('search.mobilePlaceholder')}
               aria-label={t('search.label')}
               value={input}
               onValueChange={(value) => (value ? setInput(value) : onSubmit(''))}
               onKeyDown={(event) => {
-                if (event.nativeEvent.isComposing || event.keyCode === 229) return;
                 if (event.key === 'Escape') {
                   event.preventDefault();
                   onSubmit('');

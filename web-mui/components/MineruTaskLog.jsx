@@ -1,3 +1,4 @@
+import { PageButtons, ToolbarGroup, GlassButtonGroupItem } from '@/components/glass/toolbar';
 import { GlassBadge } from '@/components/liquid-glass/glass-badge';
 import { GlassTabs } from '@/components/liquid-glass/glass-tabs';
 import { DataGrid, Status, EmptyState, Progress } from '@/components/glass/data';
@@ -19,8 +20,6 @@ import {
   Clock,
   ListChecks,
   RotateCcw,
-  ChevronLeft,
-  ChevronRight,
 } from 'lucide-react';
 import { api } from '@/api/client';
 import { useAuth } from '@/contexts/AuthContext';
@@ -194,9 +193,6 @@ export const MineruTaskLog = memo(function MineruTaskLog({ open, onOpenChange, o
     setPage(1);
   }, []);
 
-  const goPrev = useCallback(() => setPage((p) => Math.max(1, p - 1)), []);
-  const goNext = useCallback(() => setPage((p) => Math.min(totalPages, p + 1)), [totalPages]);
-
   const filterCount = (id) => {
     if (id === 'all') return total;
     if (id === 'active') return activeCount;
@@ -336,28 +332,32 @@ export const MineruTaskLog = memo(function MineruTaskLog({ open, onOpenChange, o
                       <td className="muted text-[11px] tabular-nums">{fmtTime(r.submittedAt)}</td>
                       <td className="muted text-[11px] tabular-nums">{fmtTime(r.completedAt)}</td>
                       <td>
-                        <div className="flex items-center gap-1">
-                          <Action
-                            size="sm"
-                            className="h-7 px-2"
+                        <ToolbarGroup aria-label={r.itemKey} size="sm">
+                          <GlassButtonGroupItem
+                            className="tool-icon"
                             onClick={() => viewItem(r.itemKey)}
                             title={t('mineru.openDetail')}
                             aria-label={t('mineru.openDetail')}
-                            icon={<ExternalLink />}
-                          />
+                          >
+                            <ExternalLink />
+                          </GlassButtonGroupItem>
                           {canEdit && r.state === 'failed' && (
-                            <Action
-                              size="sm"
-                              className="h-7 px-2"
+                            <GlassButtonGroupItem
+                              className="tool-icon"
                               onClick={() => retry(r.itemKey)}
                               disabled={busyKey === r.itemKey}
                               title={t('mineru.retry')}
                               aria-label={t('mineru.retry')}
-                              loading={busyKey === r.itemKey}
-                              icon={<RefreshCw />}
-                            />
+                              aria-busy={busyKey === r.itemKey}
+                            >
+                              {busyKey === r.itemKey ? (
+                                <Loader2 className="animate-spin" />
+                              ) : (
+                                <RefreshCw />
+                              )}
+                            </GlassButtonGroupItem>
                           )}
-                        </div>
+                        </ToolbarGroup>
                       </td>
                     </tr>
                   );
@@ -370,26 +370,13 @@ export const MineruTaskLog = memo(function MineruTaskLog({ open, onOpenChange, o
         {total > 0 && (
           <div className="dialog-footerbar">
             <span>{t('mineru.pageInfo', { page, totalPages, pageSize: PAGE_SIZE })}</span>
-            <div className="flex items-center gap-1">
-              <Action
-                size="sm"
-                className="h-7 px-2"
-                onClick={goPrev}
-                disabled={page <= 1 || loading}
-                title={t('common:prevPage')}
-                aria-label={t('common:prevPage')}
-                icon={<ChevronLeft />}
-              />
-              <Action
-                size="sm"
-                className="h-7 px-2"
-                onClick={goNext}
-                disabled={page >= totalPages || loading}
-                title={t('common:nextPage')}
-                aria-label={t('common:nextPage')}
-                icon={<ChevronRight />}
-              />
-            </div>
+            <PageButtons
+              label={t('mineru.pageInfo', { page, totalPages, pageSize: PAGE_SIZE })}
+              page={page}
+              totalPages={totalPages}
+              onChange={setPage}
+              loading={loading}
+            />
           </div>
         )}
       </PanelDialog>

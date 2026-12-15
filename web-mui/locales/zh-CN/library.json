@@ -5,6 +5,7 @@
   },
   "search": {
     "placeholder": "搜索标题、作者、DOI、全文...",
+    "mobilePlaceholder": "标题、作者、DOI、全文",
     "clear": "清除搜索",
     "openPage": "打开搜索页",
     "label": "搜索",

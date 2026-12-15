@@ -1,3 +1,5 @@
+import { ToolbarGroup, GlassButtonGroupItem } from '@/components/glass/toolbar';
+import { overlayGlass } from '@/components/glass/materials';
 import { Action, NoteField, Spinner } from '@/components/glass/actions';
 import { DataGrid, GlassSymbol, Notice, TintLayer } from '@/components/glass/data';
 import {
@@ -211,25 +213,25 @@ export const ChatPanel = memo(function ChatPanel({ itemKey, open, setOpen }) {
           <Sparkles className="size-4" />
           {t('chat.assistant')}
         </div>
-        <div className="chat-header-actions">
-          <Action
-            compact
+        <ToolbarGroup className="chat-header-actions" size="sm" aria-label={t('chat.assistant')}>
+          <GlassButtonGroupItem
+            className="tool-icon"
             onClick={() => setClearConfirmOpen(true)}
             disabled={messages.length === 0}
             title={t('chat.clear')}
             aria-label={t('chat.clear')}
           >
             <Trash2 className="size-3.5" />
-          </Action>
-          <Action
-            compact
+          </GlassButtonGroupItem>
+          <GlassButtonGroupItem
+            className="tool-icon"
             onClick={() => setOpen(false)}
             title={t('common:close')}
             aria-label={t('common:close')}
           >
             <X className="size-3.5" />
-          </Action>
-        </div>
+          </GlassButtonGroupItem>
+        </ToolbarGroup>
       </div>
 
       <div ref={scrollRef} className="chat-messages" role="log" aria-label={t('chat.assistant')}>
@@ -279,6 +281,7 @@ export const ChatPanel = memo(function ChatPanel({ itemKey, open, setOpen }) {
           />
           <Action
             type="submit"
+            primary
             compact
             className="chat-send"
             disabled={sending || !input.trim()}
@@ -308,7 +311,7 @@ export const ChatPanel = memo(function ChatPanel({ itemKey, open, setOpen }) {
 
       {isMobile ? (
         <GlassDialog open={open} onOpenChange={setOpen}>
-          <GlassDialogContent className="chat-sheet" tint={0.94}>
+          <GlassDialogContent {...overlayGlass} className="chat-sheet">
             <GlassDialogTitle className="sr-only">{t('chat.assistant')}</GlassDialogTitle>
             {panelContent(true)}
           </GlassDialogContent>
@@ -316,10 +319,9 @@ export const ChatPanel = memo(function ChatPanel({ itemKey, open, setOpen }) {
       ) : panelPresent ? (
         <BodyPortal>
           <GlassCard
+            {...overlayGlass}
             className="chat-panel"
             role="region"
-            tint={0.97}
-            optics={{ shadow: 0, light: 0.2, cursorLight: false }}
             data-state={panelState}
             aria-label={t('chat.assistant')}
           >
@@ -329,7 +331,7 @@ export const ChatPanel = memo(function ChatPanel({ itemKey, open, setOpen }) {
       ) : null}
 
       <GlassDialog alert open={clearConfirmOpen} onOpenChange={setClearConfirmOpen}>
-        <GlassDialogContent>
+        <GlassDialogContent {...overlayGlass}>
           <header>
             <GlassDialogTitle>{t('chat.clearConfirmTitle')}</GlassDialogTitle>
             <GlassDialogDescription>{t('chat.clearConfirmDesc')}</GlassDialogDescription>

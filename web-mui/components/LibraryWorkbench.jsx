@@ -1,6 +1,13 @@
 'use client';
 
-import { Notice, TintLayer } from '@/components/glass/data';
+import { overlayGlass } from '@/components/glass/materials';
+import { Notice } from '@/components/glass/data';
+import {
+  GlassPopover,
+  GlassPopoverContent,
+  GlassPopoverTitle,
+  GlassPopoverTrigger,
+} from '@/components/liquid-glass/glass-popover';
 import { Action, PanelDialog, GlassInput, OptionsMenu } from '@/components/glass/actions';
 import { GlassSelect } from '@/components/liquid-glass/glass-select';
 import {
@@ -185,7 +192,7 @@ export function LibraryWorkbench({ filter, onFilterChange, onItemCreated, onImpo
                 {canEdit && collectionValid ? (
                   <div>
                     <GlassDialog alert open={confirmDelete} onOpenChange={setConfirmDelete}>
-                      <GlassDialogContent>
+                      <GlassDialogContent {...overlayGlass}>
                         <GlassDialogTitle>
                           {t('workbench.confirmDelete', { name: collectionLabel })}
                         </GlassDialogTitle>
@@ -223,6 +230,7 @@ export function LibraryWorkbench({ filter, onFilterChange, onItemCreated, onImpo
               <div className="form-field">
                 <label htmlFor="new-item-title">{t('table.title')}</label>
                 <GlassInput
+                  size="lg"
                   clearable={false}
                   id="new-item-title"
                   name="title"
@@ -267,11 +275,23 @@ export function LibraryWorkbench({ filter, onFilterChange, onItemCreated, onImpo
               ) : null}
               <div className="form-field">
                 <label htmlFor="new-item-doi">DOI</label>
-                <GlassInput clearable={false} id="new-item-doi" name="DOI" disabled={pending} />
+                <GlassInput
+                  size="lg"
+                  clearable={false}
+                  id="new-item-doi"
+                  name="DOI"
+                  disabled={pending}
+                />
               </div>
               <div className="form-field">
                 <label htmlFor="new-item-date">{t('workbench.date')}</label>
-                <GlassInput clearable={false} id="new-item-date" name="date" disabled={pending} />
+                <GlassInput
+                  size="lg"
+                  clearable={false}
+                  id="new-item-date"
+                  name="date"
+                  disabled={pending}
+                />
               </div>
               <div className="dialog-footer">
                 <Action onClick={() => setPanel(null)} disabled={pending}>
@@ -299,11 +319,13 @@ export function CollectionAdder({ itemKey }) {
     (signal) => (open ? api.listCollections({ signal }) : Promise.resolve(null)),
     [open],
   );
+  const valid = !loading && !error && data?.some(({ key }) => key === collection);
 
   async function add(event) {
     event.preventDefault();
-    if (!collection) return;
+    if (!valid || pending) return;
     setPending(true);
+    setMessage(null);
     try {
       await api.addItemToCollection(collection, itemKey);
       setMessage({ tone: 'success', text: t('workbench.addedToCollection') });
@@ -320,20 +342,25 @@ export function CollectionAdder({ itemKey }) {
   ];
 
   return (
-    <div className="collection-adder">
-      <Action
-        size="sm"
-        onClick={() => setOpen((value) => !value)}
-        compact
+    <GlassPopover
+      open={open}
+      tempo="quick"
+      onOpenChange={(next) => {
+        if (pending) return;
+        setOpen(next);
+        if (next) setMessage(null);
+      }}
+    >
+      <GlassPopoverTrigger
+        className="collection-adder"
         aria-label={t('workbench.addSelected')}
         title={t('workbench.addSelected')}
-        aria-expanded={open}
       >
         <FolderPlus />
-      </Action>
-      {open ? (
-        <form data-glass-host="" className="collection-form" onSubmit={add}>
-          <TintLayer />
+      </GlassPopoverTrigger>
+      <GlassPopoverContent className="collection-popup" align="start" over="edge" sideOffset={8}>
+        <GlassPopoverTitle>{t('workbench.addSelected')}</GlassPopoverTitle>
+        <form className="collection-form" onSubmit={add}>
           {message || error ? (
             <Notice tone={message?.tone || 'error'}>{message?.text || error.message}</Notice>
           ) : null}
@@ -343,7 +370,7 @@ export function CollectionAdder({ itemKey }) {
           <GlassSelect
             className="picker"
             options={items}
-            value={collection}
+            value={valid ? collection : ''}
             onValueChange={(value) => {
               setCollection(value);
               setMessage(null);
@@ -351,11 +378,11 @@ export function CollectionAdder({ itemKey }) {
             disabled={loading || pending || !data?.length}
             label={t('workbench.collection')}
           />
-          <Action primary type="submit" size="sm" disabled={!collection || pending}>
+          <Action primary type="submit" size="lg" disabled={!valid} loading={pending}>
             {t('workbench.add')}
           </Action>
         </form>
-      ) : null}
-    </div>
+      </GlassPopoverContent>
+    </GlassPopover>
   );
 }

@@ -5,6 +5,7 @@
   },
   "search": {
     "placeholder": "Search title, author, DOI, full text...",
+    "mobilePlaceholder": "Title, author, DOI, full text",
     "clear": "Clear search",
     "openPage": "Open search page",
     "label": "Search",

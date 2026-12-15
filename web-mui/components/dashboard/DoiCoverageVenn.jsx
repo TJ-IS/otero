@@ -1,4 +1,4 @@
-import { GlassButtonGroupItem } from '@/components/liquid-glass/glass-button-group';
+import { InlineAction } from '@/components/glass/toolbar';
 import { CoverageBar } from '@/components/glass/data';
 import { useId, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -338,8 +338,7 @@ export function DoiCoverageVenn({ data }) {
                     </div>
                     <p className="muted text-[11px]">{r.hint}</p>
                     {isAction ? (
-                      <GlassButtonGroupItem
-                        data-inline-action=""
+                      <InlineAction
                         className="inline-link mt-1 text-[11px]"
                         onClick={(e) => {
                           e.stopPropagation();
@@ -348,7 +347,7 @@ export function DoiCoverageVenn({ data }) {
                       >
                         {t('venn.viewMissing')}
                         <ExternalLink className="size-3" />
-                      </GlassButtonGroupItem>
+                      </InlineAction>
                     ) : null}
                   </div>
                 </div>

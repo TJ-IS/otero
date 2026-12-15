@@ -1,5 +1,6 @@
 'use client';
 
+import { overlayGlass } from '@/components/glass/materials';
 import { useEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { BookOpen, ChevronLeft, X } from 'lucide-react';
@@ -54,7 +55,7 @@ export function ArticleInspector({ inline, open, onClose, hasResults, children }
           if (!next) onClose();
         }}
       >
-        <GlassDialogContent className="detail-window" tint={0.96}>
+        <GlassDialogContent {...overlayGlass} className="detail-window">
           <header className="inspector-bar">
             <Action compact onClick={onClose} aria-label={t('common:back')}>
               <ChevronLeft />
