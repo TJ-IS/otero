@@ -36,9 +36,6 @@
   --chart-7: 48 98% 46%;
   --chart-8: 235 57% 58%;
   --chart-good: 144 64% 38%;
-  --chart-warning: 39 98% 48%;
-  --chart-serious: 23 95% 50%;
-  --chart-critical: 354 83% 54%;
   --bar: 52px;
   --rail: 216px;
   --radius: 12px;
@@ -225,8 +222,7 @@ body {
 .command-bar,
 .page-tools,
 .preference-actions,
-.return,
-.reader-tools {
+.return {
   display: flex;
   align-items: center;
   gap: 9px;
@@ -612,10 +608,8 @@ body {
 .meta-text,
 .small,
 .list-detail,
-.list-meta,
 .group-summary,
 .panel-description,
-.form-note,
 .field-note,
 .selection-detail,
 .dialog-heading p,
@@ -1036,24 +1030,10 @@ body {
   gap: 6px;
   flex: 1;
 }
-.list-title {
-  color: var(--ink);
-  font-size: 17px;
-  font-weight: 600;
-  line-height: 1.35;
-}
-.list-meta {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  flex-wrap: wrap;
-  font-size: 13px;
-}
 .list-detail a {
   color: inherit;
 }
-.list-detail a:hover,
-.list-title:hover {
+.list-detail a:hover {
   color: var(--accent);
 }
 .author-page {
@@ -1129,8 +1109,7 @@ body {
     padding: 0 14px;
     gap: 6px;
   }
-  .page-tools,
-  .reader-tools {
+  .page-tools {
     gap: 6px;
   }
   .dock {

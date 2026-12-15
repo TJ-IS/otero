@@ -71,7 +71,3 @@ export const JOURNAL_META = [
     homepage: 'https://www.sciencedirect.com/journal/information-and-management',
   },
 ];
-
-export function journalMetaByName(name) {
-  return JOURNAL_META.find((j) => j.name === name) || null;
-}

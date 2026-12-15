@@ -4,13 +4,7 @@ import { createContext, useContext, useEffect, useMemo } from 'react';
 import { I18nextProvider } from 'react-i18next';
 import { usePathname } from 'next/navigation';
 import i18n from '@/i18n';
-import {
-  DEFAULT_LOCALE,
-  LOCALE_COOKIE,
-  SUPPORTED_LOCALES,
-  localeFromPathname,
-  normalizeLocale,
-} from '@/lib/locales';
+import { DEFAULT_LOCALE, LOCALE_COOKIE, localeFromPathname, normalizeLocale } from '@/lib/locales';
 
 const LocaleContext = createContext(DEFAULT_LOCALE);
 
@@ -39,10 +33,3 @@ export function LocaleProvider({ locale, children }) {
 export function useLocale() {
   return useContext(LocaleContext);
 }
-
-export function usePathnameLocale() {
-  const locale = useLocale();
-  return SUPPORTED_LOCALES.includes(locale) ? locale : DEFAULT_LOCALE;
-}
-
-export { localeFromPathname };

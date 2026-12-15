@@ -20,7 +20,7 @@ import {
   ResponsiveContainer,
 } from 'recharts';
 import { ChevronRight } from 'lucide-react';
-import { CATEGORICAL_COLORS, STATUS_COLORS } from '@/lib/chartColors';
+import { CATEGORICAL_COLORS } from '@/lib/chartColors';
 import { MissingDoisModal } from '@/components/dashboard/MissingDoisModal';
 
 const UNRECOGNIZED = '未识别';
@@ -207,7 +207,7 @@ export function BasketCoveragePanel({ data, error }) {
                                         dataKey="collected"
                                         name={t('basket.colCollected')}
                                         stackId="y"
-                                        fill={STATUS_COLORS.good}
+                                        fill="hsl(var(--chart-good))"
                                         barSize={14}
                                       />
                                       <Bar

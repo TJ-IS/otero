@@ -90,16 +90,3 @@ ${metaLines}
 ${fulltextBlock}
 </fulltext>`;
 }
-
-/**
- * Trim+normalize prior conversation turns (from the client) to a plain
- * `{role, content}` array bounded by config.chat.maxHistoryMessages.
- */
-export function trimHistory(history) {
-  return Array.isArray(history)
-    ? history.slice(-config.chat.maxHistoryMessages).map((m) => ({
-        role: m.role === 'assistant' ? 'assistant' : 'user',
-        content: String(m.content || ''),
-      }))
-    : [];
-}

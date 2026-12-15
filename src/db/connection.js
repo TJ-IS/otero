@@ -138,6 +138,3 @@ export async function withTransaction(fn) {
     client.release();
   }
 }
-
-/** @deprecated Use withTransaction. Kept as alias during migration. */
-export const tx = withTransaction;

@@ -97,7 +97,7 @@ export function buildNavigation(t, canEdit) {
   ];
 }
 
-export function isPathActive(pathname, href) {
+function isPathActive(pathname, href) {
   if (href === '/') return pathname === '/';
   return pathname === href || pathname.startsWith(`${href}/`);
 }
@@ -114,14 +114,4 @@ export function findCurrentNav(pathname, groups) {
     }
   }
   return best;
-}
-
-export function findSectionNav(pathname, groups) {
-  for (const group of groups) {
-    for (const item of group.items) {
-      if (isPathActive(pathname, item.href)) return item;
-      if (item.children?.some((child) => isPathActive(pathname, child.href))) return item;
-    }
-  }
-  return null;
 }

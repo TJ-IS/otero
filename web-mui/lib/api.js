@@ -1,13 +1,13 @@
 const openPath = '/api/open/v1';
 
-export class ApiError extends Error {
+class ApiError extends Error {
   constructor(status, message) {
     super(message);
     this.status = status;
   }
 }
 
-export function queryString(params = {}) {
+function queryString(params = {}) {
   const query = new URLSearchParams();
   for (const [key, value] of Object.entries(params)) {
     if (value != null && value !== '') query.set(key, String(value));
@@ -35,17 +35,4 @@ export async function getOpen(path, params, { optional = false, text = false } =
 
 export function itemPath(key) {
   return `/items/${encodeURIComponent(key)}`;
-}
-
-export function readFilters(values) {
-  const param = (name) => (typeof values[name] === 'string' ? values[name].trim() : '');
-  const year = (name) => (/^\d{4}$/.test(param(name)) ? param(name) : '');
-  return {
-    q: param('q'),
-    journal: param('journal'),
-    ...(year('year')
-      ? { year: year('year') }
-      : { yearFrom: year('yearFrom'), yearTo: year('yearTo') }),
-    page: Math.min(1_000_000, Math.max(1, Number.parseInt(param('page'), 10) || 1)),
-  };
 }

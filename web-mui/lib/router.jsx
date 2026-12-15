@@ -9,13 +9,12 @@ import {
 } from 'next/navigation';
 import { forwardRef, useCallback, useMemo } from 'react';
 import { useLocale } from '@/components/locale-context';
-import { stripLocale } from '@/lib/locales';
 
 const ABSOLUTE_OR_EXTERNAL = /^(?:[a-z][a-z\d+.-]*:|\/\/|#)/i;
 const PASSTHROUGH = ['/api', '/.well-known', '/health', '/_next'];
 const LOCALE_PREFIX = /^\/(en|zh-CN)(?=\/|$)/;
 
-export function localizeHref(href, locale) {
+function localizeHref(href, locale) {
   if (href == null) return href;
   const value = String(href);
   if (!value || ABSOLUTE_OR_EXTERNAL.test(value) || value.startsWith('/workbench')) return value;
@@ -35,38 +34,6 @@ export const Link = forwardRef(function Link(
     <NextLink ref={ref} href={localizeHref(to ?? href, locale)} prefetch={prefetch} {...props} />
   );
 });
-
-export function NavLink({ to, href, end = false, className, children, ...props }) {
-  const pathname = useNextPathname() || '/';
-  const target = stripLocale(to ?? href ?? '/');
-  const current = stripLocale(pathname);
-  const active = end
-    ? current === target
-    : current === target || current.startsWith(`${target.replace(/\/$/, '')}/`);
-  const resolvedClassName =
-    typeof className === 'function' ? className({ isActive: active }) : className;
-  return (
-    <Link
-      to={to ?? href}
-      className={resolvedClassName}
-      aria-current={active ? 'page' : undefined}
-      {...props}
-    >
-      {children}
-    </Link>
-  );
-}
-
-export function useLocation() {
-  const pathname = useNextPathname() || '/';
-  const searchParams = useNextSearchParams();
-  const search = searchParams.toString();
-  return {
-    pathname: stripLocale(pathname),
-    search: search ? `?${search}` : '',
-    hash: typeof window === 'undefined' ? '' : window.location.hash,
-  };
-}
 
 export function useNavigate() {
   const router = useRouter();
@@ -104,4 +71,3 @@ export function useSearchParams() {
 }
 
 export const useParams = useNextParams;
-export { useRouter };

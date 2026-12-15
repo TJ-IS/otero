@@ -4,8 +4,6 @@ node_modules
 .env*
 .run-*.sh
 web-mui/.env*
-web/node_modules
-web/dist
 data
 test
 docs

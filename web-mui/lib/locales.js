@@ -49,10 +49,6 @@ const PASSTHROUGH_PREFIXES = [
   '/og.png',
 ];
 
-export function isLocalizedPath(path) {
-  return SUPPORTED_LOCALES.includes(path.split('/').filter(Boolean)[0]);
-}
-
 export function shouldBypassLocale(path) {
   return PASSTHROUGH_PREFIXES.some((prefix) => path === prefix || path.startsWith(`${prefix}/`));
 }

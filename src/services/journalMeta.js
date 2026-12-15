@@ -82,7 +82,3 @@ if (
 ) {
   throw new Error('JOURNAL_META must list every JOURNAL_WHITELIST entry in the same order');
 }
-
-export function journalMetaByName(name) {
-  return JOURNAL_META.find((j) => j.name === name) || null;
-}

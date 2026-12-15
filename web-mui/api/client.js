@@ -152,9 +152,6 @@ export const api = {
   listCollections(options) {
     return req('/api/collections', options).then((r) => r.collections);
   },
-  getCollection(key) {
-    return req(`/api/collections/${key}`);
-  },
   createCollection({ name, parentKey }) {
     return req('/api/collections', { method: 'POST', body: JSON.stringify({ name, parentKey }) });
   },
@@ -206,9 +203,6 @@ export const api = {
   },
   getStatsFulltext() {
     return req('/api/stats/fulltext').then((r) => r.counts);
-  },
-  getStatsIngestion() {
-    return req('/api/stats/ingestion').then((r) => r.activity);
   },
   getStatsDoiCoverage() {
     return req('/api/stats/doi-coverage');
@@ -282,12 +276,6 @@ export const api = {
   getAdminStatus() {
     return req('/api/admin/status');
   },
-  getAdminPostgresStatus() {
-    return req('/api/admin/status/postgres');
-  },
-  getAdminR2Status() {
-    return req('/api/admin/status/r2');
-  },
   getAdminTrash({ page = 1, pageSize = 50 } = {}) {
     const qs = new URLSearchParams({ page: String(page), pageSize: String(pageSize) });
     return req(`/api/admin/trash?${qs.toString()}`);
@@ -305,9 +293,6 @@ export const api = {
     if (author) qs.set('author', author);
     if (limit) qs.set('limit', String(limit));
     return req(`/api/admin/duplicates?${qs.toString()}`);
-  },
-  preCheckDuplicate(body) {
-    return req('/api/admin/duplicates/check', { method: 'POST', body: JSON.stringify(body) });
   },
   getAdminReconcile({ force = false } = {}) {
     return req(`/api/admin/reconcile${force ? '?force=1' : ''}`);
@@ -342,9 +327,6 @@ export const api = {
   },
   checkMerkleExists(doi) {
     return req(`/api/merkle/exists?doi=${encodeURIComponent(doi)}`);
-  },
-  verifyMerkleProof(doi, proof) {
-    return req('/api/merkle/verify', { method: 'POST', body: JSON.stringify({ doi, proof }) });
   },
   rebuildMerkleTree() {
     return req('/api/merkle/rebuild', { method: 'POST' });

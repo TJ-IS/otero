@@ -355,10 +355,6 @@ Next.js 的 metadata / `sitemap.ts` / `robots.ts` 让这些变成声明式，且
 | `i18next`                                           | 保留                                           |
 | `viem`                                              | 保留（钱包签名）                               |
 
-`plans/001..010` 里那 10 个动效计划是给当前 shadcn/Tailwind 体系写的，**不能平移**：
-Radix 的 `data-state` 动画钩子在 MUI 里不存在。MUI 用 `theme.transitions` + `Fade/Grow/Zoom`。
-这些 plan 要么废弃，要么在 MUI 体系下重写为 `theme.transitions.create()` + `Motion`（若引 framer-motion）。
-
 ### 5.4 分阶段
 
 | 阶段 | 内容                                                                             | 出口条件                                    |

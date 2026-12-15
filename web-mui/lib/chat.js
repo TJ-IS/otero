@@ -14,15 +14,6 @@ export function getChatPresets(translate = i18n.t.bind(i18n)) {
   }));
 }
 
-// Live array-like export so CHAT_PRESETS.map(...) always reads current locale.
-export const CHAT_PRESETS = new Proxy([], {
-  get(_target, prop) {
-    const presets = getChatPresets();
-    const value = presets[prop];
-    return typeof value === 'function' ? value.bind(presets) : value;
-  },
-});
-
 function storageKey(itemKey) {
   return `${STORAGE_PREFIX}${itemKey}`;
 }

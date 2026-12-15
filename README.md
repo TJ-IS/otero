@@ -65,7 +65,7 @@ deps/zotero/          Zotero 参考源码（submodule）
 Dockerfile / docker-compose.yml / docker-entrypoint.sh
 ```
 
-根目录另有若干一次性运维脚本（`import_all.mjs`、`enrich_all.mjs`、`extract_all.mjs` 等），路径与并发写死在脚本内，按需改后使用。
+根目录的 `enrich_all.mjs`、`extract_all.mjs` 和 `repair_doi_archive.mjs` 用于批量补全和修复元数据。
 
 ## 环境变量
 
