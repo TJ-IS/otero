@@ -77,7 +77,7 @@ func (s *Store) loadNodeCompatibleItem(ctx context.Context, where string, arg an
 	item.Fields = fields
 
 	creatorRows, err := s.pool.Query(ctx, `
-    SELECT c."creatorID" AS id, c."firstName", c."lastName", c."fieldMode",
+    SELECT c."creatorID" AS id, coalesce(c."firstName",''), coalesce(c."lastName",''), c."fieldMode",
            ct."creatorType", ic."orderIndex"
     FROM "itemCreators" ic
     JOIN creators c ON c."creatorID" = ic."creatorID"

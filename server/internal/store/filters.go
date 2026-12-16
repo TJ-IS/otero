@@ -23,13 +23,14 @@ func badRequest(format string, args ...any) *FilterError {
 
 // Filters mirrors the JS parseOpenFilters() return value.
 type Filters struct {
-	Journal  string   // single journal, empty when unset
-	Journals []string // multi journal, nil when unset
-	YearFrom *int
-	YearTo   *int
-	Type     string
-	Page     int
-	PageSize int
+	HasPDF, HasFullText, YearStatus string
+	Journal                         string   // single journal, empty when unset
+	Journals                        []string // multi journal, nil when unset
+	YearFrom                        *int
+	YearTo                          *int
+	Type                            string
+	Page                            int
+	PageSize                        int
 	// Q is the trimmed free-text query. Separate from the structured filters
 	// because the facets/timeline paths drop it when using the hit-side CTE.
 	Q string

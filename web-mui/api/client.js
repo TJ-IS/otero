@@ -42,7 +42,13 @@ async function req(path, opts = {}) {
         ? AbortSignal.any([controller.signal, options.signal])
         : controller.signal;
   }
-  const res = await fetch(path, { ...options, headers });
+  const { captureTime, timeoutMs = 30000, ...request } = options;
+  if (!request.method) {
+    const timeout = AbortSignal.timeout(timeoutMs);
+    request.signal = request.signal ? AbortSignal.any([request.signal, timeout]) : timeout;
+  }
+  const res = await fetch(path, { ...request, headers });
+  if (captureTime) captureTime(res.headers.get('X-Stats-Generated-At'));
   if (!res.ok) {
     let detail;
     try {
@@ -60,8 +66,8 @@ async function req(path, opts = {}) {
 
 export const api = {
   // Auth
-  async getMe() {
-    return req('/api/auth/me');
+  async getMe(options) {
+    return req('/api/auth/me', options);
   },
   async getNonce(address) {
     return req(`/api/auth/nonce?address=${encodeURIComponent(address)}`).then((r) => r.message);
@@ -82,6 +88,9 @@ export const api = {
     year,
     yearFrom,
     yearTo,
+    hasPdf,
+    hasFullText,
+    yearStatus,
     topLevel = true,
     includeDeleted = false,
     page = 1,
@@ -91,6 +100,8 @@ export const api = {
     signal,
   } = {}) {
     const qs = new URLSearchParams({ resources: '1' });
+    for (const [field, value] of Object.entries({ hasPdf, hasFullText, yearStatus }))
+      if (value != null && value !== '') qs.set(field, String(value));
     if (type) qs.set('type', type);
     if (journal) qs.set('journal', journal);
     if (collection) qs.set('collection', collection);
@@ -114,9 +125,14 @@ export const api = {
     year,
     yearFrom,
     yearTo,
+    hasPdf,
+    hasFullText,
+    yearStatus,
     includeDeleted = false,
   } = {}) {
     const qs = new URLSearchParams({ resources: '1' });
+    for (const [field, value] of Object.entries({ hasPdf, hasFullText, yearStatus }))
+      if (value != null && value !== '') qs.set(field, String(value));
     if (type) qs.set('type', type);
     if (journal) qs.set('journal', journal);
     if (collection) qs.set('collection', collection);
@@ -127,8 +143,8 @@ export const api = {
     if (includeDeleted) qs.set('includeDeleted', 'true');
     return req(`/api/items/keys?${qs.toString()}`).then((r) => r.keys);
   },
-  fetchItemExport(key, format = 'bibtex') {
-    return req(`/api/items/${key}/export?format=${format}`);
+  fetchItemExport(key, format = 'bibtex', options) {
+    return req(`/api/items/${key}/export?format=${format}`, options);
   },
   getItem(key, options) {
     return req(`/api/items/${encodeURIComponent(key)}?resources=1`, options);
@@ -136,11 +152,11 @@ export const api = {
   getItemAttachments(key, options) {
     return req(`/api/items/${key}/attachments`, options).then((r) => r.attachments);
   },
-  getItemPdfUrl(key, { attachment } = {}) {
+  getItemPdfUrl(key, { attachment, ...options } = {}) {
     const qs = new URLSearchParams();
     if (attachment) qs.set('attachment', attachment);
     const suffix = qs.toString() ? `?${qs.toString()}` : '';
-    return req(`/api/items/${key}/pdf-url${suffix}`);
+    return req(`/api/items/${key}/pdf-url${suffix}`, options);
   },
   logClientActivity({ path }) {
     return req('/api/activity/client', { method: 'POST', body: JSON.stringify({ path }) }).catch(
@@ -150,12 +166,12 @@ export const api = {
   createItem(body) {
     return req('/api/items', { method: 'POST', body: JSON.stringify(body) });
   },
-  updateItem(key, body) {
-    return req(`/api/items/${key}`, { method: 'PATCH', body: JSON.stringify(body) });
+  updateItem(key, body, scope) {
+    return req(`/api/items/${key}`, { scope, method: 'PATCH', body: JSON.stringify(body) });
   },
-  deleteItem(key, permanent = false) {
+  deleteItem(key, permanent = false, scope) {
     const qs = permanent ? '?permanent=true' : '';
-    return req(`/api/items/${key}${qs}`, { method: 'DELETE' });
+    return req(`/api/items/${key}${qs}`, { scope, method: 'DELETE' });
   },
 
   // Collections
@@ -182,9 +198,9 @@ export const api = {
   },
 
   // Authors
-  getAuthorGraph(options = {}) {
+  authorGraphPath(options = {}) {
     const normalized = typeof options === 'number' ? { minPapers: options } : options;
-    const { minPapers, minCollaborations, journal, yearFrom, yearTo, signal } = normalized || {};
+    const { minPapers, minCollaborations, journal, yearFrom, yearTo } = normalized || {};
     const qs = new URLSearchParams();
     if (minPapers != null) qs.set('minPapers', String(minPapers));
     if (minCollaborations != null) qs.set('minCollaborations', String(minCollaborations));
@@ -192,47 +208,29 @@ export const api = {
     if (yearFrom != null && yearFrom !== '') qs.set('yearFrom', String(yearFrom));
     if (yearTo != null && yearTo !== '') qs.set('yearTo', String(yearTo));
     const query = qs.toString();
-    return req(`/api/authors/graph${query ? `?${query}` : ''}`, { signal });
+    return `/api/authors/graph${query ? `?${query}` : ''}`;
   },
-  getAuthor(id, options) {
-    return req(`/api/authors/${encodeURIComponent(id)}`, options);
+  getAuthor(id, { page = 1, pageSize = 50, ...options } = {}) {
+    return req(`/api/authors/${encodeURIComponent(id)}?page=${page}&pageSize=${pageSize}`, options);
   },
 
   // Dashboard stats
-  getStatsOverview() {
-    return req('/api/stats/overview');
+  async statistics(path, { signal, force = false } = {}) {
+    let generatedAt = Date.now();
+    if (force) path += path.includes('?') ? '&refresh=1' : '?refresh=1';
+    const value = await req(path, {
+      signal,
+      captureTime: (stamp) => {
+        if (stamp) generatedAt = Date.parse(stamp) || generatedAt;
+      },
+    });
+    return { value, generatedAt };
   },
-  getStatsItemTypes() {
-    return req('/api/stats/item-types').then((r) => r.itemTypes);
-  },
-  getStatsYears() {
-    return req('/api/stats/years').then((r) => r.years);
-  },
-  getStatsJournals() {
-    return req('/api/stats/journals').then((r) => r.journals);
-  },
-  getStatsFulltext() {
-    return req('/api/stats/fulltext').then((r) => r.counts);
-  },
-  getStatsDoiCoverage() {
-    return req('/api/stats/doi-coverage');
-  },
-  getStatsDoiCoverageBreakdown() {
-    return req('/api/stats/doi-coverage/breakdown');
-  },
-  getStatsDoiCoverageMissing({ journal, year } = {}) {
+  getStatsDoiCoverageMissing({ journal, year, page, pageSize, q, signal } = {}) {
     const qs = new URLSearchParams();
-    if (journal) qs.set('journal', journal);
-    if (year != null && year !== '') qs.set('year', String(year));
-    const q = qs.toString();
-    return req(`/api/stats/doi-coverage/missing${q ? `?${q}` : ''}`);
-  },
-  getAuthorAnalytics({ topN, coreN } = {}) {
-    const qs = new URLSearchParams();
-    if (topN != null) qs.set('topN', String(topN));
-    if (coreN != null) qs.set('coreN', String(coreN));
-    const q = qs.toString();
-    return req(`/api/authors/analytics${q ? `?${q}` : ''}`);
+    for (const [key, value] of Object.entries({ journal, year, page, pageSize, q }))
+      if (value != null && value !== '') qs.set(key, String(value));
+    return req(`/api/stats/doi-coverage/missing?${qs}`, { signal });
   },
 
   // Import
@@ -249,18 +247,18 @@ export const api = {
   },
 
   // Full-text (MinerU)
-  parseFulltext(key, { force = false } = {}) {
+  parseFulltext(key, { force = false, scope } = {}) {
     const qs = force ? '?force=true' : '';
-    return req(`/api/items/${key}/fulltext/parse${qs}`, { method: 'POST' });
+    return req(`/api/items/${key}/fulltext/parse${qs}`, { scope, method: 'POST' });
   },
   getFulltext(key, options) {
-    return req(`/api/items/${key}/fulltext`, options);
+    return req(`/api/items/${key}/fulltext?compact=1`, options);
   },
   getFulltextStructure(key, options) {
     return req(`/api/items/${key}/fulltext/structure`, options);
   },
-  deleteFulltext(key) {
-    return req(`/api/items/${key}/fulltext`, { method: 'DELETE' });
+  deleteFulltext(key, scope) {
+    return req(`/api/items/${key}/fulltext`, { scope, method: 'DELETE' });
   },
   parseFulltextBatch(keys) {
     return req('/api/fulltext/parse-batch', { method: 'POST', body: JSON.stringify({ keys }) });
@@ -268,52 +266,53 @@ export const api = {
   retryFailedFulltext() {
     return req('/api/fulltext/retry-failed', { method: 'POST' });
   },
-  listFulltextPending({ filter = 'all', page = 1, pageSize = 50 } = {}) {
+  listFulltextPending({ signal, filter = 'all', page = 1, pageSize = 50 } = {}) {
     const qs = new URLSearchParams({ filter, page: String(page), pageSize: String(pageSize) });
-    return req(`/api/fulltext/pending?${qs.toString()}`);
+    return req(`/api/fulltext/pending?compact=1&${qs}`, { signal });
   },
-  calibrateItem(key) {
-    return req(`/api/items/${key}/calibrate`, { method: 'POST' });
+  calibrateItem(key, scope) {
+    return req(`/api/items/${key}/calibrate`, { scope, method: 'POST' });
   },
-  enrichFromCrossref(key, { doi, fields, creators, itemType } = {}) {
+  enrichFromCrossref(key, { doi, fields, creators, itemType, scope } = {}) {
     return req(`/api/items/${key}/crossref`, {
+      scope,
       method: 'POST',
       body: JSON.stringify({ doi, fields, creators, itemType }),
     });
   },
 
   // Admin
-  getAdminStatus() {
-    return req('/api/admin/status');
+  getAdminStatus(options) {
+    return req('/api/admin/status', options);
   },
-  getAdminTrash({ page = 1, pageSize = 50 } = {}) {
+  getAdminTrash({ signal, page = 1, pageSize = 50 } = {}) {
     const qs = new URLSearchParams({ page: String(page), pageSize: String(pageSize) });
-    return req(`/api/admin/trash?${qs.toString()}`);
+    return req(`/api/admin/trash?${qs.toString()}`, { signal });
   },
   emptyAdminTrash() {
     return req('/api/admin/trash', { method: 'DELETE' });
   },
-  getAdminDuplicates() {
-    return req('/api/admin/duplicates');
+  getAdminDuplicates(options) {
+    return req('/api/admin/duplicates', options);
   },
-  checkAdminDuplicates({ doi, title, author, limit } = {}) {
+  checkAdminDuplicates({ signal, doi, title, author, limit } = {}) {
     const qs = new URLSearchParams();
     if (doi) qs.set('doi', doi);
     if (title) qs.set('title', title);
     if (author) qs.set('author', author);
     if (limit) qs.set('limit', String(limit));
-    return req(`/api/admin/duplicates?${qs.toString()}`);
+    return req(`/api/admin/duplicates?${qs.toString()}`, { signal });
   },
-  getAdminReconcile({ force = false } = {}) {
-    return req(`/api/admin/reconcile${force ? '?force=1' : ''}`);
+  getAdminReconcile({ signal, force = false } = {}) {
+    return req(`/api/admin/reconcile${force ? '?force=1' : ''}`, { signal, timeoutMs: 180000 });
   },
   deleteAdminOrphanObjects(names) {
     return req('/api/admin/reconcile/delete', { method: 'POST', body: JSON.stringify({ names }) });
   },
-  getAdminAccounts({ page = 1, pageSize = 50, q } = {}) {
+  getAdminAccounts({ signal, page = 1, pageSize = 50, q } = {}) {
     const qs = new URLSearchParams({ page: String(page), pageSize: String(pageSize) });
     if (q) qs.set('q', q);
-    return req(`/api/admin/accounts?${qs.toString()}`);
+    return req(`/api/admin/accounts?${qs.toString()}`, { signal });
   },
   patchAdminAccount(address, role) {
     return req(`/api/admin/accounts/${encodeURIComponent(address)}`, {
@@ -321,19 +320,19 @@ export const api = {
       body: JSON.stringify({ role }),
     });
   },
-  getAdminLogs({ page = 1, pageSize = 50, address, action, path, from, to } = {}) {
+  getAdminLogs({ signal, page = 1, pageSize = 50, address, action, path, from, to } = {}) {
     const qs = new URLSearchParams({ page: String(page), pageSize: String(pageSize) });
     if (address) qs.set('address', address);
     if (action) qs.set('action', action);
     if (path) qs.set('path', path);
     if (from) qs.set('from', from);
     if (to) qs.set('to', to);
-    return req(`/api/admin/logs?${qs.toString()}`);
+    return req(`/api/admin/logs?${qs.toString()}`, { signal });
   },
 
   // Merkle DOI proofs
-  getMerkleRoot() {
-    return req('/api/merkle/root');
+  getMerkleRoot(options) {
+    return req('/api/merkle/root', options);
   },
   checkMerkleExists(doi) {
     return req(`/api/merkle/exists?doi=${encodeURIComponent(doi)}`);

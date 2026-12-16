@@ -141,5 +141,23 @@
     "chooseCollection": "Choose a collection",
     "noCollections": "Create a collection from the library toolbar first.",
     "add": "Add"
+  },
+  "resources": {
+    "hasPdf": {
+      "label": "PDF availability",
+      "1": "With PDF",
+      "0": "Missing PDF"
+    },
+    "hasFullText": {
+      "label": "Full text",
+      "1": "Parsed",
+      "0": "Unparsed"
+    },
+    "yearStatus": {
+      "label": "Date quality",
+      "missing": "Missing date",
+      "invalid": "Invalid date"
+    },
+    "any": "Any"
   }
 }

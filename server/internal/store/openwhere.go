@@ -80,12 +80,8 @@ func (s *Store) LoadSchemaIDs(ctx context.Context) (*SchemaIDs, error) {
 	return ids, nil
 }
 
-// buildOpenWhere mirrors buildOpenWhere() in openApiRepo.js.
-//
-// Returns the SQL fragment to put after `WHERE` and the accumulated params.
-// needle is the trimmed `q` value (may be empty); when non-empty the caller is
-// expected to prepend the search-hits CTE.
-func buildOpenWhere(ctx context.Context, f Filters, needle string, ids *SchemaIDs, p *queryParams) string {
+// Facets use their DOI join for both visibility and availability counts.
+func buildOpenWhere(ctx context.Context, f Filters, ids *SchemaIDs, p *queryParams, joinedDOI bool) string {
 	where := make([]string, 0, 8)
 
 	where = append(where, "i.deleted = 0", `i."parentItemID" IS NULL`)
@@ -122,35 +118,12 @@ func buildOpenWhere(ctx context.Context, f Filters, needle string, ids *SchemaID
     )`, strings.Join(clauses, " AND ")))
 	}
 
-	// Text search (only when no hit-side CTE is used).
-	if needle != "" {
-		likeParam := p.add("%" + needle + "%")
-		ftsParam := p.add(needle)
-		where = append(where, fmt.Sprintf(`(
-      EXISTS (
-        SELECT 1 FROM "itemData" search_d
-        JOIN fields search_f ON search_f."fieldID" = search_d."fieldID"
-        JOIN "itemDataValues" search_v ON search_v."valueID" = search_d."valueID"
-        WHERE search_d."itemID" = i."itemID"
-          AND search_f."fieldName" IN ('title','abstractNote','publicationTitle','DOI')
-          AND search_v.value ILIKE %s
-      )
-      OR EXISTS (
-        SELECT 1 FROM "itemCreators" search_ic
-        JOIN creators search_c ON search_c."creatorID" = search_ic."creatorID"
-        WHERE search_ic."itemID" = i."itemID"
-          AND (COALESCE(search_c."firstName", '') || ' ' || COALESCE(search_c."lastName", '')) ILIKE %s
-      )
-      OR EXISTS (
-        SELECT 1 FROM "itemFullText" search_ft
-        WHERE search_ft."itemID" = i."itemID" AND search_ft.state = 'done'
-          AND search_ft.tsv @@ plainto_tsquery('simple', %s)
-      )
-    )`, likeParam, likeParam, ftsParam))
+	if f.Q != "" {
+		where = append(where, openSearchFilter(f.Q, ids, p))
 	}
 
 	// appendDoiRequiredForArticles: journalArticle rows must carry a DOI.
-	if ids.JournalArticle != 0 {
+	if !joinedDOI && ids.JournalArticle != 0 {
 		if ids.DOI == 0 {
 			param := p.add(ids.JournalArticle)
 			where = append(where, fmt.Sprintf(`i."itemTypeID" <> %s`, param))
@@ -173,9 +146,8 @@ func buildOpenWhere(ctx context.Context, f Filters, needle string, ids *SchemaID
 	return strings.Join(where, " AND ")
 }
 
-// buildOpenSearchHitsCte mirrors buildOpenSearchHitsCte(): it drives the search
-// from the hit side so trgm/GIN indexes are usable.
-func buildOpenSearchHitsCte(needle string, ids *SchemaIDs, p *queryParams) (cte, join string) {
+// Build the set of matches once so both summary queries can use the trgm and GIN indexes.
+func openSearchFilter(needle string, ids *SchemaIDs, p *queryParams) string {
 	likeParam := p.add("%" + needle + "%")
 	ftsParam := p.add(needle)
 
@@ -188,9 +160,7 @@ func buildOpenSearchHitsCte(needle string, ids *SchemaIDs, p *queryParams) (cte,
 		fieldParams = strings.Join(ph, ",")
 	}
 
-	cte = fmt.Sprintf(`search_hits AS MATERIALIZED (
-      SELECT u."itemID"
-      FROM (
+	return fmt.Sprintf(`i."itemID" IN (
         SELECT ft."itemID"
         FROM "itemFullText" ft
         WHERE ft.state = 'done'
@@ -206,9 +176,5 @@ func buildOpenSearchHitsCte(needle string, ids *SchemaIDs, p *queryParams) (cte,
         FROM "itemCreators" ic
         JOIN creators c ON c."creatorID" = ic."creatorID"
         WHERE (COALESCE(c."firstName", '') || ' ' || COALESCE(c."lastName", '')) ILIKE %s
-      ) u
     )`, ftsParam, fieldParams, likeParam, likeParam)
-
-	join = `JOIN search_hits sh ON sh."itemID" = i."itemID"`
-	return cte, join
 }

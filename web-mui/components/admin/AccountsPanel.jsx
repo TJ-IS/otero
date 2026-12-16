@@ -1,9 +1,10 @@
+import { useAuth } from '@/contexts/AuthContext';
 import { PageButtons } from '@/components/glass/toolbar';
 import { DataGrid, DataPanel, EmptyState, ErrorState, Status } from '@/components/glass/data';
 import { Action, QueryField } from '@/components/glass/actions';
 import { GlassSelect } from '@/components/liquid-glass/glass-select';
 import { toast } from '@/components/liquid-glass/glass-toast';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useAsync } from '@/hooks/useAsync';
 import { api } from '@/api/client';
@@ -14,25 +15,37 @@ const PAGE_SIZE = 50;
 
 export function AccountsPanel() {
   const { t } = useTranslation(['admin', 'common']);
+  const { address: currentAddress, restore } = useAuth();
+  const [changing, setChanging] = useState(false);
   const [page, setPage] = useState(1);
   const [q, setQ] = useState('');
   const [draftQ, setDraftQ] = useState('');
   const { data, error, loading, refresh } = useAsync(
-    () => api.getAdminAccounts({ page, pageSize: PAGE_SIZE, q }),
+    (signal) => api.getAdminAccounts({ signal, page, pageSize: PAGE_SIZE, q }),
     [page, q],
   );
 
   const accounts = data?.accounts || [];
   const total = data?.total || 0;
+  useEffect(() => {
+    if (data && !loading && !error && page > Math.max(1, Math.ceil(total / PAGE_SIZE)))
+      setPage(Math.max(1, Math.ceil(total / PAGE_SIZE)));
+  }, [data, loading, error, page, total]);
   const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
 
   async function changeRole(address, role) {
+    if (changing || loading) return;
+    setChanging(true);
     try {
       await api.patchAdminAccount(address, role);
       toast.success(t('accounts.roleUpdated'));
+      if (address.toLowerCase() === currentAddress?.toLowerCase()) await restore();
       refresh();
     } catch (err) {
       toast.error(err.message);
+      if (err.status === 403) await restore();
+    } finally {
+      setChanging(false);
     }
   }
 
@@ -85,7 +98,7 @@ export function AccountsPanel() {
       ) : null}
 
       {!error && (
-        <DataPanel className="records-panel" loading={loading && !data}>
+        <DataPanel className="records-panel" loading={loading}>
           {accounts.length === 0 ? (
             <EmptyState title={t('accounts.emptyTitle')} description={t('accounts.emptyDesc')} />
           ) : (
@@ -116,7 +129,7 @@ export function AccountsPanel() {
                           { value: 'admin', label: t('accounts.roleAdmin') },
                         ]}
                         value={account.role}
-                        disabled={account.bootstrap}
+                        disabled={account.bootstrap || changing || loading}
                         onValueChange={(role) => changeRole(account.address, role)}
                       />
                     </td>

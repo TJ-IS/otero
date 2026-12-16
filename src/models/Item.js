@@ -9,6 +9,7 @@ import {
   insertItemRow,
   getItemRow,
   getItemByKey,
+  loadItemRows,
   listItems as repoListItems,
   listItemKeys as repoListItemKeys,
   setItemField,
@@ -251,6 +252,9 @@ function _bulkRowToItem(row) {
 }
 
 export const Items = {
+  async loadByIds(ids) {
+    return (await loadItemRows(ids)).map(_bulkRowToItem);
+  },
   async list(opts) {
     const result = await repoListItems(opts);
     return {

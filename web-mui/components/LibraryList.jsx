@@ -1,6 +1,6 @@
 'use client';
 
-import { ArticleRow } from './ArticleRow';
+import { ArticleList } from './ArticleList';
 import { Progress, EmptyState, ErrorState } from '@/components/glass/data';
 import { Action } from '@/components/glass/actions';
 import { memo, useEffect } from 'react';
@@ -13,13 +13,14 @@ export const LibraryList = memo(function LibraryList({
   filter,
   version,
   restore,
+  point,
   selectedKey,
   onSelect,
   onStatusChange,
 }) {
   const { t } = useTranslation(['library', 'common']);
   const { canEdit } = useAuth();
-  const { items, total, loading, loadingMore, error, hasMore, loadMore, refresh } =
+  const { items, total, loading, loadingMore, error, hasMore, loadMore, refresh, retry } =
     useInfiniteItems({
       filter,
       sortField: 'dateModified',
@@ -34,7 +35,7 @@ export const LibraryList = memo(function LibraryList({
     onStatusChange?.({ total: total || 0, loading, firstKey: items[0]?.key });
   }, [loading, onStatusChange, total, items]);
 
-  if (error) {
+  if (error && !items.length) {
     return (
       <div className="list">
         <ErrorState
@@ -62,18 +63,16 @@ export const LibraryList = memo(function LibraryList({
   return (
     <div className="library-list">
       {loading && <Progress />}
-      <div className="list">
-        {items.map((item) => (
-          <ArticleRow
-            key={item.key}
-            item={item}
-            query={query}
-            selected={selectedKey === item.key}
-            onSelect={onSelect}
-          />
-        ))}
-      </div>
-      {hasMore ? (
+      <ArticleList
+        items={items}
+        query={query}
+        selectedKey={selectedKey}
+        onSelect={onSelect}
+        restore={point}
+      />
+      {error ? (
+        <ErrorState message={t('common:loadFailed', { message: error.message })} onRetry={retry} />
+      ) : hasMore ? (
         <div className="load-more">
           <Action size="sm" onClick={loadMore} loading={loadingMore}>
             {loadingMore ? t('common:loading') : t('search.loadMore')}

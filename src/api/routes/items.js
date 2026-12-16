@@ -5,14 +5,12 @@ import { Items, Item } from '../../models/Item.js';
 import { toBibtex, toRis, toBibtexBatch, toRisBatch } from '../../services/exportService.js';
 import { UNFILED } from '../../services/journalWhitelist.js';
 import { hideFromPublic, isEditorRequest, publicItemScope } from '../../services/itemVisibility.js';
-import { findPdfAttachmentByItemId } from '../../repositories/itemRepo.js';
+import { findPdfAttachment } from '../../repositories/itemRepo.js';
 import { signPdfAccess, withAbsolutePdfUrl } from '../../services/pdfAccess.js';
 import { asyncHandler } from '../../utils/asyncHandler.js';
 
 function isPdfAttachment(att) {
-  return String(att.contentType || '')
-    .toLowerCase()
-    .includes('pdf');
+  return /pdf/i.test(att.contentType || '') || /\.pdf$/i.test(att.path || '');
 }
 
 export const itemsRouter = Router();
@@ -69,6 +67,9 @@ itemsRouter.get(
       journal,
       collection,
       search,
+      hasPdf: req.query.hasPdf,
+      hasFullText: req.query.hasFullText,
+      yearStatus: req.query.yearStatus,
       yearFrom,
       yearTo,
       includeDeleted: allowDeleted(req, includeDeleted),
@@ -136,6 +137,9 @@ itemsRouter.get(
       journal,
       collection,
       search,
+      hasPdf: req.query.hasPdf,
+      hasFullText: req.query.hasFullText,
+      yearStatus: req.query.yearStatus,
       yearFrom,
       yearTo,
       includeDeleted: allowDeleted(req, includeDeleted),
@@ -235,15 +239,8 @@ itemsRouter.get(
     const it = await Item.loadByKey(req.params.key);
     if (!it || hideFromPublic(req, it)) return res.status(404).json({ error: 'not found' });
 
-    let attachmentKey = typeof req.query.attachment === 'string' ? req.query.attachment : '';
-    if (attachmentKey) {
-      const { Attachment } = await import('../../models/Attachment.js');
-      const atts = await Attachment.listByParent(it.id);
-      const match = atts.find((a) => a.key === attachmentKey && isPdfAttachment(a));
-      if (!match) return res.status(404).json({ error: 'pdf not available' });
-    } else {
-      attachmentKey = await findPdfAttachmentByItemId(it.id);
-    }
+    const requestedKey = typeof req.query.attachment === 'string' ? req.query.attachment : '';
+    const attachmentKey = (await findPdfAttachment(it.id, requestedKey))?.key;
     if (!attachmentKey) return res.status(404).json({ error: 'pdf not available' });
 
     res.json(withAbsolutePdfUrl(req, signPdfAccess(attachmentKey), { itemKey: it.key }));

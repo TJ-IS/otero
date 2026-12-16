@@ -27,7 +27,18 @@ export function useInfiniteItems({
 } = {}) {
   const history = useBrowseHistory();
   const { address, canEdit, ready } = useAuth();
-  const { type, journal, collection, search, year, yearFrom, yearTo } = filter;
+  const {
+    type,
+    journal,
+    collection,
+    search,
+    year,
+    hasPdf,
+    hasFullText,
+    yearStatus,
+    yearFrom,
+    yearTo,
+  } = filter;
   const signature = JSON.stringify([
     address,
     canEdit,
@@ -36,6 +47,9 @@ export function useInfiniteItems({
     collection,
     search,
     year,
+    hasPdf,
+    hasFullText,
+    yearStatus,
     yearFrom,
     yearTo,
     sortField,
@@ -50,7 +64,8 @@ export function useInfiniteItems({
   const [totalPages, setTotalPages] = useState(initial?.totalPages || 0);
   const [loading, setLoading] = useState(!initial);
   const [loadingMore, setLoadingMore] = useState(false);
-  const [error, setError] = useState(null);
+  const [failure, setFailure] = useState(null);
+  const error = failure?.error;
 
   // Guards against out-of-order responses when filters/sort change rapidly.
   const reqIdRef = useRef(0);
@@ -58,7 +73,7 @@ export function useInfiniteItems({
 
   useEffect(() => {
     const current = history.current;
-    if (!ready || loading || error || !enabled) return;
+    if (!ready || loading || (error && !items.length) || !enabled) return;
     current.results = { signature, items, total, page, totalPages, sortField, sortDir };
     return () => {
       current.results = null;
@@ -84,7 +99,7 @@ export function useInfiniteItems({
       const controller = new AbortController();
       abortRef.current = controller;
       const reqId = ++reqIdRef.current;
-      setError(null);
+      setFailure(null);
       if (append) setLoadingMore(true);
       else setLoading(true);
       try {
@@ -94,6 +109,9 @@ export function useInfiniteItems({
           collection,
           search,
           year,
+          hasPdf,
+          hasFullText,
+          yearStatus,
           yearFrom,
           yearTo,
           page: pageNum,
@@ -102,15 +120,19 @@ export function useInfiniteItems({
           sortDir,
           signal: controller.signal,
         });
-        if (reqId !== reqIdRef.current) return; // superseded by a newer request
-        setItems((prev) => (append ? [...prev, ...res.items] : res.items));
+        if (controller.signal.aborted || reqId !== reqIdRef.current) return; // superseded by a newer request
+        setItems((prev) => {
+          if (!append) return res.items;
+          const keys = new Set(prev.map((item) => item.key));
+          return [...prev, ...res.items.filter((item) => !keys.has(item.key))];
+        });
         setTotal(res.total);
         setTotalPages(res.totalPages);
         setPage(res.page);
-        setError(null);
+        setFailure(null);
       } catch (e) {
         if (reqId !== reqIdRef.current || e.name === 'AbortError') return;
-        setError(e);
+        setFailure({ error: e, append });
       } finally {
         if (reqId === reqIdRef.current) {
           setLoading(false);
@@ -118,7 +140,21 @@ export function useInfiniteItems({
         }
       }
     },
-    [type, journal, collection, search, year, yearFrom, yearTo, pageSize, sortField, sortDir],
+    [
+      type,
+      journal,
+      collection,
+      search,
+      year,
+      hasPdf,
+      hasFullText,
+      yearStatus,
+      yearFrom,
+      yearTo,
+      pageSize,
+      sortField,
+      sortDir,
+    ],
   );
 
   // Reset to page 1 on any filter/sort/version change.
@@ -131,7 +167,7 @@ export function useInfiniteItems({
     if (!enabled) {
       abortRef.current?.abort();
       reqIdRef.current++;
-      setError(null);
+      setFailure(null);
       setLoadingMore(false);
       setItems([]);
       setTotal(0);
@@ -140,6 +176,11 @@ export function useInfiniteItems({
       setLoading(false);
       return;
     }
+    setItems([]);
+    setTotal(0);
+    setPage(1);
+    setTotalPages(0);
+    setLoadingMore(false);
     fetchPage(1, { append: false });
   }, [fetchPage, version, enabled, address, canEdit, ready]);
 
@@ -153,5 +194,6 @@ export function useInfiniteItems({
   }, [loading, loadingMore, hasMore, page, fetchPage]);
 
   const refresh = useCallback(() => fetchPage(1, { append: false }), [fetchPage]);
-  return { items, total, loading, loadingMore, error, hasMore, loadMore, refresh };
+  const retry = failure?.append ? loadMore : refresh;
+  return { items, total, loading, loadingMore, error, hasMore, loadMore, refresh, retry };
 }

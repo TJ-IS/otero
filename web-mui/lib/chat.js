@@ -1,13 +1,11 @@
 // Client-side chat history persistence (localStorage only — no server DB).
 // Keyed per item so each paper has its own independent conversation.
 
-import i18n from '../i18n/index.js';
-
 const STORAGE_PREFIX = 'otero.chat.';
 
 const PRESET_IDS = ['summary', 'method', 'contribution', 'limitation'];
 
-export function getChatPresets(translate = i18n.t.bind(i18n)) {
+export function getChatPresets(translate) {
   return PRESET_IDS.map((id) => ({
     label: translate(`item:chat.presets.${id}.label`),
     prompt: translate(`item:chat.presets.${id}.prompt`),

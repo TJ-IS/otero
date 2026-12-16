@@ -75,6 +75,7 @@ function LibraryFilters({ filter, onFilterChange, locked, journalsVersion }) {
   const [open, setOpen] = useState(false);
   const [journal, setJournal] = useState(null);
   const [year, setYear] = useState('');
+  const [resources, setResources] = useState({});
   const valid = !year || (/^\d{4}$/.test(year) && Number(year) >= 1500 && Number(year) <= 2099);
   function apply(next) {
     onFilterChange({ ...next, ...(next.journal ? { collection: null } : {}) });
@@ -88,6 +89,11 @@ function LibraryFilters({ filter, onFilterChange, locked, journalsVersion }) {
         if (next) {
           setJournal(filter.journal);
           setYear(String(filter.year || ''));
+          setResources({
+            hasPdf: filter.hasPdf,
+            hasFullText: filter.hasFullText,
+            yearStatus: filter.yearStatus,
+          });
         }
         setOpen(next);
       }}
@@ -105,7 +111,7 @@ function LibraryFilters({ filter, onFilterChange, locked, journalsVersion }) {
         <form
           onSubmit={(event) => {
             event.preventDefault();
-            if (valid) apply({ journal, year: year ? Number(year) : null });
+            if (valid) apply({ journal, year: year ? Number(year) : null, ...resources });
           }}
         >
           <div className="form-field">
@@ -126,15 +132,49 @@ function LibraryFilters({ filter, onFilterChange, locked, journalsVersion }) {
               placeholder="1500 – 2099"
               maxLength={4}
               value={year}
-              onValueChange={setYear}
+              onValueChange={(value) => {
+                setYear(value);
+                if (value) setResources((r) => ({ ...r, yearStatus: null }));
+              }}
               aria-invalid={!valid}
             />
           </div>
+          {['hasPdf', 'hasFullText', 'yearStatus'].map((field) => {
+            const label = t(`resources.${field}.label`);
+            const choices = field === 'yearStatus' ? ['missing', 'invalid'] : ['1', '0'];
+            return (
+              <div className="form-field" key={field}>
+                <span>{label}</span>
+                <GlassSelect
+                  className="picker"
+                  label={label}
+                  value={resources[field] || ''}
+                  options={[
+                    { value: '', label: t('resources.any') },
+                    ...choices.map((value) => ({ value, label: t(`resources.${field}.${value}`) })),
+                  ]}
+                  onValueChange={(value) => {
+                    setResources((previous) => ({ ...previous, [field]: value || null }));
+                    if (field === 'yearStatus' && value) setYear('');
+                  }}
+                />
+              </div>
+            );
+          })}
           <div className="dialog-footer">
             <Action
               type="button"
               size="sm"
-              onClick={() => apply({ journal: null, year: null, collection: null })}
+              onClick={() =>
+                apply({
+                  journal: null,
+                  year: null,
+                  collection: null,
+                  hasPdf: null,
+                  hasFullText: null,
+                  yearStatus: null,
+                })
+              }
             >
               {t('common:reset')}
             </Action>
@@ -226,13 +266,7 @@ export const LibraryToolbar = memo(function LibraryToolbar({
     setBatchParsing(true);
     const toastId = toast.loading(t('table.collecting'));
     try {
-      const keys = await api.listItemKeys({
-        type: filter?.type,
-        journal: filter?.journal,
-        collection: filter?.collection,
-        search: filter?.search,
-        year: filter?.year,
-      });
+      const keys = await api.listItemKeys(filter);
       if (!keys.length) {
         throw new Error(t('table.nothingToParse'));
       }
@@ -261,17 +295,7 @@ export const LibraryToolbar = memo(function LibraryToolbar({
     } finally {
       setBatchParsing(false);
     }
-  }, [
-    canEdit,
-    total,
-    batchParsing,
-    filter?.type,
-    filter?.journal,
-    filter?.collection,
-    filter?.search,
-    filter?.year,
-    t,
-  ]);
+  }, [canEdit, total, batchParsing, filter, t]);
 
   return (
     <header className="library-header">
@@ -368,7 +392,7 @@ export const LibraryToolbar = memo(function LibraryToolbar({
         />
       </div>
       <div className="active-filters">
-        {['journal', 'collection', 'year']
+        {['journal', 'collection', 'year', 'yearStatus', 'hasPdf', 'hasFullText']
           .filter((field) => filter[field])
           .map((field) => (
             <Action
@@ -379,11 +403,13 @@ export const LibraryToolbar = memo(function LibraryToolbar({
               onClick={() => onFilterChange({ [field]: null })}
             >
               <span className="truncate">
-                {field === 'year'
-                  ? t('yearChip', { year: filter.year })
-                  : field === 'collection'
-                    ? t('workbench.collections') + ' · ' + filter.collection
-                    : displayJournalName(filter.journal, t)}
+                {['hasPdf', 'hasFullText', 'yearStatus'].includes(field)
+                  ? t(`resources.${field}.${filter[field]}`)
+                  : field === 'year'
+                    ? t('yearChip', { year: filter.year })
+                    : field === 'collection'
+                      ? t('workbench.collections') + ' · ' + filter.collection
+                      : displayJournalName(filter.journal, t)}
               </span>
               <X />
             </Action>

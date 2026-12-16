@@ -18,11 +18,10 @@ import {
   GlassDialogDescription,
   GlassDialogFooter,
 } from '@/components/liquid-glass/glass-dialog';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useAsync } from '@/hooks/useAsync';
 import { api } from '@/api/client';
-import { ITEM_TYPE_LABELS } from '@/lib/items';
 import { Timestamp } from './RecordFields';
 import { PageHeader } from '@/components/PageHeader';
 
@@ -36,15 +35,21 @@ export function TrashPanel() {
   const [actionResult, setActionResult] = useState(null);
   const [actionError, setActionError] = useState(null);
   const { data, error, loading, refresh } = useAsync(
-    () => api.getAdminTrash({ page, pageSize: PAGE_SIZE }),
+    (signal) => api.getAdminTrash({ signal, page, pageSize: PAGE_SIZE }),
     [page],
   );
 
   const items = data?.items || [];
   const total = data?.total || 0;
+  useEffect(() => {
+    if (data && !loading && !error && page > Math.max(1, Math.ceil(total / PAGE_SIZE)))
+      setPage(Math.max(1, Math.ceil(total / PAGE_SIZE)));
+  }, [data, loading, error, page, total]);
   const childItems = data?.childItems || 0;
 
   async function handleEmptyTrash() {
+    if (purging || loading || !total) return;
+    setActionResult(null);
     setPurging(true);
     setActionError(null);
     try {
@@ -54,6 +59,7 @@ export function TrashPanel() {
       else setPage(1);
     } catch (err) {
       setActionError(err);
+      refresh();
     } finally {
       setPurging(false);
       setConfirmOpen(false);
@@ -147,7 +153,8 @@ export function TrashPanel() {
                     </span>
                   </td>
                   <td data-label={t('trash.colType')} className="muted whitespace-nowrap">
-                    {ITEM_TYPE_LABELS[item.itemType] || item.itemType}
+                    {t(`item:type.${item.itemType}`, { defaultValue: item.itemType }) ||
+                      item.itemType}
                   </td>
                   <td
                     data-label={t('trash.colChildren')}

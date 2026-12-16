@@ -7,13 +7,15 @@ package store
 import (
 	"context"
 	"fmt"
+	"sync/atomic"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
 // Store wraps the connection pool.
 type Store struct {
-	pool *pgxpool.Pool
+	pool     *pgxpool.Pool
+	revision atomic.Uint64
 }
 
 // New opens a pool and verifies connectivity.
@@ -42,3 +44,6 @@ func (s *Store) Close() { s.pool.Close() }
 
 // Pool exposes the underlying pool for generated query code.
 func (s *Store) Pool() *pgxpool.Pool { return s.pool }
+
+func (s *Store) InvalidateStatistics() { s.revision.Add(1) }
+func (s *Store) StatsRevision() uint64 { return s.revision.Load() }

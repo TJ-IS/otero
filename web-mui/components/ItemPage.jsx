@@ -32,7 +32,7 @@ import { useAsync } from '@/hooks/useAsync';
 import { useMediaQuery } from '@/hooks/useMediaQuery';
 import { useFulltext } from '@/hooks/useFulltext';
 import { usePageMeta } from '@/hooks/usePageMeta';
-import { ITEM_TYPE_LABELS, itemTitle, UNFILED, creatorsList, yearOf } from '@/lib/items';
+import { isPdfAttachment, itemTitle, UNFILED, creatorsList, yearOf } from '@/lib/items';
 import { scholarlyArticleJsonLd, truncateMeta } from '@/lib/seo';
 import { AuthorLinks } from './AuthorLinks';
 import { ArticleBody } from './ArticleBody';
@@ -41,6 +41,7 @@ import { cleanRichText } from './ItemPublicCard';
 import { CitationExport } from './CitationExport';
 import { ChatPanel } from './ChatPanel';
 import { PageActions } from '@/components/page-actions';
+import { useScope } from './scope-provider';
 import { useAuth } from '@/contexts/AuthContext';
 import { ReaderToc } from './ReaderToc';
 import { scrollToReference } from './CitationRef';
@@ -146,7 +147,8 @@ function MetaRow({ label, children }) {
   );
 }
 
-export const ItemPage = memo(function ItemPage() {
+export const ItemPage = memo(function ItemPage({ initialItem, initialScope }) {
+  const { scope } = useScope();
   const { t } = useTranslation(['item', 'common']);
   const { key } = useParams();
   const { isAuthenticated } = useAuth();
@@ -165,20 +167,24 @@ export const ItemPage = memo(function ItemPage() {
     data: item,
     error: itemError,
     loading: itemLoading,
-  } = useAsync((signal) => api.getItem(key, { signal }), [key]);
+  } = useAsync((signal) => api.getItem(key, { signal }), [key], {
+    initialData: initialScope === scope.code && initialItem?.key === key ? initialItem : null,
+  });
   const { data: attachments } = useAsync(
     (signal) => api.getItemAttachments(key, { signal }),
     [key],
+    { enabled: isAuthenticated },
   );
   const fulltext = useFulltext(key);
   const { data: row, active: isActive, state } = fulltext;
   const { data: structure, loading: structureLoading } = useAsync(
     (signal) => api.getFulltextStructure(key, { signal }),
-    [key],
+    [key, row?.completedAt],
+    { enabled: state === 'done' },
   );
 
   const seoTitle = item
-    ? t('common:seo.itemTitle', { title: itemTitle(item) })
+    ? t('common:seo.itemTitle', { title: itemTitle(item, t) })
     : t('common:seo.siteTitle');
   const seoDescription = item
     ? truncateMeta(
@@ -186,7 +192,7 @@ export const ItemPage = memo(function ItemPage() {
           [creatorsList(item.creators), item.fields?.publicationTitle, yearOf(item.fields?.date)]
             .filter(Boolean)
             .join(' · ') ||
-          itemTitle(item),
+          itemTitle(item, t),
       )
     : t('common:seo.siteDescription');
   usePageMeta({
@@ -259,8 +265,7 @@ export const ItemPage = memo(function ItemPage() {
     setLightbox({ open: true, src, alt: alt || '' });
   }, []);
 
-  const hasPdf =
-    isAuthenticated && (attachments || []).some((a) => (a.contentType || '').includes('pdf'));
+  const hasPdf = isAuthenticated && (attachments || []).some(isPdfAttachment);
   const citeInMenu = hasPdf && narrowReader;
 
   const openPdf = useCallback(async () => {
@@ -368,8 +373,9 @@ export const ItemPage = memo(function ItemPage() {
     );
   }
 
-  const title = itemTitle(item);
-  const typeLabel = ITEM_TYPE_LABELS[item.itemType] || item.itemType;
+  const title = itemTitle(item, t);
+  const typeLabel =
+    t(`item:type.${item.itemType}`, { defaultValue: item.itemType }) || item.itemType;
   const authors = item.creators || [];
   const doi = item.fields?.DOI || structure?.publisherStamp?.doi || '';
   const url = item.fields?.url;

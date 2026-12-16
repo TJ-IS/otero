@@ -1,8 +1,12 @@
-import { query, queryOne } from '../db/connection.js';
+import { overviewStats, timelineStats, facetsSQL } from './metrics.js';
+import { queryOne } from '../db/connection.js';
 import { appendDoiRequiredForArticles, fieldIdByName } from './itemRepo.js';
 import { journalNames, journalCondition } from '../catalog/scope.js';
 
-async function buildOpenWhere({ q, journal, journals, yearFrom, yearTo, type } = {}) {
+async function buildOpenWhere(
+  { q, journal, journals, yearFrom, yearTo, type } = {},
+  { joinedDOI = false } = {},
+) {
   const params = [];
   const where = [
     'i.deleted = 0',
@@ -41,44 +45,14 @@ async function buildOpenWhere({ q, journal, journals, yearFrom, yearTo, type } =
   }
 
   const needle = q == null ? '' : String(q).trim();
-  if (needle) {
-    params.push(`%${needle}%`);
-    const likeParam = `$${params.length}`;
-    params.push(needle);
-    const ftsParam = `$${params.length}`;
-    where.push(`(
-      EXISTS (
-        SELECT 1 FROM "itemData" search_d
-        JOIN fields search_f ON search_f."fieldID" = search_d."fieldID"
-        JOIN "itemDataValues" search_v ON search_v."valueID" = search_d."valueID"
-        WHERE search_d."itemID" = i."itemID"
-          AND search_f."fieldName" IN ('title','abstractNote','publicationTitle','DOI')
-          AND search_v.value ILIKE ${likeParam}
-      )
-      OR EXISTS (
-        SELECT 1 FROM "itemCreators" search_ic
-        JOIN creators search_c ON search_c."creatorID" = search_ic."creatorID"
-        WHERE search_ic."itemID" = i."itemID"
-          AND (COALESCE(search_c."firstName", '') || ' ' || COALESCE(search_c."lastName", '')) ILIKE ${likeParam}
-      )
-      OR EXISTS (
-        SELECT 1 FROM "itemFullText" search_ft
-        WHERE search_ft."itemID" = i."itemID" AND search_ft.state = 'done'
-          AND search_ft.tsv @@ plainto_tsquery('simple', ${ftsParam})
-      )
-    )`);
-  }
-
-  await appendDoiRequiredForArticles(where, params, params.length + 1);
+  if (needle) where.push(await openSearchFilter(needle, params));
+  if (!joinedDOI) await appendDoiRequiredForArticles(where, params, params.length + 1);
   return { sql: where.join(' AND '), params };
 }
 
-/**
- * Build the same three search predicates as buildOpenWhere(), but driven from
- * the hit side so the trgm / GIN indexes can be used instead of probing every
- * Basket item with correlated EXISTS subqueries.
- */
-async function buildOpenSearchHitsCte(needle, params, p) {
+// Use a set of search hits for both facets and timeline so PostgreSQL can use the search indexes.
+async function openSearchFilter(needle, params) {
+  let p = params.length + 1;
   const likeParam = p++;
   const ftsParam = p++;
   params.push(`%${needle}%`, needle);
@@ -95,10 +69,7 @@ async function buildOpenSearchHitsCte(needle, params, p) {
         })
         .join(',')
     : 'NULL';
-  return {
-    cte: `search_hits AS MATERIALIZED (
-      SELECT u."itemID"
-      FROM (
+  return `i."itemID" IN (
         SELECT ft."itemID"
         FROM "itemFullText" ft
         WHERE ft.state = 'done'
@@ -114,76 +85,12 @@ async function buildOpenSearchHitsCte(needle, params, p) {
         FROM "itemCreators" ic
         JOIN creators c ON c."creatorID" = ic."creatorID"
         WHERE (COALESCE(c."firstName", '') || ' ' || COALESCE(c."lastName", '')) ILIKE $${likeParam}
-      ) u
-    )`,
-    join: `JOIN search_hits sh ON sh."itemID" = i."itemID"`,
-    p,
-  };
+    )`;
 }
 
 export async function getOpenFacets(filters = {}) {
-  const needle = filters.q == null ? '' : String(filters.q).trim();
-  const { sql, params } = await buildOpenWhere(needle ? { ...filters, q: undefined } : filters);
-  const searchHits = needle
-    ? await buildOpenSearchHitsCte(needle, params, params.length + 1)
-    : null;
-  const withPrefix = searchHits ? `${searchHits.cte},` : '';
-  const matchedFrom = searchHits ? `items i\n      ${searchHits.join}` : 'items i';
-  const bundled = await queryOne(
-    `
-    WITH ${withPrefix}
-    matched AS MATERIALIZED (
-      SELECT i."itemID", i."itemTypeID",i.journal_id
-      FROM ${matchedFrom}
-      WHERE ${sql}
-    ),
-    field_rows AS (
-      SELECT COALESCE(json_agg(json_build_object('field', field, 'value', value, 'count', count)), '[]'::json) AS rows
-      FROM (
-        SELECT f."fieldName" AS field, v.value, COUNT(*)::int AS count
-        FROM matched i
-        JOIN "itemData" d ON d."itemID" = i."itemID"
-        JOIN fields f ON f."fieldID" = d."fieldID" AND f."fieldName"='date'
-        JOIN "itemDataValues" v ON v."valueID" = d."valueID"
-        GROUP BY f."fieldName", v.value
-        UNION ALL SELECT 'publicationTitle', j.title, count(*)::int FROM matched i JOIN journals j USING(journal_id) GROUP BY j.title
-      ) t
-    ),
-    type_rows AS (
-      SELECT COALESCE(
-        json_agg(json_build_object('value', value, 'count', count) ORDER BY count DESC, value ASC),
-        '[]'::json
-      ) AS rows
-      FROM (
-        SELECT it."typeName" AS value, COUNT(*)::int AS count
-        FROM matched i
-        JOIN "itemTypes" it ON it."itemTypeID" = i."itemTypeID"
-        GROUP BY it."typeName"
-      ) t
-    ),
-    availability AS (
-      SELECT json_build_object(
-        'withDoi', COUNT(*) FILTER (WHERE EXISTS (
-          SELECT 1 FROM "itemData" d JOIN fields f ON f."fieldID" = d."fieldID"
-          WHERE d."itemID" = i."itemID" AND f."fieldName" = 'DOI'
-        )),
-        'withPdf', COUNT(*) FILTER (WHERE EXISTS (
-          SELECT 1 FROM "itemAttachments" a WHERE a."parentItemID" = i."itemID" AND a.path IS NOT NULL
-            AND (lower(COALESCE(a."contentType", '')) LIKE '%pdf%' OR lower(a.path) LIKE '%.pdf')
-        )),
-        'withMarkdown', COUNT(*) FILTER (WHERE EXISTS (
-          SELECT 1 FROM "itemFullText" ft WHERE ft."itemID" = i."itemID" AND ft.state = 'done'
-        ))
-      ) AS obj
-      FROM matched i
-    )
-    SELECT field_rows.rows AS "fieldRows",
-           type_rows.rows AS "typeRows",
-           availability.obj AS availability
-    FROM field_rows, type_rows, availability
-  `,
-    params,
-  );
+  const { sql, params } = await buildOpenWhere(filters, { joinedDOI: true });
+  const bundled = await queryOne(facetsSQL.replace('/*filters*/', sql), params);
 
   const fieldRows = bundled?.fieldRows || [];
   const typeRows = bundled?.typeRows || [];
@@ -196,70 +103,48 @@ export async function getOpenFacets(filters = {}) {
   const yearCounts = new Map();
   for (const row of fieldRows) {
     if (row.field !== 'date') continue;
-    const match = String(row.value).match(/\b(1[5-9]|20)\d{2}\b/);
-    if (!match) continue;
-    const year = Number(match[0]);
-    if (year < 1990 || year > new Date().getFullYear() + 1) continue;
+    const year = Number(row.value);
     yearCounts.set(year, (yearCounts.get(year) || 0) + row.count);
   }
 
   return {
     journals,
-    years: [...yearCounts].sort((a, b) => a[0] - b[0]).map(([value, count]) => ({ value, count })),
+    missingYear: yearCounts.get(0) ?? 0,
+    invalidYear: yearCounts.get(-1) ?? 0,
+    years: [...yearCounts]
+      .filter(([v]) => v > 0)
+      .sort((a, b) => a[0] - b[0])
+      .map(([value, count]) => ({ value, count })),
     types: typeRows,
     availability,
   };
 }
 
 export async function getOpenOverviewStats() {
-  const { sql, params } = await buildOpenWhere();
-  const row = await queryOne(
-    `
-    WITH matched AS MATERIALIZED (
-      SELECT i."itemID"
-      FROM items i
-      WHERE ${sql}
-    )
-    SELECT
-      COUNT(DISTINCT m."itemID")::int AS "totalItems",
-      COUNT(DISTINCT ic."creatorID") FILTER (WHERE ct."creatorType" = 'author')::int AS "totalAuthors",
-      COUNT(DISTINCT m."itemID") FILTER (WHERE doi_d."itemID" IS NOT NULL)::int AS "withDoi",
-      COUNT(DISTINCT m."itemID") FILTER (WHERE pdf."parentItemID" IS NOT NULL)::int AS "withPdf",
-      COUNT(DISTINCT m."itemID") FILTER (WHERE ft."itemID" IS NOT NULL)::int AS "withMarkdown"
-    FROM matched m
-    LEFT JOIN "itemCreators" ic ON ic."itemID" = m."itemID"
-    LEFT JOIN "creatorTypes" ct ON ct."creatorTypeID" = ic."creatorTypeID"
-    LEFT JOIN "itemData" doi_d ON doi_d."itemID" = m."itemID"
-      AND doi_d."fieldID" = (SELECT "fieldID" FROM fields WHERE "fieldName" = 'DOI')
-    LEFT JOIN (SELECT DISTINCT "parentItemID" FROM "itemAttachments" WHERE path IS NOT NULL
-      AND (lower(COALESCE("contentType", '')) LIKE '%pdf%' OR lower(path) LIKE '%.pdf')) pdf
-      ON pdf."parentItemID" = m."itemID"
-    LEFT JOIN "itemFullText" ft ON ft."itemID" = m."itemID" AND ft.state = 'done'
-  `,
-    params,
-  );
-  return { ...row, journalCount: journalNames().length };
+  const params = [];
+  const {
+    totalItems,
+    totalAuthors,
+    withDoi,
+    withPdf,
+    withMarkdown,
+    resourceCounts,
+    fulltext,
+    itemTypes,
+  } = await overviewStats(journalCondition(params), params);
+  return {
+    totalItems,
+    totalAuthors,
+    withDoi,
+    withPdf,
+    withMarkdown,
+    resourceCounts,
+    fulltext,
+    itemTypes,
+    journalCount: journalNames().length,
+  };
 }
-
 export async function getOpenTimeline(filters = {}) {
   const { sql, params } = await buildOpenWhere(filters);
-  const rows = await query(
-    `
-    SELECT substring(v.value from '(1[5-9][0-9]{2}|20[0-9]{2})') AS year,
-           COUNT(DISTINCT i."itemID")::int AS count
-    FROM items i
-    JOIN "itemData" d ON d."itemID" = i."itemID"
-    JOIN fields f ON f."fieldID" = d."fieldID" AND f."fieldName" = 'date'
-    JOIN "itemDataValues" v ON v."valueID" = d."valueID"
-    WHERE ${sql}
-    GROUP BY year
-    HAVING substring(v.value from '(1[5-9][0-9]{2}|20[0-9]{2})') IS NOT NULL
-    ORDER BY year ASC
-  `,
-    params,
-  );
-  const maxYear = new Date().getFullYear() + 1;
-  return rows
-    .map((row) => ({ year: Number(row.year), count: row.count }))
-    .filter((row) => row.year >= 1990 && row.year <= maxYear);
+  return timelineStats(sql, params);
 }

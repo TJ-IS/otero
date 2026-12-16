@@ -34,6 +34,7 @@ ENV NEXT_TELEMETRY_DISABLED=1
 COPY --from=node-deps /app/node_modules ./node_modules
 COPY package*.json ./
 COPY src/ src/
+COPY server/internal/store/sql/ server/internal/store/sql/
 COPY target_dois.txt target_dois.txt
 COPY --from=go-build /out/otero /app/otero-go
 COPY --from=web-build /app/web-mui/.next/standalone /app/web

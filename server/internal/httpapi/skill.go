@@ -132,6 +132,8 @@ var skillMarkdownTemplate = "---\n" +
 	"\n" +
 	"### Statistics\n" +
 	"\n" +
+	"For `/articles`, use `hasPdf` and `hasFullText` independently with `1` or `0`. Use `yearStatus=missing` for absent dates and `yearStatus=invalid` for unusable dates. The overview returns `resourceCounts` with `both`, `pdfOnly`, `fullTextOnly` and `neither`. The timeline and facets report `missingYear` and `invalidYear` separately.\n" +
+	"\n" +
 	"`GET __BASE_URL__/api/open/v1/stats/overview`\n" +
 	"\n" +
 	"`GET __BASE_URL__/api/open/v1/stats/timeline?journal=MIS%20Quarterly`\n" +

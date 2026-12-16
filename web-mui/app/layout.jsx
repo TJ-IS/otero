@@ -1,5 +1,5 @@
+import { dictionary } from '@/i18n/resources';
 import './glass.css';
-import 'katex/dist/katex.min.css';
 import { serverCatalog } from '@/lib/server-scope';
 import { headers } from 'next/headers';
 import { ThemeBootScript, ThemeProvider } from '@/components/theme-provider';
@@ -20,6 +20,7 @@ export default async function RootLayout({ children }) {
   const requestHeaders = await headers();
   const locale = normalizeLocale(requestHeaders.get('x-otero-locale'));
 
+  const [catalog, messages] = await Promise.all([serverCatalog(), dictionary(locale)]);
   return (
     <html lang={locale} suppressHydrationWarning>
       <head>
@@ -29,7 +30,8 @@ export default async function RootLayout({ children }) {
         <ThemeProvider>
           <AppProviders
             locale={locale}
-            catalog={await serverCatalog()}
+            catalog={catalog}
+            messages={messages}
             initialScope={requestHeaders.get('x-otero-preferred-scope') || 'ais'}
           >
             <AppShell>{children}</AppShell>

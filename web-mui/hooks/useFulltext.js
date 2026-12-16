@@ -11,17 +11,24 @@ function textFormat(row) {
   return null;
 }
 
-export function useFulltext(itemKey) {
-  const query = useAsync((signal) => api.getFulltext(itemKey, { signal }), [itemKey]);
+export function useFulltext(itemKey, scope) {
+  const query = useAsync((signal) => api.getFulltext(itemKey, { signal, scope }), [itemKey, scope]);
   const { data, loading, error, refresh } = query;
   const state = data?.state || (loading ? 'loading' : 'idle');
   const active = ACTIVE_STATES.has(state);
 
   useEffect(() => {
     if (!active || loading || error) return;
-    const timer = setTimeout(refresh, 3000);
-    return () => clearTimeout(timer);
+    const resume = () => {
+      if (!document.hidden) refresh();
+    };
+    const timer = setTimeout(resume, 3000);
+    document.addEventListener('visibilitychange', resume);
+    return () => {
+      clearTimeout(timer);
+      document.removeEventListener('visibilitychange', resume);
+    };
   }, [active, loading, error, refresh]);
 
-  return { ...query, state, active, format: textFormat(data) };
+  return { ...query, scope, state, active, format: textFormat(data) };
 }

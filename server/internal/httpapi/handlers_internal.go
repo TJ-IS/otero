@@ -15,7 +15,7 @@ import (
 // open API: pageSize defaults to 100 and there is a topLevel switch.
 func internalFilters(r *http.Request) store.Filters {
 	q := r.URL.Query()
-	f := store.Filters{Page: 1, PageSize: 100}
+	f := store.Filters{Page: 1, PageSize: 100, HasPDF: q.Get("hasPdf"), HasFullText: q.Get("hasFullText"), YearStatus: q.Get("yearStatus")}
 
 	if v := q.Get("page"); v != "" {
 		if n, err := strconv.Atoi(v); err == nil && n > 0 {

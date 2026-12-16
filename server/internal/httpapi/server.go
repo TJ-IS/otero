@@ -33,6 +33,8 @@ type Server struct {
 	pdfSigner       *auth.PDFSigner
 	editorWhitelist []string
 	trees           sync.Map
+	stats           statsCache[statsKey, []byte]
+	doiStats        statsCache[statsKey, *store.DoiReport]
 	fullText        *fulltext.Service
 	llm             *llm.Client
 	llmCfg          config.LLMConfig
@@ -100,6 +102,7 @@ func New(st *store.Store, log *slog.Logger, opts Options) http.Handler {
 	r.Use(s.editorWriteGate)
 	r.Use(s.activityLog)
 	r.Use(s.resolveScope)
+	r.Use(s.serveStatistics)
 	r.Get("/health", func(w http.ResponseWriter, _ *http.Request) {
 		writeJSON(w, http.StatusOK, map[string]any{"ok": true, "version": "0.1.0"})
 	})

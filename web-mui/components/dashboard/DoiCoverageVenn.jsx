@@ -3,7 +3,11 @@ import { CoverageBar } from '@/components/glass/data';
 import { useId, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ExternalLink } from 'lucide-react';
-import { MissingDoisModal } from '@/components/dashboard/MissingDoisModal';
+import dynamic from 'next/dynamic';
+
+const MissingDoisModal = dynamic(() =>
+  import('./MissingDoisModal').then((m) => m.MissingDoisModal),
+);
 
 const TARGET_FILL = 'hsl(var(--chart-1))';
 const COLLECTED_FILL = 'hsl(var(--chart-2))';
@@ -357,7 +361,7 @@ export function DoiCoverageVenn({ data }) {
         </ul>
       </div>
 
-      <MissingDoisModal open={missingOpen} onOpenChange={setMissingOpen} />
+      {missingOpen && <MissingDoisModal open onOpenChange={setMissingOpen} />}
     </div>
   );
 }

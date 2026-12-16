@@ -1,3 +1,4 @@
+import dynamic from 'next/dynamic';
 import {
   CoverageBar,
   DataPanel,
@@ -6,18 +7,21 @@ import {
   EmptyState,
   ErrorState,
 } from '@/components/glass/data';
-import { useMemo } from 'react';
+import { useStats, StatsRefresh } from './stats';
 import { useTranslation } from 'react-i18next';
 import { Link } from '@/lib/router';
-import { FileText, Users, BookMarked, Link2, Paperclip, Hash } from 'lucide-react';
+import { FileText, Users, BookMarked, Link2, Paperclip, Hash, BookOpen } from 'lucide-react';
 import { useAsync } from '@/hooks/useAsync';
 import { api } from '@/api/client';
-import { ITEM_TYPE_LABELS } from '@/lib/items';
 
-import { DoiCoverageVenn } from '@/components/dashboard/DoiCoverageVenn';
 import { PageHeader } from '@/components/PageHeader';
 
+const DoiCoverageVenn = dynamic(() => import('./DoiCoverageVenn').then((m) => m.DoiCoverageVenn), {
+  loading: () => <Progress />,
+});
+
 function Distribution({ rows }) {
+  const { i18n } = useTranslation();
   const total = rows.reduce((sum, row) => sum + row.count, 0);
   return (
     <dl className="distribution">
@@ -26,7 +30,7 @@ function Distribution({ rows }) {
           <dt>{row.label}</dt>
           <dd>
             <CoverageBar value={(row.count * 100) / Math.max(total, 1)} />
-            <span>{row.count.toLocaleString()}</span>
+            <span>{row.count.toLocaleString(i18n.language)}</span>
           </dd>
         </div>
       ))}
@@ -34,158 +38,134 @@ function Distribution({ rows }) {
   );
 }
 
-export function DashboardOverview() {
-  const { t } = useTranslation(['dashboard', 'common']);
-  const {
-    data: overview,
-    error: overviewError,
-    loading: overviewLoading,
-  } = useAsync(() => api.getStatsOverview(), []);
-  const {
-    data: itemTypes,
-    loading: itemTypesLoading,
-    error: typeError,
-  } = useAsync(() => api.getStatsItemTypes(), []);
-  const {
-    data: fulltext,
-    loading: fulltextLoading,
-    error: fulltextError,
-  } = useAsync(() => api.getStatsFulltext(), []);
-  const {
-    data: coverage,
-    loading: coverageLoading,
-    error: coverageError,
-  } = useAsync(() => api.getStatsDoiCoverage(), []);
-  const { data: merkleRoot } = useAsync(() => api.getMerkleRoot(), []);
+const resourceFilters = {
+  both: 'hasPdf=1&hasFullText=1',
+  pdfOnly: 'hasPdf=1&hasFullText=0',
+  fullTextOnly: 'hasPdf=0&hasFullText=1',
+  neither: 'hasPdf=0&hasFullText=0',
+};
 
-  const itemTypeData = useMemo(
-    () =>
-      (itemTypes || []).map((row) => ({
-        itemType: row.itemType,
-        label: ITEM_TYPE_LABELS[row.itemType] || row.itemType,
-        count: row.count,
-      })),
-    [itemTypes],
-  );
+function percent(n, total, locale) {
+  return total
+    ? `${((100 * n) / total).toLocaleString(locale, { maximumFractionDigits: 1 })}%`
+    : '—';
+}
 
-  const fulltextData = useMemo(() => {
-    if (!fulltext) return [];
-    const order = ['done', 'running', 'converting', 'pending', 'submitting', 'idle', 'failed'];
-    return order
-      .filter((state) => fulltext[state] != null)
-      .map((state) => ({
-        state,
-        label: t(`fulltextState.${state}`),
-        count: fulltext[state],
-      }));
-  }, [fulltext, t]);
-
-  const fulltextDoneRatio =
-    overview && fulltext
-      ? Math.round(((fulltext.done || 0) / Math.max(1, overview.totalItems)) * 100)
-      : null;
-
+export function DashboardOverview({ initialSummary }) {
+  const { t, i18n } = useTranslation(['dashboard', 'common', 'item']);
+  const summary = useStats('/api/stats/overview', initialSummary);
+  const coverage = useStats('/api/stats/doi-coverage');
+  const root = useAsync((signal) => api.getMerkleRoot({ signal }), []);
+  const overview = summary.data;
+  const fulltext = overview?.fulltext || {};
+  const fulltextData = Object.entries(fulltext).map(([state, count]) => ({
+    state,
+    count,
+    label: t(`fulltextState.${state}`, { defaultValue: state }),
+  }));
+  const itemTypes = (overview?.itemTypes || []).map((row) => ({
+    ...row,
+    label: t(`item:type.${row.itemType}`, { defaultValue: row.itemType }),
+  }));
+  const done = fulltext.done || 0;
   return (
     <div className="page page-stack">
-      <PageHeader eyebrow={t('common:nav.dashboard')} title={t('nav.overview')} />
-      {overviewLoading && <Progress />}
-      {overviewError && (
-        <ErrorState message={t('loadFailed', { message: overviewError.message })} />
-      )}
-
+      <PageHeader
+        title={t('nav.overview')}
+        actions={<StatsRefresh queries={[summary, coverage]} />}
+      />
+      {summary.loading && <Progress />}
+      {summary.error && <ErrorState message={summary.error.message} onRetry={summary.refresh} />}
       {overview && (
-        <div className="stat-grid overview-stats">
-          <Metric
-            icon={<FileText className="size-4" />}
-            label={t('overview.totalItems')}
-            value={overview.totalItems}
-          />
-          <Metric
-            icon={<BookMarked className="size-4" />}
-            label={t('overview.journalCount')}
-            value={overview.journalCount}
-          />
-          <Metric
-            icon={<Users className="size-4" />}
-            label={t('overview.totalCreators')}
-            value={overview.totalCreators}
-          />
-          <Metric
-            icon={<Link2 className="size-4" />}
-            label={t('overview.withDoi')}
-            value={overview.withDoi}
-            sub={`${Math.round((overview.withDoi / Math.max(1, overview.totalItems)) * 100)}%`}
-          />
-          <Metric
-            icon={<Paperclip className="size-4" />}
-            label={t('overview.withFulltext')}
-            value={overview.withAttachment}
-            sub={
-              fulltextDoneRatio != null
-                ? t('overview.parseDonePct', { pct: fulltextDoneRatio })
-                : undefined
-            }
-          />
-        </div>
+        <>
+          <div className="stat-grid overview-stats">
+            {[
+              [FileText, 'totalItems', overview.totalItems, '/library'],
+              [BookMarked, 'journalCount', overview.journalCount, '/dashboard/journals'],
+              [Users, 'authors', overview.totalAuthors, '/dashboard/authors/stats'],
+              [Link2, 'withDoi', overview.withDoi, null],
+              [Paperclip, 'withPdf', overview.withPdf, '/library?hasPdf=1'],
+              [BookOpen, 'parsed', overview.withMarkdown, '/library?hasFullText=1'],
+            ].map(([Icon, label, value, to], i) => {
+              const metric = (
+                <Metric
+                  key={label}
+                  icon={<Icon size={16} />}
+                  label={t(`overview.${label}`)}
+                  value={value}
+                  sub={i >= 3 ? percent(value, overview.totalItems, i18n.language) : null}
+                />
+              );
+              return to ? (
+                <Link key={label} prefetch={false} to={to}>
+                  {metric}
+                </Link>
+              ) : (
+                metric
+              );
+            })}
+          </div>
+          <DataPanel>
+            <header className="group-heading">
+              <h2 className="group-title">{t('overview.resources')}</h2>
+            </header>
+            <div className="resource-grid">
+              {Object.entries(resourceFilters).map(([key, query]) => {
+                const count = overview.resourceCounts?.[key];
+                return (
+                  <Link key={key} to={`/library?${query}`} prefetch={false}>
+                    <span>{t(`overview.${key}`)}</span>
+                    <strong>{count?.toLocaleString(i18n.language) ?? '—'}</strong>
+                    <CoverageBar value={(100 * (count || 0)) / Math.max(1, overview.totalItems)} />
+                  </Link>
+                );
+              })}
+            </div>
+          </DataPanel>
+          <div className="grid gap-4 lg:grid-cols-2">
+            {[
+              [t('overview.typeDistTitle'), itemTypes, t('overview.typeDistDesc')],
+              [
+                t('overview.fulltextTitle'),
+                fulltextData,
+                t('overview.successRate', {
+                  rate: percent(done, done + (fulltext.failed || 0), i18n.language),
+                }),
+              ],
+            ].map(([title, rows, description]) => (
+              <DataPanel key={title}>
+                <header className="group-heading">
+                  <h2 className="group-title">{title}</h2>
+                  <div className="group-summary">{description}</div>
+                </header>
+                <div className="group-content">
+                  {rows.length ? <Distribution rows={rows} /> : <EmptyState title={t('noData')} />}
+                </div>
+              </DataPanel>
+            ))}
+          </div>
+        </>
       )}
-
-      <DataPanel loading={coverageLoading}>
-        <header className="group-heading">
-          <h2 className="group-title">{t('overview.coverageTitle')}</h2>
-          <div className="group-summary">{t('overview.coverageDesc')}</div>
-        </header>
-        <div className="group-content">
-          {coverageError ? (
-            <ErrorState message={coverageError.message} />
-          ) : coverage?.configured === false ? (
-            <EmptyState title={t('common:scope.noTargets')} />
-          ) : !coverage ? (
-            <EmptyState className="h-64 py-0" title={t('noData')} />
-          ) : (
-            <DoiCoverageVenn data={coverage} />
-          )}
-        </div>
-      </DataPanel>
-
-      <div className="grid gap-4 lg:grid-cols-2">
-        <DataPanel loading={itemTypesLoading}>
+      {coverage.loading && <Progress />}
+      {coverage.error && <ErrorState message={coverage.error.message} onRetry={coverage.refresh} />}
+      {coverage.data && coverage.data.configured !== false && (
+        <DataPanel>
           <header className="group-heading">
-            <h2 className="group-title">{t('overview.typeDistTitle')}</h2>
-            <div className="group-summary">{t('overview.typeDistDesc')}</div>
+            <h2 className="group-title">{t('overview.coverageTitle')}</h2>
+            <div className="group-summary">{t('overview.coverageDesc')}</div>
           </header>
           <div className="group-content">
-            {typeError ? (
-              <ErrorState message={typeError.message} />
-            ) : itemTypeData.length === 0 ? (
-              <EmptyState className="h-64 py-0" title={t('noData')} />
-            ) : (
-              <Distribution rows={itemTypeData} />
-            )}
+            <DoiCoverageVenn data={coverage.data} />
           </div>
         </DataPanel>
-
-        <DataPanel loading={fulltextLoading}>
-          <header className="group-heading">
-            <h2 className="group-title">{t('overview.fulltextTitle')}</h2>
-            <div className="group-summary">{t('overview.fulltextDesc')}</div>
-          </header>
-          <div className="group-content">
-            {fulltextError ? (
-              <ErrorState message={fulltextError.message} />
-            ) : fulltextData.length === 0 ? (
-              <EmptyState className="h-64 py-0" title={t('noData')} />
-            ) : (
-              <Distribution rows={fulltextData} />
-            )}
-          </div>
-        </DataPanel>
-      </div>
-      {merkleRoot?.root && (
-        <Link className="hash-link" to="/dashboard/merkle">
+      )}
+      {root.error && <ErrorState message={root.error.message} onRetry={root.refresh} />}
+      {root.data?.root && (
+        <Link className="hash-link" prefetch={false} to="/dashboard/merkle">
           <Hash size={16} />
           {t('nav.merkle')}
-          <code>{merkleRoot.root}</code>
-          <span>{t('overview.merkleLeaves', { count: merkleRoot.leafCount })}</span>
+          <code>{root.data.root}</code>
+          <span>{t('overview.merkleLeaves', { count: root.data.leafCount })}</span>
         </Link>
       )}
     </div>

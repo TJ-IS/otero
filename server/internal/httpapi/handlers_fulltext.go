@@ -128,7 +128,7 @@ type pdfURLResult struct {
 // buildPDFURL returns the signed URL, or (nil, nil) when the item has no PDF
 // attachment. A non-nil error is an internal failure.
 func (s *Server) buildPDFURL(ctx context.Context, itemKey string, itemID int) (*pdfURLResult, error) {
-	attachmentKey, err := s.store.FindPDFAttachmentByItemID(ctx, itemID)
+	attachmentKey, _, err := s.store.FindPDF(ctx, itemID, "")
 	if err != nil {
 		return nil, err
 	}

@@ -26,7 +26,12 @@ export async function verifyDoiProofPath(doi, proof) {
   const results = [];
   let currentHash = sha256Hex(normalizeDoi(doi));
 
-  for (const step of proof.path) {
+  const leafVerified =
+    currentHash === proof.leafHash &&
+    normalizeDoi(doi) === proof.doi &&
+    proof.siblings.length === proof.path.length;
+  for (const [index, step] of proof.path.entries()) {
+    const sibling = proof.siblings[index];
     const combined =
       step.siblingSide === 'left' ? step.siblingHash + currentHash : currentHash + step.siblingHash;
     const recomputed = sha256Hex(combined);
@@ -37,10 +42,15 @@ export async function verifyDoiProofPath(doi, proof) {
       siblingSide: step.siblingSide,
       serverOutputHash: step.outputHash,
       clientOutputHash: recomputed,
-      verified: recomputed === step.outputHash,
+      verified:
+        recomputed === step.outputHash &&
+        currentHash === step.inputHash &&
+        sibling?.hash === step.siblingHash &&
+        sibling?.side === step.siblingSide &&
+        ['left', 'right'].includes(step.siblingSide),
     });
     currentHash = recomputed;
   }
 
-  return { steps: results, rootVerified: currentHash === proof.root };
+  return { steps: results, rootVerified: leafVerified && currentHash === proof.root };
 }

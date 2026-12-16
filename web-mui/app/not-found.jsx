@@ -1,6 +1,6 @@
 'use client';
 
-import { Action } from '@/components/glass/actions';
+import { Action } from '@/components/glass/buttons';
 import { EmptyState } from '@/components/glass/data';
 import Link from 'next/link';
 import { Compass } from 'lucide-react';

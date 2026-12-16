@@ -7,43 +7,14 @@ import (
 
 // InternalOverview is the /api/stats/overview payload.
 type InternalOverview struct {
-	TotalItems     int `json:"totalItems"`
+	Overview
 	TotalCreators  int `json:"totalCreators"`
-	JournalCount   int `json:"journalCount"`
-	WithDoi        int `json:"withDoi"`
 	WithAttachment int `json:"withAttachment"`
 }
 
-// GetInternalOverviewStats ports getOverviewStats().
 func (s *Store) GetInternalOverviewStats(ctx context.Context) (*InternalOverview, error) {
 	p := &queryParams{}
-	extra := visiblePredicate(ctx, p)
-	q := fmt.Sprintf(`
-    SELECT
-      (SELECT COUNT(*)::int
-       FROM items i
-       WHERE %s) AS "totalItems",
-      (SELECT COUNT(DISTINCT ic."creatorID")::int
-       FROM "itemCreators" ic
-       JOIN items i ON i."itemID" = ic."itemID"
-       WHERE %s) AS "totalCreators",
-      (SELECT COUNT(*)::int
-       FROM "itemData" d
-       JOIN fields f ON f."fieldID" = d."fieldID" AND f."fieldName" = 'DOI'
-       JOIN items i ON i."itemID" = d."itemID"
-       WHERE %s) AS "withDoi",
-      (SELECT COUNT(DISTINCT ia."parentItemID")::int
-       FROM "itemAttachments" ia
-       JOIN items i ON i."itemID" = ia."parentItemID"
-       WHERE %s) AS "withAttachment"
-  `, extra, extra, extra, extra)
-
-	o := &InternalOverview{JournalCount: CurrentScope(ctx).JournalCount}
-	if err := s.pool.QueryRow(ctx, q, p.values...).Scan(
-		&o.TotalItems, &o.TotalCreators, &o.WithDoi, &o.WithAttachment); err != nil {
-		return nil, err
-	}
-	return o, nil
+	return s.overview(ctx, journalPredicate(ctx, p, Filters{}), p)
 }
 
 // ItemTypeCount is one row of the item-type distribution.

@@ -2,7 +2,7 @@ import { Router } from 'express';
 import {
   getOverviewStats,
   getItemTypeDistribution,
-  getPublicationYearHistogram,
+  getPublicationTimeline,
   getJournalBreakdown,
   getFullTextStatusCounts,
   getIngestionActivity,
@@ -44,12 +44,23 @@ statsRouter.get(
       typeof req.query.journal === 'string' && req.query.journal ? req.query.journal : null;
     const yearRaw = req.query.year;
     const year = yearRaw != null && yearRaw !== '' ? Number(yearRaw) : null;
-    res.json(
-      await getMissingTargetDois({
-        journal,
-        year: Number.isFinite(year) ? year : null,
-      }),
-    );
+    const result = await getMissingTargetDois({
+      journal,
+      year: Number.isFinite(year) ? year : null,
+    });
+    if (result.dois) {
+      const needle = String(req.query.q ?? '')
+        .trim()
+        .toLowerCase();
+      if (needle) result.dois = result.dois.filter((doi) => doi.includes(needle));
+      result.total = result.dois.length;
+      if (req.query.pageSize != null) {
+        const size = Math.min(200, Math.max(1, Number.parseInt(req.query.pageSize, 10) || 100));
+        const start = (Math.max(1, Number.parseInt(req.query.page, 10) || 1) - 1) * size;
+        result.dois = result.dois.slice(start, start + size);
+      }
+    }
+    res.json(result);
   }),
 );
 
@@ -63,7 +74,7 @@ statsRouter.get(
 statsRouter.get(
   '/years',
   asyncHandler(async (req, res) => {
-    res.json({ years: await getPublicationYearHistogram(publicItemScope(req)) });
+    res.json(await getPublicationTimeline());
   }),
 );
 

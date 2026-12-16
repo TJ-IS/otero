@@ -47,26 +47,28 @@ function StateBadge({ state }) {
   );
 }
 
-export const FullTextView = memo(function FullTextView({ itemKey, fulltext }) {
+export const FullTextView = memo(function FullTextView({ itemKey, fulltext, scope, hasPdf }) {
   const { t } = useTranslation(['item', 'common']);
   const { canEdit } = useAuth();
   const { data: row, error, loading, refresh, active: isActive, state } = fulltext;
   const { data: structure } = useAsync(
-    (signal) => api.getFulltextStructure(itemKey, { signal }),
-    [itemKey],
+    (signal) => api.getFulltextStructure(itemKey, { signal, scope }),
+    [itemKey, scope, row?.completedAt],
+    { enabled: state === 'done' },
   );
   const [busy, setBusy] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
 
   const triggerParse = useCallback(
     async ({ force = false } = {}) => {
+      if (busy || !hasPdf) return;
       if (!canEdit) {
         toast.error(t('common:connectWhitelistFirst'));
         return;
       }
       setBusy(true);
       try {
-        await api.parseFulltext(itemKey, { force });
+        await api.parseFulltext(itemKey, { force, scope });
         toast.success(t('fulltext.submitted'));
         refresh();
       } catch (err) {
@@ -75,17 +77,18 @@ export const FullTextView = memo(function FullTextView({ itemKey, fulltext }) {
         setBusy(false);
       }
     },
-    [itemKey, refresh, canEdit, t],
+    [itemKey, refresh, canEdit, t, busy, scope, hasPdf],
   );
 
   const removeFulltext = useCallback(async () => {
+    if (busy) return;
     if (!canEdit) {
       toast.error(t('common:connectWhitelistFirst'));
       return;
     }
     setBusy(true);
     try {
-      await api.deleteFulltext(itemKey);
+      await api.deleteFulltext(itemKey, scope);
       toast.success(t('fulltext.deleted'));
       refresh();
     } catch (err) {
@@ -93,7 +96,7 @@ export const FullTextView = memo(function FullTextView({ itemKey, fulltext }) {
     } finally {
       setBusy(false);
     }
-  }, [itemKey, refresh, canEdit, t]);
+  }, [itemKey, refresh, canEdit, t, busy, scope]);
 
   if (loading && !isActive) return <Progress />;
   if (error) {
@@ -109,14 +112,16 @@ export const FullTextView = memo(function FullTextView({ itemKey, fulltext }) {
         <div className="fulltext-actions">
           {canEdit && state === 'done' && (
             <>
-              <Action
-                size="sm"
-                onClick={() => triggerParse({ force: true })}
-                disabled={busy}
-                title={t('fulltext.reparse')}
-              >
-                <RefreshCw className="size-3.5" /> {t('fulltext.reparse')}
-              </Action>
+              {hasPdf && (
+                <Action
+                  size="sm"
+                  onClick={() => triggerParse({ force: true })}
+                  disabled={busy}
+                  title={t('fulltext.reparse')}
+                >
+                  <RefreshCw className="size-3.5" /> {t('fulltext.reparse')}
+                </Action>
+              )}
               <Action
                 size="sm"
                 danger
@@ -140,12 +145,12 @@ export const FullTextView = memo(function FullTextView({ itemKey, fulltext }) {
               </GlassDialog>
             </>
           )}
-          {canEdit && state === 'idle' && (
+          {canEdit && hasPdf && state === 'idle' && (
             <Action size="sm" onClick={() => triggerParse()} disabled={busy}>
               <FileText className="size-3.5" /> {t('fulltext.parse')}
             </Action>
           )}
-          {canEdit && state === 'failed' && (
+          {canEdit && hasPdf && state === 'failed' && (
             <Action size="sm" onClick={() => triggerParse({ force: true })} disabled={busy}>
               <RefreshCw className="size-3.5" /> {t('common:retry')}
             </Action>

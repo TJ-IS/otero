@@ -1,14 +1,31 @@
 'use client';
 
-import { GlassToaster } from '@/components/liquid-glass/glass-toast';
-import { useEffect } from 'react';
+import dynamic from 'next/dynamic';
+import { toast } from '@ui-sdk/react/toast';
+import { useEffect, useState } from 'react';
 import { usePathname } from 'next/navigation';
-import '@/i18n';
 import { AuthProvider } from '@/contexts/AuthContext';
 import { LocaleProvider } from '@/components/locale-context';
 import { ScopeProvider } from './scope-provider';
 import { api } from '@/api/client';
 import { normalizeLocale } from '@/lib/locales';
+import { workspaceScroller } from './browse-history';
+
+const GlassToaster = dynamic(() => import('./liquid-glass/glass-toast'), { ssr: false });
+
+function Notifications() {
+  const [active, setActive] = useState(false);
+  useEffect(() => {
+    if (active) return;
+    const show = () => {
+      if (toast.toasts().length) setActive(true);
+    };
+    const unsubscribe = toast.subscribe(show);
+    show();
+    return unsubscribe;
+  }, [active]);
+  return active ? <GlassToaster align="center" /> : null;
+}
 
 function ScrollRestore() {
   const pathname = usePathname();
@@ -17,7 +34,7 @@ function ScrollRestore() {
     if (!saved) return;
     sessionStorage.removeItem('otero:scroll-restore');
     const top = Number(saved);
-    if (Number.isFinite(top)) requestAnimationFrame(() => window.scrollTo(0, top));
+    if (Number.isFinite(top)) requestAnimationFrame(() => workspaceScroller().scrollTo(0, top));
   }, [pathname]);
   return null;
 }
@@ -34,16 +51,16 @@ function ActivityBeacon() {
   return null;
 }
 
-export function AppProviders({ locale, children, catalog, initialScope }) {
+export function AppProviders({ locale, messages, children, catalog, initialScope }) {
   return (
-    <LocaleProvider locale={normalizeLocale(locale)}>
+    <LocaleProvider messages={messages} locale={normalizeLocale(locale)}>
       <AuthProvider>
         <ScopeProvider catalog={catalog} initialScope={initialScope}>
           <ScrollRestore />
           <ActivityBeacon />
           {children}
         </ScopeProvider>
-        <GlassToaster align="center" />
+        <Notifications />
       </AuthProvider>
     </LocaleProvider>
   );

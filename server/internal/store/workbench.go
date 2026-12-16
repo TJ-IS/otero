@@ -445,7 +445,7 @@ func (s *Store) ListInternalItemKeys(ctx context.Context, opts ListItemsOptions)
 		where = append(where, fmt.Sprintf(`i."itemTypeID" = %s`, p.add(typeID)))
 	}
 
-	where = append(where, journalPredicate(ctx, p, f))
+	where = append(where, journalPredicate(ctx, p, f), resourceFilters(f))
 	if (f.YearFrom != nil || f.YearTo != nil) && ids.Date != 0 {
 		dp := p.add(ids.Date)
 		conds := []string{}
@@ -528,7 +528,7 @@ func (s *Store) ListAttachmentsByParent(ctx context.Context, parentID int) ([]At
       JOIN "creatorTypes" ct ON ct."creatorTypeID"=ic."creatorTypeID"
       WHERE ic."itemID"=i."itemID"
     ) creators_agg ON true
-    WHERE a."parentItemID"=$1`
+    WHERE a."parentItemID"=$1 AND i.deleted = 0 ORDER BY i."dateAdded", i."itemID"`
 	rows, err := s.pool.Query(ctx, q, parentID)
 	if err != nil {
 		return nil, err
@@ -565,24 +565,6 @@ func (s *Store) ListAttachmentsByParent(ctx context.Context, parentID int) ([]At
 		out = append(out, a)
 	}
 	return out, rows.Err()
-}
-
-// AttachmentBelongsToParentPDF checks the optional attachment query parameter.
-func (s *Store) AttachmentBelongsToParentPDF(ctx context.Context, parentID int, key string) (bool, error) {
-	var contentType, path *string
-	err := s.pool.QueryRow(ctx, `
-      SELECT a."contentType", a.path
-      FROM "itemAttachments" a JOIN items i ON i."itemID"=a."itemID"
-      WHERE a."parentItemID"=$1 AND i.key=$2`, parentID, key).Scan(&contentType, &path)
-	if errors.Is(err, pgx.ErrNoRows) {
-		return false, nil
-	}
-	if err != nil {
-		return false, err
-	}
-	ct := strings.ToLower(*contentType)
-	p := strings.ToLower(*path)
-	return strings.Contains(ct, "pdf") || strings.HasSuffix(p, ".pdf"), nil
 }
 
 // GetCollectionByKey returns a live or deleted collection.

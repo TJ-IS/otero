@@ -124,7 +124,7 @@ test('getPublicationYearHistogram: extracts years and drops implausible outliers
   const map = Object.fromEntries(hist.map((h) => [h.year, h.count]));
   assert.equal(map[2020], (beforeMap[2020] || 0) + 3);
   assert.equal(map[2021], (beforeMap[2021] || 0) + 1);
-  assert.equal(map[1900], beforeMap[1900]);
+  assert.equal(map[1900], (beforeMap[1900] || 0) + 1);
 });
 
 test('getJournalBreakdown: matches listJournals() counts and buckets UNFILED', async () => {

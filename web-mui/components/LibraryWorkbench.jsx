@@ -10,7 +10,6 @@ import { useTranslation } from 'react-i18next';
 import { BookPlus, Plus, Upload } from 'lucide-react';
 import { api } from '@/api/client';
 import { useAuth } from '@/contexts/AuthContext';
-import { ITEM_TYPE_LABELS } from '@/lib/items';
 
 export function LibraryWorkbench({ onItemCreated, onImport }) {
   const { t } = useTranslation('library');
@@ -45,6 +44,7 @@ export function LibraryWorkbench({ onItemCreated, onImport }) {
 
   function createItem(event) {
     event.preventDefault();
+    if (!canEdit || pending) return;
     const form = new FormData(event.currentTarget);
     const fields = Object.fromEntries(
       ['title', 'publicationTitle', 'DOI', 'date']
@@ -107,7 +107,7 @@ export function LibraryWorkbench({ onItemCreated, onImport }) {
                 name="type"
                 options={['journalArticle', 'document'].map((type) => ({
                   value: type,
-                  label: ITEM_TYPE_LABELS[type],
+                  label: t(`item:type.${type}`, { defaultValue: type }),
                 }))}
                 value={itemType}
                 onValueChange={setItemType}

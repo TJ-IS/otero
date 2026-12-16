@@ -1,4 +1,4 @@
-import { DataPanel, Progress, EmptyState, Notice } from '@/components/glass/data';
+import { DataPanel, Progress, EmptyState, Notice, ErrorState } from '@/components/glass/data';
 import { Action, QueryField } from '@/components/glass/actions';
 import { copyText } from '@/lib/clipboard';
 import { toast } from '@/components/liquid-glass/glass-toast';
@@ -24,14 +24,25 @@ import { useAuth } from '@/contexts/AuthContext';
 export function MerkleTreeView() {
   const { t } = useTranslation(['dashboard', 'common']);
   const { canEdit } = useAuth();
-  const { data: rootInfo, refresh: refreshRoot } = useAsync(() => api.getMerkleRoot(), []);
+  const {
+    data: rootInfo,
+    refresh: refreshRoot,
+    error: rootError,
+    loading: rootLoading,
+  } = useAsync((signal) => api.getMerkleRoot({ signal }), []);
+  const [issue, setIssue] = useState('');
+  const [rebuilding, setRebuilding] = useState(false);
   const [doiInput, setDoiInput] = useState('');
   const [result, setResult] = useState(null);
   const [verifying, setVerifying] = useState(false);
   const [clientVerification, setClientVerification] = useState(null);
 
   const handleVerify = useCallback(async () => {
-    const doi = doiInput.trim();
+    const doi = doiInput
+      .trim()
+      .replace(/^(?:https?:\/\/(?:dx\.)?doi\.org\/|doi:\s*)/i, '')
+      .toLowerCase();
+    setIssue('');
     if (!doi || verifying) return;
     setResult(null);
 
@@ -39,18 +50,25 @@ export function MerkleTreeView() {
     setClientVerification(null);
     try {
       const res = await api.checkMerkleExists(doi);
+      if (res.exists && (!Array.isArray(res.proof?.path) || !Array.isArray(res.proof?.siblings)))
+        throw new Error(t('merkle.failed'));
       setResult(res);
 
       if (res.exists && res.proof?.path) {
         const verification = await verifyDoiProofPath(doi, res.proof);
-        setClientVerification(verification);
+        setClientVerification({
+          ...verification,
+          rootVerified: verification.rootVerified && res.proof.root === res.root,
+        });
+        if (rootInfo?.root !== res.root) refreshRoot();
       }
     } catch (err) {
-      toast.error(t('merkle.queryFailed', { message: err.message }));
+      setResult(null);
+      setIssue(t('merkle.queryFailed', { message: err.message }));
     } finally {
       setVerifying(false);
     }
-  }, [doiInput, t, verifying]);
+  }, [doiInput, t, verifying, rootInfo, refreshRoot]);
 
   const copyRoot = async () => {
     try {
@@ -67,19 +85,26 @@ export function MerkleTreeView() {
       return;
     }
     try {
+      setRebuilding(true);
+      setResult(null);
+      setIssue('');
+      setClientVerification(null);
       await api.rebuildMerkleTree();
       refreshRoot();
       toast.success(t('merkle.rebuilt'));
     } catch (err) {
       toast.error(t('merkle.rebuildFailed', { message: err.message }));
+    } finally {
+      setRebuilding(false);
     }
   };
 
-  const clearQuery = () => {
-    setDoiInput('');
+  function changeQuery(value) {
+    setDoiInput(value);
     setResult(null);
     setClientVerification(null);
-  };
+    setIssue('');
+  }
 
   return (
     <div className="page page-stack relative flex flex-col overflow-hidden">
@@ -87,7 +112,12 @@ export function MerkleTreeView() {
         title={t('nav.merkle')}
         actions={
           canEdit && (
-            <Action size="sm" onClick={handleRebuild}>
+            <Action
+              size="sm"
+              onClick={handleRebuild}
+              disabled={rebuilding || verifying}
+              loading={rebuilding}
+            >
               <RefreshCw />
               {t('merkle.rebuildTitle')}
             </Action>
@@ -109,16 +139,25 @@ export function MerkleTreeView() {
               placeholder={t('merkle.doiPlaceholder')}
               mobilePlaceholder="DOI"
               value={doiInput}
-              onValueChange={(nextValue) => (nextValue ? setDoiInput(nextValue) : clearQuery())}
+              onValueChange={changeQuery}
               disabled={verifying}
               autoFocus
             />
           </div>
 
-          <Action primary type="submit" disabled={!doiInput.trim()} loading={verifying}>
+          <Action
+            primary
+            type="submit"
+            disabled={!doiInput.trim() || rebuilding || verifying}
+            loading={verifying}
+          >
             {t('merkle.verify')}
           </Action>
         </form>
+        {issue && <Notice tone="error">{issue}</Notice>}
+        {rootError && <ErrorState message={rootError.message} onRetry={refreshRoot} />}
+        {rootLoading && <Progress />}
+        {rootInfo && !rootInfo.root && <Notice>{t('merkle.emptyTree')}</Notice>}
         {rootInfo?.root && (
           <div className="hash-link">
             <Hash size={16} />
@@ -182,7 +221,9 @@ function ProofResult({ doi, proof, clientVerification }) {
           </div>
           <div className="flex-1 min-w-0">
             <p className="proof-summary-title truncate">
-              {fullyVerified ? t('merkle.verified') : t('merkle.verifying')}
+              {clientVerification
+                ? t(fullyVerified ? 'merkle.verified' : 'merkle.failed')
+                : t('merkle.verifying')}
             </p>
             <p className="proof-summary-meta">
               {t('merkle.pathSteps', { count: proof.siblings.length })}

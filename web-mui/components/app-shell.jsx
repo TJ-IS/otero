@@ -1,6 +1,7 @@
 'use client';
 
-import { dockGlass, overlayGlass } from '@/components/glass/materials';
+import dynamic from 'next/dynamic';
+import { dockGlass } from '@/components/glass/materials';
 import { useState, useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
 import { usePathname, useRouter } from 'next/navigation';
@@ -12,27 +13,23 @@ import { stripLocale } from '@/lib/locales';
 import { buildNavigation, findCurrentNav } from '@/lib/navigation';
 import { usePageActions } from './page-actions';
 import { rememberReader, useBrowseHistory } from './browse-history';
-import { Action } from './glass/actions';
+import { Action } from './glass/buttons';
 import { TintLayer } from './glass/data';
 import { ScopeMenu } from './scope-provider';
 import { InlineAction } from '@/components/glass/toolbar';
 import { GlassLayer } from './liquid-glass/glass-layer';
-import {
-  GlassDialog,
-  GlassDialogContent,
-  GlassDialogTitle,
-  GlassDialogClose,
-} from './liquid-glass/glass-dialog';
 import {
   GlassPopover,
   GlassPopoverContent,
   GlassPopoverTitle,
   GlassPopoverTrigger,
 } from './liquid-glass/glass-popover';
-import { toast } from './liquid-glass/glass-toast';
+import { toast } from '@ui-sdk/react/toast';
 import { WalletButton } from './WalletButton';
 import { LanguageSwitcher } from './language-switcher';
 import { ThemeMenu } from './theme-menu';
+
+const NavigatorDialog = dynamic(() => import('./navigator-dialog'), { ssr: false });
 
 function NavigationLink({ current, entry, close }) {
   return (
@@ -165,6 +162,7 @@ export function AppShell({ children }) {
   const active = reader ? '/library' : author ? '/search' : current?.href;
   const [hidden, setHidden] = useState(false);
   const [open, setOpen] = useState(false);
+  const [mounted, setMounted] = useState(false);
   const wide = useMediaQuery('(min-width: 1200px)');
   const section = groups
     .slice(1)
@@ -199,6 +197,9 @@ export function AppShell({ children }) {
     return () => window.removeEventListener('keydown', shortcut);
   });
   useEffect(() => setOpen(false), [pathname]);
+  useEffect(() => {
+    if (open) setMounted(true);
+  }, [open]);
   function handleNavigation(event) {
     if (!dirty) return rememberReader(event, history);
     if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
@@ -296,16 +297,12 @@ export function AppShell({ children }) {
           onMore={() => setOpen(true)}
         />
       )}
-      <GlassDialog open={open} onOpenChange={setOpen}>
-        <GlassDialogContent {...overlayGlass} className="navigator" data-more={!reader}>
-          <header>
-            <GlassDialogTitle>{t('allSections')}</GlassDialogTitle>
-            <GlassDialogClose>{t('close')}</GlassDialogClose>
-          </header>
+      {(mounted || open) && (
+        <NavigatorDialog open={open} onOpenChange={setOpen} reader={reader}>
           <Navigation groups={groups} active={active} close={() => setOpen(false)} />
           {preferences}
-        </GlassDialogContent>
-      </GlassDialog>
+        </NavigatorDialog>
+      )}
     </div>
   );
 }

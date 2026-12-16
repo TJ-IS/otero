@@ -1,4 +1,4 @@
-import { InlineAction } from '@/components/glass/toolbar';
+import { InlineAction, PageButtons } from '@/components/glass/toolbar';
 import { EmptyState, ErrorState, Progress } from '@/components/glass/data';
 import { Action, PanelDialog, QueryField } from '@/components/glass/actions';
 import { useIsMobile } from '@/hooks/useMediaQuery';
@@ -9,7 +9,7 @@ import {
 } from '@/components/liquid-glass/glass-dialog';
 import { toast } from '@/components/liquid-glass/glass-toast';
 import { copyText } from '@/lib/clipboard';
-import { useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useVirtualizer } from '@tanstack/react-virtual';
 import { Copy, Check, FileSearch } from 'lucide-react';
@@ -28,45 +28,57 @@ export function MissingDoisModal({ open, onOpenChange, journal = null, year = nu
   const [error, setError] = useState(null);
   const [query, setQuery] = useState('');
   const [copied, setCopied] = useState(false);
-  const deferredQuery = useDeferredValue(query.trim().toLowerCase());
+  const [page, setPage] = useState(1);
+  const [attempt, setAttempt] = useState(0);
+  const [copying, setCopying] = useState(false);
+  const pageSize = 100;
   const scrollRef = useRef(null);
   const rowHeight = useIsMobile() ? 44 : 32;
-
+  const needle = query.trim();
   useEffect(() => {
-    if (!open) return undefined;
-    let cancelled = false;
+    setQuery('');
+    setPage(1);
+    setCopied(false);
+  }, [open, journal, year]);
+  useEffect(() => {
+    if (!open) return;
+    const controller = new AbortController();
     setLoading(true);
     setError(null);
-    setQuery('');
     setCopied(false);
-    api
-      .getStatsDoiCoverageMissing({ journal, year })
-      .then((res) => {
-        if (cancelled) return;
-        setDois(res.dois || []);
-        setTotal(res.total ?? (res.dois?.length || 0));
-      })
-      .catch((err) => {
-        if (cancelled) return;
-        setError(err?.message || t('missingDois.loadFailed'));
-        setDois([]);
-        setTotal(0);
-      })
-      .finally(() => {
-        if (!cancelled) setLoading(false);
-      });
+    const timer = setTimeout(
+      () => {
+        api
+          .getStatsDoiCoverageMissing({
+            journal,
+            year,
+            page,
+            pageSize,
+            q: needle,
+            signal: controller.signal,
+          })
+          .then((res) => {
+            if (controller.signal.aborted) return;
+            setDois(res.dois || []);
+            setTotal(res.total || 0);
+          })
+          .catch((err) => {
+            if (!controller.signal.aborted) setError(err.message);
+          })
+          .finally(() => {
+            if (!controller.signal.aborted) setLoading(false);
+          });
+      },
+      needle ? 180 : 0,
+    );
     return () => {
-      cancelled = true;
+      clearTimeout(timer);
+      controller.abort();
     };
-  }, [open, journal, year, t]);
-
-  const filtered = useMemo(() => {
-    if (!deferredQuery) return dois;
-    return dois.filter((d) => d.includes(deferredQuery));
-  }, [dois, deferredQuery]);
+  }, [open, journal, year, page, needle, attempt]);
 
   const virtualizer = useVirtualizer({
-    count: filtered.length,
+    count: dois.length,
     getScrollElement: () => scrollRef.current,
     estimateSize: () => rowHeight,
     overscan: 12,
@@ -76,19 +88,20 @@ export function MissingDoisModal({ open, onOpenChange, journal = null, year = nu
   }, [rowHeight, virtualizer]);
 
   async function copyAll() {
-    const text = (deferredQuery ? filtered : dois).join('\n');
-    if (!text) return;
+    setCopying(true);
     try {
-      await copyText(text);
+      const all =
+        total > pageSize
+          ? (await api.getStatsDoiCoverageMissing({ journal, year, q: needle })).dois
+          : dois;
+      await copyText(all.join('\n'));
       setCopied(true);
-      toast.success(
-        t('missingDois.copiedCount', {
-          count: formatCount(deferredQuery ? filtered.length : dois.length, lng),
-        }),
-      );
+      toast.success(t('missingDois.copiedCount', { count: formatCount(all.length, lng) }));
       setTimeout(() => setCopied(false), 1800);
     } catch {
       toast.error(t('common:copyFailed'));
+    } finally {
+      setCopying(false);
     }
   }
 
@@ -122,19 +135,22 @@ export function MissingDoisModal({ open, onOpenChange, journal = null, year = nu
           <QueryField
             type="search"
             value={query}
-            onValueChange={setQuery}
+            onValueChange={(value) => {
+              setPage(1);
+              setQuery(value);
+            }}
             placeholder={t('missingDois.filterPlaceholder')}
             aria-label={t('missingDois.filterPlaceholder')}
             inputClassName="font-mono"
-            disabled={loading || !!error}
+            disabled={copying}
           />
           <Action
             type="button"
             onClick={copyAll}
-            disabled={loading || !!error || filtered.length === 0}
+            disabled={copying || loading || !!error || !dois.length}
           >
             {copied ? <Check className="size-3.5" /> : <Copy className="size-3.5" />}
-            {deferredQuery ? t('missingDois.copyFiltered') : t('missingDois.copyAll')}
+            {needle ? t('missingDois.copyFiltered') : t('missingDois.copyAll')}
           </Action>
         </div>
 
@@ -142,12 +158,12 @@ export function MissingDoisModal({ open, onOpenChange, journal = null, year = nu
           {loading ? (
             <Progress variant="message" className="h-72" label={t('loading')} />
           ) : error ? (
-            <ErrorState className="h-72" message={error} />
-          ) : filtered.length === 0 ? (
+            <ErrorState className="h-72" message={error} onRetry={() => setAttempt((x) => x + 1)} />
+          ) : dois.length === 0 ? (
             <EmptyState
               className="h-72"
               icon={FileSearch}
-              title={dois.length === 0 ? t('missingDois.empty') : t('missingDois.noMatch')}
+              title={!needle ? t('missingDois.empty') : t('missingDois.noMatch')}
             />
           ) : (
             <div ref={scrollRef} className="list h-72 overflow-auto">
@@ -155,7 +171,7 @@ export function MissingDoisModal({ open, onOpenChange, journal = null, year = nu
                 style={{ height: virtualizer.getTotalSize(), position: 'relative', width: '100%' }}
               >
                 {virtualizer.getVirtualItems().map((row) => {
-                  const doi = filtered[row.index];
+                  const doi = dois[row.index];
                   return (
                     <InlineAction
                       key={doi}
@@ -175,14 +191,20 @@ export function MissingDoisModal({ open, onOpenChange, journal = null, year = nu
               </div>
             </div>
           )}
-          {!loading && !error && deferredQuery && filtered.length > 0 ? (
-            <p className="muted mt-2 px-1 text-[11px]">
-              {t('missingDois.showing', {
-                shown: formatCount(filtered.length, lng),
-                total: formatCount(total, lng),
-              })}
-            </p>
-          ) : null}
+          {total > pageSize && (
+            <div className="panel-footer">
+              <span>
+                {page} / {Math.ceil(total / pageSize)}
+              </span>
+              <PageButtons
+                label={t('missingDois.title')}
+                loading={loading || copying}
+                page={page}
+                totalPages={Math.ceil(total / pageSize)}
+                onChange={setPage}
+              />
+            </div>
+          )}
         </div>
       </PanelDialog>
     </GlassDialog>

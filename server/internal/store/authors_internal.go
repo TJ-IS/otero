@@ -52,9 +52,29 @@ func (s *Store) GetInternalAuthorDetail(ctx context.Context, creatorID int) (*Au
 	return out, rows.Err()
 }
 
-// GetInternalItemByID loads an item regardless of visibility.
-func (s *Store) GetInternalItemByID(ctx context.Context, itemID int) (*ItemJSON, error) {
-	return s.loadNodeCompatibleItem(ctx, `i."itemID" = $1`, itemID)
+// Load the legacy full author bibliography in one round trip, preserving ID order for date ties.
+func (s *Store) AuthorRecords(ctx context.Context, ids []int) ([]ItemJSON, error) {
+	items := make([]ItemJSON, 0, len(ids))
+	if len(ids) == 0 {
+		return items, nil
+	}
+	p := &queryParams{values: []any{ids}}
+	rows, err := s.pool.Query(ctx, `SELECT i.*, it."typeName" AS "itemTypeName",
+  coalesce(fields_agg.fields,'{}'::json) AS fields,coalesce(creators_agg.creators,'[]'::json) AS creators
+  FROM unnest($1::int[]) WITH ORDINALITY AS requested(id,ord) JOIN items i ON i."itemID"=requested.id `+hydrateJoins+`
+  WHERE `+visiblePredicate(ctx, p)+` ORDER BY requested.ord`, p.values...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		item, _, err := scanItemRow(rows)
+		if err != nil {
+			return nil, err
+		}
+		items = append(items, item)
+	}
+	return items, rows.Err()
 }
 
 // AuthorBucket is one histogram bucket in author analytics.
@@ -151,6 +171,7 @@ func (s *Store) GetAuthorAnalytics(ctx context.Context, topN, coreN int) (*Autho
 	p := &queryParams{}
 	itemSQL := visiblePredicate(ctx, p)
 	out := &AuthorAnalytics{
+		TopAuthors: []AuthorTop{}, CreatorTypes: []CreatorTypeCount{},
 		PapersPerAuthor: emptyBuckets(paperBuckets, func(id, label string) AuthorBucket {
 			return AuthorBucket{ID: id, Label: label}
 		}),
@@ -194,50 +215,34 @@ func (s *Store) GetAuthorAnalytics(ctx context.Context, topN, coreN int) (*Autho
 		return out, nil
 	}
 
-	authorRows, err := s.pool.Query(ctx, fmt.Sprintf(`
-      SELECT c."creatorID", COALESCE(c."firstName",''), COALESCE(c."lastName",''),
-             c."fieldMode", COUNT(*)::int
-      FROM "itemCreators" ic
-      JOIN creators c ON c."creatorID"=ic."creatorID"
-      JOIN items i ON i."itemID"=ic."itemID"
-      WHERE ic."creatorTypeID"=$%d AND %s
-      GROUP BY c."creatorID"
-      ORDER BY count DESC, c."lastName" ASC`, len(p.values)+1, itemSQL),
-		append(p.values, authorTypeID)...)
+	// Only transfer the ranked authors and a histogram of paper counts.
+	authorRows, err := s.pool.Query(ctx, fmt.Sprintf(`WITH papers AS MATERIALIZED (
+ SELECT ic."creatorID", count(*)::int AS n FROM "itemCreators" ic JOIN items i USING("itemID")
+ WHERE ic."creatorTypeID"=$%d AND %s GROUP BY ic."creatorID"
+ ), top_authors AS (
+ SELECT c."creatorID", coalesce(c."firstName",'') first_name,coalesce(c."lastName",'') last_name,c."fieldMode",n
+ FROM papers JOIN creators c USING("creatorID") ORDER BY n DESC,c."lastName",c."creatorID" LIMIT $%d
+ ) SELECT *,0::int FROM top_authors UNION ALL SELECT 0,'','',0,n,count(*)::int FROM papers GROUP BY n`, len(p.values)+1, itemSQL, len(p.values)+2), append(p.values, authorTypeID, topN)...)
 	if err != nil {
 		return nil, err
 	}
-	type authorRow struct {
-		ID, Mode, Papers int
-		First, Last      string
-	}
-	var authors []authorRow
+	paperCounts := map[string]int{}
 	for authorRows.Next() {
-		var row authorRow
-		if err := authorRows.Scan(&row.ID, &row.First, &row.Last, &row.Mode, &row.Papers); err != nil {
+		var id, mode, papers, count int
+		var first, last string
+		if err := authorRows.Scan(&id, &first, &last, &mode, &papers, &count); err != nil {
 			authorRows.Close()
 			return nil, err
 		}
-		authors = append(authors, row)
+		if count > 0 {
+			out.AuthorTotal += count
+			paperCounts[bucketID(paperBuckets, papers)] += count
+			continue
+		}
+		out.TopAuthors = append(out.TopAuthors, AuthorTop{ID: id, Name: creatorDisplayName(first, last, mode), PaperCount: papers})
 	}
 	if err := authorRows.Err(); err != nil {
-		authorRows.Close()
 		return nil, err
-	}
-	authorRows.Close()
-
-	out.AuthorTotal = len(authors)
-	out.TopAuthors = make([]AuthorTop, 0, min(topN, len(authors)))
-	paperCounts := map[string]int{}
-	for i, row := range authors {
-		if i < topN {
-			out.TopAuthors = append(out.TopAuthors, AuthorTop{
-				ID: row.ID, Name: creatorDisplayName(row.First, row.Last, row.Mode), PaperCount: row.Papers,
-			})
-		}
-		if id := bucketID(paperBuckets, row.Papers); id != "" {
-			paperCounts[id]++
-		}
 	}
 	for i := range out.PapersPerAuthor {
 		out.PapersPerAuthor[i].Count = paperCounts[out.PapersPerAuthor[i].ID]

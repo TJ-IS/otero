@@ -1,3 +1,4 @@
+import { pdfAttachmentsSQL } from '../repositories/metrics.js';
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { query } from '../db/connection.js';
 import { JOURNAL_WHITELIST, UNFILED } from '../services/journalWhitelist.js';
@@ -113,8 +114,7 @@ export async function loadResources(items) {
   if (!requestScope()?.resources || !items.length) return;
   const rows = await query(
     `SELECT i."itemID", j.title AS journal,
-    EXISTS(SELECT FROM "itemAttachments" a WHERE a."parentItemID"=i."itemID" AND a.path IS NOT NULL
-     AND (lower(a."contentType") LIKE '%pdf%' OR lower(a.path) LIKE '%.pdf')) AS pdf,
+    i."itemID" IN (SELECT a."parentItemID" ${pdfAttachmentsSQL} AND a."parentItemID" = ANY($1::int[])) AS pdf,
     EXISTS(SELECT FROM "itemFullText" ft WHERE ft."itemID"=i."itemID" AND ft.state='done') AS "fullText"
     FROM items i LEFT JOIN journals j USING(journal_id) WHERE i."itemID"=ANY($1::int[])`,
     [items.map((i) => i.id)],

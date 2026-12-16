@@ -201,10 +201,11 @@ async function publicData(endpoint) {
 }
 
 async function browserFixtures(cdp, session) {
-  const { journals } = await publicData('journals');
-  const { items } = await publicData('articles?pageSize=8');
-  const overview = await publicData('stats/overview');
-  const years = await publicData('stats/timeline');
+  await publicData('scopes');
+  const { journals } = await publicData('journals?scope=ais');
+  const { items } = await publicData('articles?scope=ais&pageSize=8');
+  const overview = await publicData('stats/overview?scope=ais');
+  const years = await publicData('stats/timeline?scope=ais');
   const sample = items.find((item) => item.creators?.[0]?.id) || items[0];
   const records = items.length
     ? items
@@ -290,7 +291,14 @@ async function browserFixtures(cdp, session) {
       fields: { ...record.fields, abstractNote: record.fields.abstractNote || 'Sample abstract.' },
     });
     data.set(`${prefix}/attachments`, {
-      attachments: [{ key: 'TESTFILE', contentType: 'application/pdf', title: 'Fixture.pdf' }],
+      attachments: [
+        {
+          key: 'TESTFILE',
+          contentType: 'application/pdf',
+          title: 'Fixture.pdf',
+          path: 'Fixture.pdf',
+        },
+      ],
     });
     data.set(`${prefix}/fulltext`, {
       state: 'done',
@@ -530,7 +538,7 @@ async function runChecks(cdp, session) {
       `${name}: visible fields require glass and an accessible name`,
     );
     assert.deepEqual(
-      await inspect(`Array.from(document.querySelectorAll('.action, .tool-group, .options-trigger, .journal-menu, .navigation [aria-current], .toc-entry[aria-current], .docs-nav [aria-current], .dock, .dock-indicator, .record[data-selected], .state .glass-symbol, .message, .status, .filter-trigger, .scope-switch'))
+      await inspect(`Array.from(document.querySelectorAll('.action, .tool-group, .options-trigger, .navigation [aria-current], .toc-entry[aria-current], .docs-nav [aria-current], .dock, .dock-indicator, .record[data-selected], .state .glass-symbol, .message, .filter-trigger, .scope-switch'))
         .filter(host => host.getClientRects().length && !host.querySelector(':scope > canvas'))
         .map(host => host.className)`),
       [],
@@ -558,7 +566,7 @@ async function runChecks(cdp, session) {
     );
     await capture('app-journals-loading');
     releaseJournals();
-    await waitFor('.journal-totals');
+    await waitFor('.journal-index');
     await gone('main [aria-busy=true]');
     assert.equal(
       await inspect(`getComputedStyle(document.querySelector('.command-bar'), '::after').content`),
@@ -696,6 +704,15 @@ async function runChecks(cdp, session) {
     ]) {
       await visit(route, selector);
       await waitFor('.preferences[data-editor]');
+      if (name === 'app-dashboard') {
+        await waitFor('.stats-refresh time');
+        const pairs =
+          await inspect(`Array.from(document.querySelectorAll('.resource-grid a'), link => {
+          const filters = new URL(link.href).searchParams;
+          return [filters.get('hasPdf'), filters.get('hasFullText')].join('');
+        }).sort()`);
+        assert.deepEqual(pairs, ['00', '01', '10', '11']);
+      }
       await check(name);
     }
     assert.equal(await inspect(`${element('.rail .identity')}.innerHTML.trim()`), 'Otero');
@@ -920,6 +937,19 @@ async function runChecks(cdp, session) {
       );
     }
     await check('app-mobile-dark-journals');
+    await visit('/en/docs/api?scope=all', '.docs-nav');
+    await waitFor('.preferences[data-editor]');
+    await inspect(
+      `${element('.workspace-body')}.scrollTo(0, document.querySelector('.workspace-body').scrollHeight)`,
+    );
+    await waitFor('.docs-nav [href="#endpoint-skill"][aria-current=location]');
+    await click('.docs-nav [href="#api-filters"]');
+    await waitFor('.docs-nav [href="#api-filters"][aria-current=location]');
+    await until(headingVisible('#api-filters'), 'mobile docs anchor');
+    assert.ok(
+      await inspect(`${element('#endpoint-articles .code')}.textContent.includes('scope=all')`),
+    );
+    await check('app-mobile-docs');
     await visit('/en/dashboard/authors', '[aria-label="Network filters"]');
     await waitFor('.graph-zoom-readout');
     assert.ok(
@@ -1105,7 +1135,7 @@ async function runChecks(cdp, session) {
     );
     assert.ok(
       await inspect(
-        `${element('.library-list .record:last-child')}.getBoundingClientRect().bottom <= ${element('.dock')}.getBoundingClientRect().top`,
+        `${element('.library-list .list > :last-child .record')}.getBoundingClientRect().bottom <= ${element('.dock')}.getBoundingClientRect().top`,
       ),
       'the last article must scroll clear of the floating navigation',
     );

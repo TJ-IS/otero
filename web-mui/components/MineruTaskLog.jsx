@@ -9,7 +9,7 @@ import {
   GlassDialogDescription,
 } from '@/components/liquid-glass/glass-dialog';
 import { toast } from '@/components/liquid-glass/glass-toast';
-import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { memo, useCallback, useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
   RefreshCw,
@@ -85,9 +85,8 @@ export const MineruTaskLog = memo(function MineruTaskLog({ open, onOpenChange, o
   const [total, setTotal] = useState(0);
   const [totalPages, setTotalPages] = useState(1);
   const [counts, setCounts] = useState({});
-  const timerRef = useRef(null);
-  const viewRef = useRef({ filter, page });
-  viewRef.current = { filter, page };
+  const [revision, setRevision] = useState(0);
+  const refresh = useCallback(() => setRevision((n) => n + 1), []);
 
   const filters = useMemo(
     () =>
@@ -98,45 +97,50 @@ export const MineruTaskLog = memo(function MineruTaskLog({ open, onOpenChange, o
     [t],
   );
 
-  const refresh = useCallback(async () => {
-    setLoading(true);
-    try {
-      const { filter: f, page: p } = viewRef.current;
-      const r = await api.listFulltextPending({ filter: f, page: p, pageSize: PAGE_SIZE });
-      setRows(Array.isArray(r?.items) ? r.items : []);
-      setTotal(r?.total ?? 0);
-      setTotalPages(r?.totalPages ?? 1);
-      setCounts(r?.counts ?? {});
-    } catch (err) {
-      toast.error(t('mineru.loadListFailed', { message: err.message }));
-    } finally {
-      setLoading(false);
-    }
-  }, [t]);
-
-  useEffect(() => {
-    if (!open) return;
-    refresh();
-  }, [open, filter, page, refresh]);
-
   const activeCount = ACTIVE_STATES.reduce((n, s) => n + (counts[s] || 0), 0);
   useEffect(() => {
-    if (!open) return;
-    if (activeCount === 0) {
-      if (timerRef.current) {
-        clearInterval(timerRef.current);
-        timerRef.current = null;
-      }
-      return;
+    if (!open || !canEdit) return;
+    let timer, controller;
+    function stop() {
+      clearTimeout(timer);
+      controller?.abort();
     }
-    timerRef.current = setInterval(refresh, POLL_MS);
-    return () => {
-      if (timerRef.current) {
-        clearInterval(timerRef.current);
-        timerRef.current = null;
+    async function load() {
+      stop();
+      if (document.hidden) return;
+      controller = new AbortController();
+      const { signal } = controller;
+      setLoading(true);
+      try {
+        const result = await api.listFulltextPending({ filter, page, pageSize: PAGE_SIZE, signal });
+        if (signal.aborted) return;
+        const pages = Math.max(1, result.totalPages || 1);
+        if (page > pages) {
+          setPage(pages);
+          return;
+        }
+        setRows(result.items || []);
+        setTotal(result.total || 0);
+        setTotalPages(pages);
+        setCounts(result.counts || {});
+        if (ACTIVE_STATES.some((state) => result.counts?.[state] > 0))
+          timer = setTimeout(load, POLL_MS);
+      } catch (err) {
+        if (!signal.aborted) toast.error(t('mineru.loadListFailed', { message: err.message }));
+      } finally {
+        if (!signal.aborted) setLoading(false);
       }
+    }
+    load();
+    document.addEventListener('visibilitychange', load);
+    return () => {
+      stop();
+      document.removeEventListener('visibilitychange', load);
     };
-  }, [open, activeCount, refresh]);
+  }, [open, canEdit, page, filter, revision, t]);
+  useEffect(() => {
+    setRows([]);
+  }, [page, filter, open]);
 
   const retry = useCallback(
     async (key) => {
@@ -194,13 +198,13 @@ export const MineruTaskLog = memo(function MineruTaskLog({ open, onOpenChange, o
   }, []);
 
   const filterCount = (id) => {
-    if (id === 'all') return total;
+    if (id === 'all') return Object.values(counts).reduce((sum, count) => sum + count, 0);
     if (id === 'active') return activeCount;
     return counts[id] || 0;
   };
 
   return (
-    <GlassDialog open={open} onOpenChange={onOpenChange}>
+    <GlassDialog open={open && canEdit} onOpenChange={onOpenChange}>
       <PanelDialog className="max-w-5xl w-[calc(100%-2rem)] max-h-[85vh] flex flex-col p-0">
         <header className="dialog-heading px-6 pt-6 pb-3 border-b">
           <GlassDialogTitle className="flex items-center gap-2">
@@ -256,7 +260,7 @@ export const MineruTaskLog = memo(function MineruTaskLog({ open, onOpenChange, o
               <Action
                 size="sm"
                 onClick={retryAllFailed}
-                disabled={bulkRetrying || loading}
+                disabled={bulkRetrying || loading || Boolean(busyKey)}
                 title={t('mineru.retryAllTitle', { count: counts.failed })}
                 loading={bulkRetrying}
                 icon={<RotateCcw />}
@@ -345,7 +349,7 @@ export const MineruTaskLog = memo(function MineruTaskLog({ open, onOpenChange, o
                             <GlassButtonGroupItem
                               className="tool-icon"
                               onClick={() => retry(r.itemKey)}
-                              disabled={busyKey === r.itemKey}
+                              disabled={Boolean(busyKey) || bulkRetrying}
                               title={t('mineru.retry')}
                               aria-label={t('mineru.retry')}
                               aria-busy={busyKey === r.itemKey}

@@ -36,7 +36,10 @@ fulltextRouter.get(
       getFullTextCounts(),
     ]);
     res.json({
-      items,
+      items:
+        req.query.compact === '1'
+          ? items.map((item) => ({ ...item, tsv: null, plainText: null }))
+          : items,
       total,
       page,
       pageSize,
@@ -94,7 +97,12 @@ fulltextRouter.get(
   asyncHandler(async (req, res) => {
     const it = await loadVisibleItem(req, req.params.key);
     if (!it) return res.status(404).json({ error: 'not found' });
-    res.json(await getFullText(req.params.key));
+    const row = await getFullText(req.params.key);
+    if (req.query.compact === '1' && row?.itemID) {
+      row.tsv = null;
+      if (row.markdown?.trim()) row.plainText = null;
+    }
+    res.json(row);
   }),
 );
 

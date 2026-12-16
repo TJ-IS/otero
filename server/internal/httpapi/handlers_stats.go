@@ -67,7 +67,7 @@ func (s *Server) getTimeline(w http.ResponseWriter, r *http.Request) {
 		s.writeInternal(w, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"years": points})
+	writeJSON(w, http.StatusOK, points)
 }
 
 func (s *Server) writeInternal(w http.ResponseWriter, err error) {

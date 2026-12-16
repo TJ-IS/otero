@@ -1,6 +1,10 @@
-import { createContext, useContext, useEffect, useState, useCallback } from 'react';
-import { getAddress } from 'viem';
+import { createContext, useContext, useEffect, useState, useCallback, useRef } from 'react';
 import { api, setAuthToken, getAuthToken } from '../api/client.js';
+
+async function walletAddress(address) {
+  const { getAddress } = await import('./wallet-address.js');
+  return getAddress(address);
+}
 
 const STORAGE_KEY = 'otero:auth:v1';
 
@@ -16,7 +20,7 @@ async function requestAccount() {
   if (!window.ethereum) throw new Error('no ethereum wallet found');
   const accounts = await window.ethereum.request({ method: 'eth_requestAccounts' });
   if (!accounts?.length) throw new Error('wallet connection rejected');
-  return getAddress(accounts[0]);
+  return walletAddress(accounts[0]);
 }
 
 async function signMessage(address, message) {
@@ -33,24 +37,35 @@ export function AuthProvider({ children }) {
   const [connecting, setConnecting] = useState(false);
   const [ready, setReady] = useState(false);
 
+  const checking = useRef(null);
   const restore = useCallback(async () => {
+    checking.current?.abort();
+    const controller = new AbortController();
+    checking.current = controller;
     const token = getAuthToken();
     if (!token) {
       setReady(true);
       return;
     }
     try {
-      const me = await api.getMe();
-      setAddress(getAddress(me.address));
+      const me = await api.getMe({ signal: controller.signal });
+      const verified = await walletAddress(me.address);
+      if (controller.signal.aborted || token !== getAuthToken()) return;
+      setAddress(verified);
       setCanEdit(Boolean(me.canEdit));
       setRole(me.role || (me.canEdit ? 'admin' : 'user'));
-    } catch {
+    } catch (error) {
+      if (controller.signal.aborted || token !== getAuthToken()) return;
+      setAddress(null);
+      setCanEdit(false);
+      setRole(null);
+      if (error.status !== 401 && error.status !== 403) return;
       setAuthToken(null);
       try {
         localStorage.removeItem(STORAGE_KEY);
       } catch {}
     } finally {
-      setReady(true);
+      if (!controller.signal.aborted) setReady(true);
     }
   }, []);
 
@@ -60,9 +75,19 @@ export function AuthProvider({ children }) {
       if (stored) setAuthToken(stored);
     } catch {}
     restore();
+    function recheck() {
+      if (!document.hidden && getAuthToken()) restore();
+    }
+    document.addEventListener('visibilitychange', recheck);
+    return () => {
+      checking.current?.abort();
+      document.removeEventListener('visibilitychange', recheck);
+    };
   }, [restore]);
 
   const logout = useCallback(() => {
+    checking.current?.abort();
+    setReady(true);
     setAuthToken(null);
     try {
       localStorage.removeItem(STORAGE_KEY);
@@ -77,7 +102,7 @@ export function AuthProvider({ children }) {
     const handleAccounts = (accounts) => {
       if (!accounts?.length || !accounts[0]) {
         logout();
-      } else if (address && getAddress(accounts[0]) !== address) {
+      } else if (address && accounts[0].toLowerCase() !== address.toLowerCase()) {
         logout();
       }
     };
@@ -94,7 +119,9 @@ export function AuthProvider({ children }) {
       const message = await api.getNonce(account);
       const signature = await signMessage(account, message);
       const result = await api.verifyWallet(account, message.split('Nonce: ').pop(), signature);
-      const normalized = getAddress(result.address);
+      const normalized = await walletAddress(result.address);
+      checking.current?.abort();
+      setReady(true);
       setAuthToken(result.token);
       try {
         localStorage.setItem(STORAGE_KEY, result.token);
@@ -117,6 +144,7 @@ export function AuthProvider({ children }) {
     ready,
     login,
     logout,
+    restore,
   };
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

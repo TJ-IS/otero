@@ -106,7 +106,7 @@ export function inferYearFromDoi(doi) {
     const m = d.match(re);
     if (!m) continue;
     const y = Number(m[1]);
-    if (y >= 1990 && y <= maxY) return y;
+    if (y >= 1500 && y <= maxY) return y;
   }
   return null;
 }

@@ -2,8 +2,8 @@
 import { copyText } from '@/lib/clipboard';
 import { Wallet, LogOut, Copy } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
-import { toast } from './liquid-glass/glass-toast';
-import { Action, OptionsMenu } from './glass/actions';
+import { toast } from '@ui-sdk/react/toast';
+import { Action, OptionsMenu } from './glass/buttons';
 import { useAuth } from '@/contexts/AuthContext';
 
 export function WalletButton({ locked }) {

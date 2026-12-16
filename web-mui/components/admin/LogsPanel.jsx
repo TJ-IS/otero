@@ -1,7 +1,7 @@
 import { PageButtons } from '@/components/glass/toolbar';
 import { DataGrid, DataPanel, EmptyState, ErrorState } from '@/components/glass/data';
 import { Action, GlassInput } from '@/components/glass/actions';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useAsync } from '@/hooks/useAsync';
 import { api } from '@/api/client';
@@ -16,12 +16,16 @@ export function LogsPanel() {
   const [filters, setFilters] = useState({ address: '', action: '', path: '' });
   const [draft, setDraft] = useState({ address: '', action: '', path: '' });
   const { data, error, loading, refresh } = useAsync(
-    () => api.getAdminLogs({ page, pageSize: PAGE_SIZE, ...filters }),
+    (signal) => api.getAdminLogs({ signal, page, pageSize: PAGE_SIZE, ...filters }),
     [page, filters],
   );
 
   const logs = data?.logs || [];
   const total = data?.total || 0;
+  useEffect(() => {
+    if (data && !loading && !error && page > Math.max(1, Math.ceil(total / PAGE_SIZE)))
+      setPage(Math.max(1, Math.ceil(total / PAGE_SIZE)));
+  }, [data, loading, error, page, total]);
   const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
 
   return (
@@ -94,7 +98,7 @@ export function LogsPanel() {
       ) : null}
 
       {!error && (
-        <DataPanel className="records-panel" loading={loading && !data}>
+        <DataPanel className="records-panel" loading={loading}>
           {logs.length === 0 ? (
             <EmptyState title={t('logs.emptyTitle')} description={t('logs.emptyDesc')} />
           ) : (

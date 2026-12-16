@@ -1,3 +1,4 @@
+import { resourceConditions, pdfAttachmentsSQL } from './metrics.js';
 import {
   journalCondition,
   journalNames,
@@ -470,13 +471,19 @@ async function _buildItemFilter({
   collection,
   search,
   includeDeleted = false,
+  hasPdf,
+  hasFullText,
+  yearStatus,
   yearFrom,
   yearTo,
   basketOnly = false,
   requireDoiForArticles = false,
   joinScope = false,
 } = {}) {
-  const where = ['i."parentItemID" IS NULL'];
+  const where = [
+    'i."parentItemID" IS NULL',
+    ...resourceConditions({ hasPdf, hasFullText, yearStatus }),
+  ];
   const params = [];
   const joins = [];
   let p = 1;
@@ -520,6 +527,20 @@ async function _buildItemFilter({
   return { where, params, p, searchQuery, joins };
 }
 
+export async function loadItemRows(ids) {
+  if (!ids.length) return [];
+  const params = [ids];
+  return query(
+    `SELECT i.*, it."typeName" AS "itemTypeName",
+    coalesce(fields_agg.fields, '{}'::json) AS fields,
+    coalesce(creators_agg.creators, '[]'::json) AS creators
+    FROM unnest($1::int[]) WITH ORDINALITY AS requested(id,ord)
+    JOIN items i ON i."itemID"=requested.id ${ITEM_HYDRATE_JOINS}
+    WHERE ${visibleCondition(params)} ORDER BY requested.ord`,
+    params,
+  );
+}
+
 export async function listItems({
   type,
   journal,
@@ -527,6 +548,9 @@ export async function listItems({
   collection,
   search,
   includeDeleted = false,
+  hasPdf,
+  hasFullText,
+  yearStatus,
   yearFrom,
   yearTo,
   basketOnly = false,
@@ -549,6 +573,9 @@ export async function listItems({
     collection,
     search,
     includeDeleted,
+    hasPdf,
+    hasFullText,
+    yearStatus,
     yearFrom,
     yearTo,
     basketOnly,
@@ -703,6 +730,9 @@ export async function listItemKeys({
   collection,
   search,
   includeDeleted = false,
+  hasPdf,
+  hasFullText,
+  yearStatus,
   yearFrom,
   yearTo,
   basketOnly = false,
@@ -715,6 +745,9 @@ export async function listItemKeys({
     collection,
     search,
     includeDeleted,
+    hasPdf,
+    hasFullText,
+    yearStatus,
     yearFrom,
     yearTo,
     basketOnly,
@@ -774,27 +807,17 @@ export async function findItemByDoi(doi) {
   );
 }
 
-/**
- * First PDF attachment key for a parent item, or null.
- */
-export async function findPdfAttachmentByItemId(parentItemId) {
-  const row = await queryOne(
-    `
-    SELECT i.key
-    FROM "itemAttachments" a
-    JOIN items i ON i."itemID" = a."itemID"
-    WHERE a."parentItemID" = $1
-      AND i.deleted = 0
-      AND a.path IS NOT NULL
-      AND (
-        lower(COALESCE(a."contentType", '')) LIKE '%pdf%'
-        OR lower(COALESCE(a.path, '')) LIKE '%.pdf'
-      )
-    ORDER BY i."dateAdded" ASC
-    LIMIT 1
-  `,
-    [parentItemId],
+export async function findPdfAttachment(parentItemId, requestedKey = '') {
+  return queryOne(
+    `SELECT attachment.key, a.path ${pdfAttachmentsSQL}
+    AND a."parentItemID"=$1 AND ($2='' OR attachment.key=$2)
+    ORDER BY attachment."dateAdded", attachment."itemID" LIMIT 1`,
+    [parentItemId, requestedKey],
   );
+}
+
+export async function findPdfAttachmentByItemId(parentItemId) {
+  const row = await findPdfAttachment(parentItemId);
   return row?.key ?? null;
 }
 
@@ -1012,5 +1035,9 @@ export async function getAttachment(itemId) {
 }
 
 export async function getAttachmentsByParent(parentItemId) {
-  return query('SELECT * FROM "itemAttachments" WHERE "parentItemID"=$1', [parentItemId]);
+  return query(
+    `SELECT a.* FROM "itemAttachments" a JOIN items i USING("itemID")
+ WHERE a."parentItemID"=$1 AND i.deleted=0 ORDER BY i."dateAdded",i."itemID"`,
+    [parentItemId],
+  );
 }

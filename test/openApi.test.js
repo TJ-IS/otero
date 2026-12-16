@@ -126,6 +126,59 @@ test('open PDF, markdown and structure endpoints return stable availability stat
   assert.equal(markdown.body.state, 'idle');
 });
 
+test('resource and publication date filters agree with item availability and the timeline', async () => {
+  const q = `${tag} availability`;
+  const create = async (date, path, deleted = false) => {
+    const item = await makeItem({ title: q, date });
+    const attachment = new Item();
+    await attachment.setItemType('document');
+    attachment.setParent(item.id);
+    await attachment.save();
+    createdKeys.push(attachment.key);
+    await insertAttachment({
+      itemId: attachment.id,
+      parentItemId: item.id,
+      linkMode: 0,
+      contentType: date === '1962' ? null : 'application/pdf',
+      path,
+    });
+    if (deleted) await attachment.delete();
+    return item.key;
+  };
+  const historical = await create('1962', 'attachments/valid.PDF');
+  await request(app).get(`/api/open/v1/items/${historical}/pdf-url`).expect(200);
+  const missing = await create('', 'attachments/deleted.pdf', true);
+  const invalid = await create('unknown', ' ');
+  await request(app).get(`/api/open/v1/items/${missing}/pdf-url`).expect(404);
+  await request(app).get(`/api/open/v1/items/${invalid}/pdf-url`).expect(404);
+  const articles = async (filters) => {
+    const { body } = await request(app)
+      .get('/api/open/v1/articles')
+      .query({ q, resources: 1, ...filters })
+      .expect(200);
+    return body;
+  };
+  const result = await articles({ hasPdf: 'true', hasFullText: 0 });
+  assert.equal(result.total, 1);
+  assert.equal(result.items[0].key, historical);
+  assert.equal(result.items[0].resources.pdf, true);
+  const absent = await articles({ hasPdf: 0, hasFullText: 'false' });
+  assert.equal(absent.total, 2);
+  assert.ok(absent.items.every((row) => !row.resources.pdf && !row.resources.fullText));
+  assert.deepEqual(
+    (await articles({ yearStatus: 'missing' })).items.map((i) => i.key),
+    [missing],
+  );
+  assert.deepEqual(
+    (await articles({ yearStatus: 'invalid' })).items.map((i) => i.key),
+    [invalid],
+  );
+  const { body } = await request(app).get('/api/open/v1/stats/timeline').query({ q }).expect(200);
+  assert.deepEqual(body.years, [{ year: 1962, count: 1 }]);
+  assert.equal(body.missingYear, 1);
+  assert.equal(body.invalidYear, 1);
+});
+
 test('open facets and timeline honor search and Basket visibility', async () => {
   await makeItem({ title: `${tag} facet alpha`, date: '2022-04-01' });
   await makeItem({ title: `${tag} facet beta`, date: '2023' });

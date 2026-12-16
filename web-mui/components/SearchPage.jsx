@@ -1,7 +1,7 @@
 'use client';
 
 import { useBrowseReturn } from './browse-history';
-import { ArticleRow } from './ArticleRow';
+import { ArticleList } from './ArticleList';
 import { Progress, EmptyState, ErrorState } from '@/components/glass/data';
 import { Action, QueryField } from '@/components/glass/actions';
 import { toast } from '@/components/liquid-glass/glass-toast';
@@ -49,6 +49,7 @@ function SearchResults({ submitted, onSubmit }) {
   const { t } = useTranslation(['library', 'common']);
   const [input, setInput] = useState(submitted);
   const sentinelRef = useRef(null);
+  const composing = useRef(false);
   const point = useBrowseReturn();
   const [params] = useSearchParams();
   const initialKey = point?.key || params.get('item');
@@ -58,7 +59,7 @@ function SearchResults({ submitted, onSubmit }) {
   const [detailDirty, setDetailDirty] = useState(false);
 
   const filter = useMemo(() => ({ search: submitted }), [submitted]);
-  const { items, total, error, loading, loadingMore, hasMore, loadMore, refresh } =
+  const { items, total, error, loading, loadingMore, hasMore, loadMore, refresh, retry } =
     useInfiniteItems({
       filter,
       pageSize: 50,
@@ -115,16 +116,16 @@ function SearchResults({ submitted, onSubmit }) {
 
   useEffect(() => {
     const node = sentinelRef.current;
-    if (!node || !hasMore || loading || loadingMore) return;
+    if (!node || !hasMore || loading || loadingMore || error) return;
     const observer = new IntersectionObserver(
       (entries) => {
         if (entries.some((entry) => entry.isIntersecting)) loadMore();
       },
-      { rootMargin: '600px 0px' },
+      { root: node.closest('.search-body'), rootMargin: '600px 0px' },
     );
     observer.observe(node);
     return () => observer.disconnect();
-  }, [hasMore, loading, loadingMore, loadMore]);
+  }, [hasMore, loading, loadingMore, loadMore, error]);
 
   const resultCount = total || 0;
 
@@ -138,7 +139,7 @@ function SearchResults({ submitted, onSubmit }) {
             className="search-bar"
             onSubmit={(event) => {
               event.preventDefault();
-              if (!detailDirty) onSubmit(input);
+              if (!detailDirty && !composing.current) onSubmit(input);
             }}
           >
             <QueryField
@@ -147,7 +148,15 @@ function SearchResults({ submitted, onSubmit }) {
               mobilePlaceholder={t('search.mobilePlaceholder')}
               aria-label={t('search.label')}
               value={input}
-              onValueChange={(value) => (value ? setInput(value) : onSubmit(''))}
+              onCompositionStart={() => {
+                composing.current = true;
+              }}
+              onCompositionEnd={() => {
+                composing.current = false;
+              }}
+              onValueChange={(value) =>
+                value || composing.current ? setInput(value) : onSubmit('')
+              }
               onKeyDown={(event) => {
                 if (event.key === 'Escape') {
                   event.preventDefault();
@@ -164,7 +173,7 @@ function SearchResults({ submitted, onSubmit }) {
         </header>
 
         <div className="search-body">
-          {error ? (
+          {error && !items.length ? (
             <ErrorState
               message={t('search.failed', { message: error.message })}
               onRetry={refresh}
@@ -179,18 +188,20 @@ function SearchResults({ submitted, onSubmit }) {
                 {t('search.foundApprox')} <strong>{resultCount.toLocaleString()}</strong>{' '}
                 {t('search.results')}
               </p>
-              <div className="list">
-                {items.map((it) => (
-                  <ArticleRow
-                    showSnippet
-                    selected={it.key === selectedKey}
-                    key={it.key}
-                    item={it}
-                    query={submitted}
-                    onSelect={onSelect}
-                  />
-                ))}
-              </div>
+              <ArticleList
+                items={items}
+                selectedKey={selectedKey}
+                onSelect={onSelect}
+                query={submitted}
+                showSnippet
+                restore={point}
+              />
+              {error && (
+                <ErrorState
+                  message={t('search.failed', { message: error.message })}
+                  onRetry={retry}
+                />
+              )}
               <div ref={sentinelRef} className="search-sentinel" aria-hidden="true" />
               {(loading || loadingMore) && <Progress />}
             </>
@@ -200,7 +211,7 @@ function SearchResults({ submitted, onSubmit }) {
       <ArticleInspector
         inline
         open={detailOpen && !!selectedKey}
-        hasResults={!loading && !error && resultCount > 0}
+        hasResults={items.length > 0}
         onClose={closeDetail}
       >
         <ItemDetail

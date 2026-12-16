@@ -14,6 +14,7 @@ import { useCallback, useEffect, useId, useMemo, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from '@/lib/router';
 import { useTranslation } from 'react-i18next';
 import { Network, BarChart3, Scan, SlidersHorizontal } from 'lucide-react';
+import { useStats, StatsRefresh } from './dashboard/stats';
 import { api } from '@/api/client';
 import { useScope } from './scope-provider';
 import { AuthorGraphCanvas } from '@/components/AuthorGraphCanvas';
@@ -47,7 +48,17 @@ function parseYear(value) {
 function graphFilters(params, journals) {
   const journal = params.get('journal');
   return {
-    ...DEFAULT_FILTERS,
+    minPapers: Math.min(
+      20,
+      Math.max(1, parseInt(params.get('minPapers'), 10) || DEFAULT_FILTERS.minPapers),
+    ),
+    minCollaborations: Math.min(
+      5,
+      Math.max(
+        1,
+        parseInt(params.get('minCollaborations'), 10) || DEFAULT_FILTERS.minCollaborations,
+      ),
+    ),
     journal: journals.some((entry) => entry.name === journal) ? journal : '',
     yearFrom: params.get('yearFrom') || '',
     yearTo: params.get('yearTo') || '',
@@ -98,10 +109,9 @@ export function AuthorGraph() {
   const [params] = useSearchParams();
   const [filters, setFilters] = useState(() => graphFilters(params, journals));
   const debouncedFilters = useDebouncedValue(filters, 280);
-  const [sizeMetric, setSizeMetric] = useState('paperCount');
-  const [graph, setGraph] = useState(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState(null);
+  const [sizeMetric, setSizeMetric] = useState(() =>
+    SIZE_METRIC_IDS.includes(params.get('sizeMetric')) ? params.get('sizeMetric') : 'paperCount',
+  );
   const [searchQuery, setSearchQuery] = useState('');
   const [searchOpen, setSearchOpen] = useState(false);
   const [highlight, setHighlight] = useState(-1);
@@ -126,35 +136,18 @@ export function AuthorGraph() {
       if (value && (field === 'journal' || parseYear(value))) url.searchParams.set(field, value);
       else url.searchParams.delete(field);
     }
-    if (url.href !== window.location.href) window.history.replaceState(null, '', url);
-  }, [filters]);
-
-  useEffect(() => {
-    if (yearError) {
-      setLoading(false);
-      return undefined;
+    for (const field of ['minPapers', 'minCollaborations']) {
+      if (filters[field] === DEFAULT_FILTERS[field]) url.searchParams.delete(field);
+      else url.searchParams.set(field, filters[field]);
     }
-    const controller = new AbortController();
-    setLoading(true);
-    setError(null);
-    api
-      .getAuthorGraph({
-        minPapers: debouncedFilters.minPapers,
-        minCollaborations: debouncedFilters.minCollaborations,
-        journal: debouncedFilters.journal,
-        yearFrom,
-        yearTo,
-        signal: controller.signal,
-      })
-      .then((result) => setGraph(result))
-      .catch((requestError) => {
-        if (requestError.name !== 'AbortError') setError(requestError);
-      })
-      .finally(() => {
-        if (!controller.signal.aborted) setLoading(false);
-      });
-    return () => controller.abort();
-  }, [debouncedFilters, yearError, yearFrom, yearTo]);
+    if (sizeMetric === 'paperCount') url.searchParams.delete('sizeMetric');
+    else url.searchParams.set('sizeMetric', sizeMetric);
+    if (url.href !== window.location.href) window.history.replaceState(null, '', url);
+  }, [filters, sizeMetric]);
+
+  const path = yearError ? null : api.authorGraphPath({ ...debouncedFilters, yearFrom, yearTo });
+  const stats = useStats(path);
+  const { data: graph, loading, error } = stats;
 
   const nodes = useMemo(() => graph?.nodes || [], [graph]);
   const searchMatches = useMemo(() => {
@@ -202,7 +195,7 @@ export function AuthorGraph() {
 
   const openAuthor = useCallback(
     (id) => {
-      navigate(`/authors/${id}`);
+      navigate(`/authors/${id}${window.location.search}`);
     },
     [navigate],
   );
@@ -225,6 +218,7 @@ export function AuthorGraph() {
             <p className="muted mt-1 hidden text-[12.5px] lg:block">{t('authors.graphSubtitle')}</p>
           </div>
 
+          {!yearError && <StatsRefresh queries={[stats]} />}
           {meta ? (
             <div className="hidden items-center gap-1.5 pb-1 md:flex">
               <Status variant="secondary" className="font-normal tabular-nums">
@@ -307,7 +301,7 @@ export function AuthorGraph() {
           </div>
 
           <Action asChild className="ml-auto" title={t('authors.statsTitle')}>
-            <Link to="/dashboard/authors/stats" aria-label={t('authors.statsTitle')}>
+            <Link to={`/dashboard/authors/stats?${params}`} aria-label={t('authors.statsTitle')}>
               <BarChart3 className="size-4" />
               <span className="hidden lg:inline">{t('authors.stats')}</span>
             </Link>
@@ -445,7 +439,7 @@ export function AuthorGraph() {
           className="flex-1"
           message={t('authors.loadFailed')}
           description={error.message}
-          onRetry={() => setFilters((current) => ({ ...current }))}
+          onRetry={stats.refresh}
         />
       ) : null}
 

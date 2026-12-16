@@ -146,7 +146,14 @@
   justify-content: space-between;
   margin-top: auto;
 }
+.journal-actions .journal-menu:hover,
+.journal-actions .journal-menu[aria-expanded='true'] {
+  background: var(--wash);
+}
 .journal-actions .journal-menu {
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
   width: var(--compact-size);
   height: var(--compact-size);
   padding: 0;

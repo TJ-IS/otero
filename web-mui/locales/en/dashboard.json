@@ -35,7 +35,16 @@
     "typeDistDesc": "Item counts by literature type",
     "fulltextTitle": "Full-text parse status",
     "fulltextDesc": "Items in each MinerU full-text pipeline state",
-    "fulltextFailed429": "· {{count}} failures are all rate-limited (429)"
+    "fulltextFailed429": "· {{count}} failures are all rate-limited (429)",
+    "authors": "Authors",
+    "withPdf": "With PDF",
+    "parsed": "Parsed full text",
+    "resources": "PDF and full-text availability",
+    "both": "PDF and parsed text",
+    "pdfOnly": "PDF awaiting parsing",
+    "fullTextOnly": "Parsed text without PDF",
+    "neither": "Missing PDF and text",
+    "successRate": "Success among completed and failed parses · {{rate}}"
   },
   "venn": {
     "targetMissing": "Missing from library",
@@ -90,17 +99,22 @@
     "trendTitle": "Yearly publication trends by journal",
     "trendDesc": "Publication counts over time for selected journals (hover for details)",
     "noYearData": "No yearly data",
-    "yearLabel": "{{year}}"
+    "yearLabel": "{{year}}",
+    "search": "Find a journal or abbreviation",
+    "compare": "Compare"
   },
   "timeline": {
     "totalPubs": "Total publications",
     "yearSpan": "Year span",
     "peakYear": "Peak year",
     "distTitle": "Publication year distribution",
-    "distDesc": "Item counts by publication year (noise before 1990 and future years removed)",
+    "distDesc": "All recognized publication years. Select a year to view its articles.",
     "colYear": "Year",
     "colCount": "Items",
-    "yearTooltip": "{{year}}"
+    "yearTooltip": "{{year}}",
+    "all": "All years",
+    "missing": "Missing date",
+    "invalid": "Invalid date"
   },
   "authors": {
     "statsTitle": "Author statistics",
@@ -218,6 +232,25 @@
     "rootEquals": "Final hash = Root: {{status}}",
     "proofPath": "Proof path (leaf → root)",
     "leftSibling": "← Left sibling",
-    "rightSibling": "Right sibling →"
+    "rightSibling": "Right sibling →",
+    "failed": "Proof verification failed",
+    "emptyTree": "No DOIs in this scope"
+  },
+  "updated": "Updated {{time}}",
+  "buckets": {
+    "papers": {
+      "1": "1 paper",
+      "2-3": "2–3 papers",
+      "4-9": "4–9 papers",
+      "10-19": "10–19 papers",
+      "20+": "20+ papers"
+    },
+    "collab": {
+      "1": "Solo",
+      "2": "2 authors",
+      "3-4": "3–4 authors",
+      "5-8": "5–8 authors",
+      "9+": "9+ authors"
+    }
   }
 }

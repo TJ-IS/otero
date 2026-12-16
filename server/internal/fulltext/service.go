@@ -650,7 +650,7 @@ func (s *Service) recoverSubmitting(ctx context.Context) error {
 }
 
 func (s *Service) findPDFPath(ctx context.Context, itemID int) (string, error) {
-	relPath, err := s.store.FindPDFPathByParent(ctx, itemID)
+	_, relPath, err := s.store.FindPDF(ctx, itemID, "")
 	if err != nil || relPath == "" {
 		return "", err
 	}

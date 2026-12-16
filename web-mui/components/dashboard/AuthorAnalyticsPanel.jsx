@@ -21,36 +21,27 @@ import {
   Tooltip,
   ResponsiveContainer,
 } from 'recharts';
-import { useAsync } from '@/hooks/useAsync';
-import { api } from '@/api/client';
 import { CATEGORICAL_COLORS, SINGLE_SERIES_COLOR } from '@/lib/chartColors';
 
 function formatCount(n, lng) {
   return Number(n || 0).toLocaleString(lng || 'zh-CN');
 }
 
-const JOURNAL_SHORT = {
-  'MIS Quarterly': 'MISQ',
-  'Information Systems Research': 'ISR',
-  'Journal of Management Information Systems': 'JMIS',
-  'Journal of the Association for Information Systems': 'JAIS',
-  'European Journal of Information Systems': 'EJIS',
-  'Information Systems Journal': 'ISJ',
-  'Information and Organization': 'I&O',
-  'Decision Support Systems': 'DSS',
-  'Journal of Information Technology': 'JIT',
-  'The Journal of Strategic Information Systems': 'JSIS',
-  'Information & Management': 'I&M',
-};
-
+import { useScope } from '../scope-provider';
+import { useStats, StatsRefresh } from './stats';
 export function AuthorAnalyticsPanel() {
   const { t, i18n } = useTranslation('dashboard');
   const lng = i18n.language;
-  const { data, loading, error } = useAsync(
-    () => api.getAuthorAnalytics({ topN: 25, coreN: 5 }),
-    [],
-  );
-
+  const { journals } = useScope();
+  const JOURNAL_SHORT = Object.fromEntries(journals.map((j) => [j.name, j.abbr]));
+  const query = useStats('/api/authors/analytics?topN=25&coreN=5');
+  const { data, loading, error, refresh } = query;
+  function localize(rows, kind) {
+    return rows.map((row) => ({
+      ...row,
+      label: t(`buckets.${kind}.${row.id}`, { defaultValue: row.label }),
+    }));
+  }
   const typeData = useMemo(() => {
     if (!data?.creatorTypes) return [];
     return data.creatorTypes.map((row) => ({
@@ -64,7 +55,7 @@ export function AuthorAnalyticsPanel() {
   if (error) {
     return (
       <div className="page py-8">
-        <ErrorState message={t('loadFailed', { message: error.message })} />
+        <ErrorState onRetry={refresh} message={t('loadFailed', { message: error.message })} />
       </div>
     );
   }
@@ -79,6 +70,7 @@ export function AuthorAnalyticsPanel() {
 
   return (
     <div className="page page-stack">
+      <StatsRefresh queries={[query]} />
       <div className="muted">
         {t('authors.authorTotal', { count: formatCount(data.authorTotal, lng) })}
       </div>
@@ -170,7 +162,10 @@ export function AuthorAnalyticsPanel() {
             </header>
             <div className="group-content">
               <ResponsiveContainer width="100%" height={200}>
-                <BarChart data={data.papersPerAuthor} margin={{ left: 0, right: 8 }}>
+                <BarChart
+                  data={localize(data.papersPerAuthor, 'papers')}
+                  margin={{ left: 0, right: 8 }}
+                >
                   <CartesianGrid
                     strokeDasharray="3 3"
                     stroke="hsl(var(--border))"
@@ -207,7 +202,7 @@ export function AuthorAnalyticsPanel() {
         </header>
         <div className="group-content">
           <ResponsiveContainer width="100%" height={220}>
-            <BarChart data={data.collabSize} margin={{ left: 0, right: 8 }}>
+            <BarChart data={localize(data.collabSize, 'collab')} margin={{ left: 0, right: 8 }}>
               <CartesianGrid strokeDasharray="3 3" stroke="hsl(var(--border))" vertical={false} />
               <XAxis
                 dataKey="label"

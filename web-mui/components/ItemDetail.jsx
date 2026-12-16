@@ -38,7 +38,7 @@ import {
 import { api } from '@/api/client';
 import { useAsync } from '@/hooks/useAsync';
 import { useFulltext } from '@/hooks/useFulltext';
-import { ITEM_TYPES, ITEM_TYPE_LABELS, itemTitle, UNFILED } from '@/lib/items';
+import { isPdfAttachment, ITEM_TYPES, itemTitle, UNFILED } from '@/lib/items';
 import { CalibratePanel } from './CalibratePanel';
 import { CrossrefPanel } from './CrossrefPanel';
 import { ItemPublicCard } from './ItemPublicCard';
@@ -201,6 +201,7 @@ const Section = memo(function Section({ title, action, children }) {
 
 export const ItemDetail = memo(function ItemDetail({
   itemKey,
+  scope,
   initialAbstractOpen,
   onDeleted,
   onChanged,
@@ -214,15 +215,18 @@ export const ItemDetail = memo(function ItemDetail({
     error,
     loading,
     refresh,
-  } = useAsync((signal) => api.getItem(itemKey, { signal }), [itemKey]);
+  } = useAsync((signal) => api.getItem(itemKey, { signal, scope }), [itemKey, scope]);
   const { data: attachments } = useAsync(
-    (signal) => api.getItemAttachments(itemKey, { signal }),
-    [itemKey],
+    (signal) => api.getItemAttachments(itemKey, { signal, scope }),
+    [itemKey, scope],
+    { enabled: isAuthenticated },
   );
-  const fulltext = useFulltext(itemKey);
+  const fulltext = useFulltext(itemKey, scope);
 
   const doiId = useId();
   const { setDirty: setPageDirty } = usePageActions();
+  const [saving, setSaving] = useState(false);
+  const [deleting, setDeleting] = useState(false);
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState(null);
   const [creatorsDraft, setCreatorsDraft] = useState([]);
@@ -251,7 +255,7 @@ export const ItemDetail = memo(function ItemDetail({
   }, [item]);
 
   useEffect(() => {
-    const pdfs = (attachments || []).filter((a) => (a.contentType || '').includes('pdf'));
+    const pdfs = (attachments || []).filter(isPdfAttachment);
     setActivePdfKey(pdfs[0]?.key || null);
   }, [attachments]);
 
@@ -273,31 +277,32 @@ export const ItemDetail = memo(function ItemDetail({
     };
   }, [dirty, canEdit, setPageDirty]);
 
-  const pdfAttachments = (attachments || []).filter((a) => (a.contentType || '').includes('pdf'));
+  const pdfAttachments = (attachments || []).filter(isPdfAttachment);
 
   useEffect(() => {
     if (tab !== 'pdf' || !activePdfKey || !itemKey || !canEdit) {
       setSignedPdfUrl(null);
       return undefined;
     }
-    let cancelled = false;
+    const controller = new AbortController();
+    setSignedPdfUrl(null);
     api
-      .getItemPdfUrl(itemKey, { attachment: activePdfKey })
+      .getItemPdfUrl(itemKey, { scope, attachment: activePdfKey, signal: controller.signal })
       .then((result) => {
-        if (!cancelled) setSignedPdfUrl(result.absoluteUrl || result.url || null);
+        if (!controller.signal.aborted) setSignedPdfUrl(result.absoluteUrl || result.url || null);
       })
       .catch(() => {
-        if (!cancelled) setSignedPdfUrl(null);
+        if (!controller.signal.aborted) setSignedPdfUrl(null);
       });
     return () => {
-      cancelled = true;
+      controller.abort();
     };
-  }, [tab, activePdfKey, itemKey, canEdit]);
+  }, [tab, activePdfKey, itemKey, canEdit, scope]);
 
   const openSignedPdf = async () => {
     if (!itemKey || !activePdfKey) return;
     try {
-      const result = await api.getItemPdfUrl(itemKey, { attachment: activePdfKey });
+      const result = await api.getItemPdfUrl(itemKey, { scope, attachment: activePdfKey });
       const url = result.absoluteUrl || result.url;
       if (url) window.open(url, '_blank', 'noopener,noreferrer');
     } catch (err) {
@@ -353,24 +358,31 @@ export const ItemDetail = memo(function ItemDetail({
   };
 
   const save = async () => {
-    if (!canEdit) return;
+    if (!canEdit || saving || deleting || !dirty) return;
+    setSaving(true);
     try {
       const fieldsPayload = {};
       for (const [k, v] of Object.entries(draft.fields)) {
         if (v === '' || v == null) fieldsPayload[k] = null;
         else fieldsPayload[k] = v;
       }
-      await api.updateItem(item.key, {
-        itemType: draft.itemType,
-        fields: fieldsPayload,
-        creators: creatorsDraft.map((c, i) => ({ ...c, orderIndex: i })),
-      });
+      await api.updateItem(
+        item.key,
+        {
+          itemType: draft.itemType,
+          fields: fieldsPayload,
+          creators: creatorsDraft.map((c, i) => ({ ...c, orderIndex: i })),
+        },
+        scope,
+      );
       toast.success(t('detail.saved'));
       setDirty(false);
       refresh();
       onChanged();
     } catch (err) {
       toast.error(t('detail.saveFailed', { message: err.message }));
+    } finally {
+      setSaving(false);
     }
   };
 
@@ -383,12 +395,15 @@ export const ItemDetail = memo(function ItemDetail({
   };
 
   const del = async () => {
-    if (!canEdit) return;
+    if (!canEdit || saving || deleting) return;
+    setDeleting(true);
     try {
-      await api.deleteItem(item.key);
+      await api.deleteItem(item.key, false, scope);
       onDeleted();
     } catch (err) {
       toast.error(t('detail.deleteFailed', { message: err.message }));
+    } finally {
+      setDeleting(false);
     }
   };
 
@@ -410,7 +425,7 @@ export const ItemDetail = memo(function ItemDetail({
     setParseBusy(true);
     const force = fulltextState === 'done' || fulltextState === 'failed';
     try {
-      await api.parseFulltext(itemKey, { force });
+      await api.parseFulltext(itemKey, { force, scope });
       toast.success(t('fulltext.submitted'));
       setTab('fulltext');
       refreshFulltext();
@@ -433,7 +448,7 @@ export const ItemDetail = memo(function ItemDetail({
     setCalibrateError(null);
     setCalibrateResult(null);
     try {
-      const res = await api.calibrateItem(itemKey);
+      const res = await api.calibrateItem(itemKey, scope);
       setCalibrateResult(res);
     } catch (err) {
       setCalibrateError(err.message);
@@ -486,6 +501,7 @@ export const ItemDetail = memo(function ItemDetail({
     try {
       // Compare against the current draft (may include unsaved DOI/fields).
       const res = await api.enrichFromCrossref(itemKey, {
+        scope,
         doi,
         fields: draft.fields,
         creators: creatorsDraft,
@@ -525,6 +541,7 @@ export const ItemDetail = memo(function ItemDetail({
     return (
       <>
         <ItemPublicCard
+          scope={scope}
           item={item}
           fulltext={fulltext}
           initialAbstractOpen={initialAbstractOpen}
@@ -532,7 +549,12 @@ export const ItemDetail = memo(function ItemDetail({
           onEdit={canEdit ? () => setEditing(true) : null}
           onExport={openExport}
         />
-        <CitationExport itemKey={itemKey} format={exportFormat} onChange={openExport} />
+        <CitationExport
+          scope={scope}
+          itemKey={itemKey}
+          format={exportFormat}
+          onChange={openExport}
+        />
       </>
     );
 
@@ -545,7 +567,7 @@ export const ItemDetail = memo(function ItemDetail({
         : t('fulltext.titleParse');
 
   return (
-    <div className="flex h-full flex-col">
+    <div className="flex h-full flex-col" inert={saving || deleting} aria-busy={saving || deleting}>
       {/* Dirty indicator bar */}
       {canEdit && dirty && (
         <Notice tone="warning" className="editor-dirty">
@@ -556,10 +578,12 @@ export const ItemDetail = memo(function ItemDetail({
       {/* Header with actions */}
       <div className="editor-header">
         <div className="editor-heading">
-          <div className="editor-title" title={itemTitle(item)}>
-            {itemTitle(item)}
+          <div className="editor-title" title={itemTitle(item, t)}>
+            {itemTitle(item, t)}
           </div>
-          <div className="editor-subtitle">{ITEM_TYPE_LABELS[item.itemType] || item.itemType}</div>
+          <div className="editor-subtitle">
+            {t(`item:type.${item.itemType}`, { defaultValue: item.itemType }) || item.itemType}
+          </div>
         </div>
         <div className="editor-actions">
           <ToolbarGroup aria-label={t('common:preview')} size="sm">
@@ -573,7 +597,7 @@ export const ItemDetail = memo(function ItemDetail({
                 aria-label={t('detail.openDedicated')}
                 title={t('detail.openDedicated')}
               >
-                <Link to={`/items/${itemKey}`}>
+                <Link to={`/items/${itemKey}${scope ? `?scope=${scope}` : ''}`}>
                   <BookOpen />
                 </Link>
               </GlassButtonGroupItem>
@@ -624,7 +648,7 @@ export const ItemDetail = memo(function ItemDetail({
               <X />
             </Action>
           )}
-          <Action primary size="sm" onClick={save} disabled={!dirty}>
+          <Action primary size="sm" onClick={save} disabled={!dirty || deleting} loading={saving}>
             {t('common:save')}
           </Action>
         </div>
@@ -638,12 +662,10 @@ export const ItemDetail = memo(function ItemDetail({
             onValueChange={setTab}
             options={[
               { value: 'detail', label: t('detail.tabDetail') },
-              ...(pdfAttachments.length
-                ? [
-                    { value: 'pdf', label: t('detail.tabPdf') },
-                    { value: 'fulltext', label: t('detail.tabFulltext') },
-                  ]
+              ...(pdfAttachments.length || fulltextState === 'done' || fulltextActive
+                ? [{ value: 'fulltext', label: t('detail.tabFulltext') }]
                 : []),
+              ...(pdfAttachments.length ? [{ value: 'pdf', label: t('detail.tabPdf') }] : []),
             ]}
           />
         </div>
@@ -662,7 +684,7 @@ export const ItemDetail = memo(function ItemDetail({
                         label={t('detail.type')}
                         options={ITEM_TYPES.map((type) => ({
                           value: type,
-                          label: ITEM_TYPE_LABELS[type] || type,
+                          label: t(`item:type.${type}`, { defaultValue: type }) || type,
                         }))}
                         value={draft.itemType}
                         onValueChange={setItemType}
@@ -887,7 +909,7 @@ export const ItemDetail = memo(function ItemDetail({
                 <Section title={t('detail.attachments')}>
                   <div className="attachment-list">
                     {(attachments || []).map((a) => {
-                      const isPdf = (a.contentType || '').includes('pdf');
+                      const isPdf = isPdfAttachment(a);
                       const filename = a.path ? a.path.split('/').pop() : a.key;
                       return (
                         <InlineAction
@@ -949,16 +971,21 @@ export const ItemDetail = memo(function ItemDetail({
           </section>
         )}
 
-        {pdfAttachments.length > 0 && tab === 'fulltext' && (
+        {tab === 'fulltext' && (
           <section className="fulltext-tab">
             <Suspense fallback={<Progress variant="message" className="flex-1" />}>
-              <FullTextView itemKey={item.key} fulltext={fulltext} />
+              <FullTextView
+                hasPdf={pdfAttachments.length > 0}
+                scope={scope}
+                itemKey={item.key}
+                fulltext={fulltext}
+              />
             </Suspense>
           </section>
         )}
       </div>
 
-      <CitationExport itemKey={itemKey} format={exportFormat} onChange={openExport} />
+      <CitationExport scope={scope} itemKey={itemKey} format={exportFormat} onChange={openExport} />
 
       <GlassDialog alert open={canEdit && deleteOpen} onOpenChange={setDeleteOpen}>
         <GlassDialogContent {...overlayGlass}>
@@ -968,7 +995,7 @@ export const ItemDetail = memo(function ItemDetail({
           </header>
           <GlassDialogFooter>
             <GlassDialogClose>{t('common:cancel')}</GlassDialogClose>
-            <GlassDialogClose variant="destructive" onClick={del}>
+            <GlassDialogClose variant="destructive" disabled={deleting || saving} onClick={del}>
               {t('common:delete')}
             </GlassDialogClose>
           </GlassDialogFooter>

@@ -163,9 +163,7 @@ func (s *Store) loadResources(ctx context.Context, items []ItemJSON) error {
 		ids[index] = item.ID
 	}
 	rows, err := s.pool.Query(ctx, `SELECT coalesce(j.title,''),
-   EXISTS (SELECT FROM "itemAttachments" a WHERE a."parentItemID"=i."itemID" AND a.path IS NOT NULL
-     AND (lower(a."contentType") LIKE '%pdf%' OR lower(a.path) LIKE '%.pdf')),
-   EXISTS (SELECT FROM "itemFullText" f WHERE f."itemID"=i."itemID" AND f.state='done')
+   i."itemID" IN (SELECT a."parentItemID" `+pdfAttachmentsSQL+` AND a."parentItemID"=ANY($1::int[])), `+fullTextPredicate+`
    FROM unnest($1::int[]) WITH ORDINALITY AS requested(id,ord)
    LEFT JOIN items i ON i."itemID"=requested.id LEFT JOIN journals j USING(journal_id) ORDER BY ord`, ids)
 	if err != nil {

@@ -124,7 +124,15 @@ openRouter.get('/SKILL.md', (req, res) => {
 openRouter.get('/articles', async (req, res) => {
   try {
     const filters = parseOpenFilters(req.query);
-    res.json(await searchOpenArticles({ q: req.query.q, ...filters }));
+    res.json(
+      await searchOpenArticles({
+        q: req.query.q,
+        ...filters,
+        hasPdf: req.query.hasPdf,
+        hasFullText: req.query.hasFullText,
+        yearStatus: req.query.yearStatus,
+      }),
+    );
   } catch (err) {
     sendError(res, err);
   }
@@ -170,7 +178,7 @@ openRouter.get('/stats/overview', async (_req, res) => {
 openRouter.get('/stats/timeline', async (req, res) => {
   try {
     const filters = parseOpenFilters(req.query);
-    res.json({ years: await getOpenTimeline({ q: req.query.q, ...filters }) });
+    res.json(await getOpenTimeline({ q: req.query.q, ...filters }));
   } catch (err) {
     sendError(res, err);
   }

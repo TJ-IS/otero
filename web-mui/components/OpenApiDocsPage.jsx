@@ -1,6 +1,10 @@
+'use client';
+import { InlineAction } from '@/components/glass/toolbar';
+import { useScope } from './scope-provider';
+import { workspaceScroller } from './browse-history';
+import { useAsync } from '@/hooks/useAsync';
 import { DataGrid, Status, TintLayer } from '@/components/glass/data';
-import { Action } from '@/components/glass/actions';
-import { toast } from '@/components/liquid-glass/glass-toast';
+import { toast } from '@ui-sdk/react/toast';
 import { copyText } from '@/lib/clipboard';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -16,22 +20,20 @@ const ENDPOINTS = [
     endpointKey: 'scopes',
     method: 'GET',
     path: '/api/open/v1/scopes',
-    curl: 'curl "$BASE/api/open/v1/scopes"',
   },
   {
     id: 'journals',
     endpointKey: 'journals',
     method: 'GET',
     path: '/api/open/v1/journals',
-    curl: 'curl "$BASE/api/open/v1/journals?scope=ft50"',
   },
   {
     id: 'articles',
     endpointKey: 'articles',
     method: 'GET',
     path: '/api/open/v1/articles',
-    query: 'q, page, pageSize, journal|journals, year, yearFrom, yearTo, type',
-    curl: 'curl "$BASE/api/open/v1/articles?scope=utd24&resources=1&q=blockchain&yearFrom=2018&yearTo=2022&page=1&pageSize=20"',
+    query:
+      'q, page, pageSize, journal|journals, year, yearFrom, yearTo, type, resources, hasPdf, hasFullText, yearStatus',
   },
   {
     id: 'articles-export',
@@ -39,7 +41,6 @@ const ENDPOINTS = [
     method: 'GET',
     path: '/api/open/v1/articles/export',
     query: 'format=bibtex|ris, q, journal|journals, year, yearFrom, yearTo, type',
-    curl: 'curl -OJ "$BASE/api/open/v1/articles/export?q=platform&format=bibtex"',
   },
   {
     id: 'facets',
@@ -47,7 +48,6 @@ const ENDPOINTS = [
     method: 'GET',
     path: '/api/open/v1/facets',
     query: 'q, journal|journals, year, yearFrom, yearTo, type',
-    curl: 'curl "$BASE/api/open/v1/facets?q=platform&yearFrom=2020"',
   },
   {
     id: 'authors',
@@ -55,7 +55,6 @@ const ENDPOINTS = [
     method: 'GET',
     path: '/api/open/v1/authors',
     query: 'q (required), page, pageSize, journal|journals, year, yearFrom, yearTo, type',
-    curl: 'curl "$BASE/api/open/v1/authors?q=Smith&page=1&pageSize=20"',
   },
   {
     id: 'author-items',
@@ -63,7 +62,6 @@ const ENDPOINTS = [
     method: 'GET',
     path: '/api/open/v1/authors/:id/items',
     query: 'page, pageSize, journal|journals, year, yearFrom, yearTo, type',
-    curl: 'curl "$BASE/api/open/v1/authors/42/items?page=1&pageSize=20"',
   },
   {
     id: 'search',
@@ -71,7 +69,6 @@ const ENDPOINTS = [
     method: 'GET',
     path: '/api/open/v1/search',
     query: 'q (required), page, pageSize, + filters',
-    curl: 'curl "$BASE/api/open/v1/search?q=platform&page=1&pageSize=10"',
   },
   {
     id: 'by-doi',
@@ -79,7 +76,6 @@ const ENDPOINTS = [
     method: 'GET',
     path: '/api/open/v1/items/by-doi',
     query: 'doi',
-    curl: 'curl --get "$BASE/api/open/v1/items/by-doi" --data-urlencode "doi=10.1234/example"',
   },
   {
     id: 'by-doi-md',
@@ -87,7 +83,6 @@ const ENDPOINTS = [
     method: 'GET',
     path: '/api/open/v1/items/by-doi/markdown',
     query: 'doi',
-    curl: 'curl --get "$BASE/api/open/v1/items/by-doi/markdown" --data-urlencode "doi=10.1234/example"',
   },
   {
     id: 'by-doi-pdf',
@@ -95,35 +90,30 @@ const ENDPOINTS = [
     method: 'GET',
     path: '/api/open/v1/items/by-doi/pdf-url',
     query: 'doi',
-    curl: 'curl --get "$BASE/api/open/v1/items/by-doi/pdf-url" --data-urlencode "doi=10.1234/example"',
   },
   {
     id: 'by-key',
     endpointKey: 'item',
     method: 'GET',
     path: '/api/open/v1/items/:key',
-    curl: 'curl "$BASE/api/open/v1/items/ABCD1234"',
   },
   {
     id: 'by-key-md',
     endpointKey: 'itemMarkdown',
     method: 'GET',
     path: '/api/open/v1/items/:key/markdown',
-    curl: 'curl "$BASE/api/open/v1/items/ABCD1234/markdown"',
   },
   {
     id: 'by-key-pdf',
     endpointKey: 'itemPdf',
     method: 'GET',
     path: '/api/open/v1/items/:key/pdf-url',
-    curl: 'curl "$BASE/api/open/v1/items/ABCD1234/pdf-url"',
   },
   {
     id: 'by-key-structure',
     endpointKey: 'itemStructure',
     method: 'GET',
     path: '/api/open/v1/items/:key/structure',
-    curl: 'curl "$BASE/api/open/v1/items/ABCD1234/structure"',
   },
   {
     id: 'by-key-export',
@@ -131,14 +121,12 @@ const ENDPOINTS = [
     method: 'GET',
     path: '/api/open/v1/items/:key/export',
     query: 'format=bibtex|ris',
-    curl: 'curl "$BASE/api/open/v1/items/ABCD1234/export?format=ris"',
   },
   {
     id: 'stats-overview',
     endpointKey: 'statsOverview',
     method: 'GET',
     path: '/api/open/v1/stats/overview',
-    curl: 'curl "$BASE/api/open/v1/stats/overview"',
   },
   {
     id: 'stats-timeline',
@@ -146,14 +134,12 @@ const ENDPOINTS = [
     method: 'GET',
     path: '/api/open/v1/stats/timeline',
     query: 'q, journal|journals, year, yearFrom, yearTo, type',
-    curl: 'curl "$BASE/api/open/v1/stats/timeline?journal=MIS%20Quarterly"',
   },
   {
     id: 'skill',
     endpointKey: 'skill',
     method: 'GET',
     path: '/api/open/v1/SKILL.md',
-    curl: 'curl "$BASE/api/open/v1/SKILL.md"',
   },
 ];
 
@@ -166,24 +152,75 @@ function DocsNavigation() {
   const nav = useRef(null);
   const [active, setActive] = useState('api-intro');
   useEffect(() => {
-    const sections = Array.from(nav.current.querySelectorAll('a'), (link) =>
-      document.getElementById(link.hash.slice(1)),
-    );
-    const bar = document.querySelector('.command-bar');
+    const links = Array.from(nav.current.querySelectorAll('a'));
+    const sections = links
+      .map((link) => document.getElementById(link.hash.slice(1)))
+      .filter(Boolean);
+    if (!sections.length) return;
+    const body = nav.current.closest('.workspace-body');
+    let scroller, margin, offsets;
+    let frame = 0;
     function update() {
-      const top = bar.getBoundingClientRect().bottom + 16;
-      const current = sections.findLast((section) => section.getBoundingClientRect().top <= top);
-      setActive(current?.id || 'api-intro');
+      frame = 0;
+      const current = scroller.scrollTop + margin + 4;
+      const bottom =
+        scroller.scrollTop > 0 &&
+        scroller.scrollTop + scroller.clientHeight >= scroller.scrollHeight - 2;
+      const index = bottom
+        ? sections.length - 1
+        : Math.max(
+            0,
+            offsets.findLastIndex((offset) => offset <= current),
+          );
+      setActive(sections[index].id);
     }
-    update();
-    window.addEventListener('scroll', update, true);
-    window.addEventListener('resize', update);
+    function schedule() {
+      if (!frame) frame = requestAnimationFrame(update);
+    }
+    function measure() {
+      scroller = workspaceScroller();
+      margin = parseFloat(getComputedStyle(sections[0]).scrollMarginTop) || 0;
+      const top = scroller.scrollTop;
+      offsets = sections.map((section) => section.getBoundingClientRect().top + top);
+      schedule();
+    }
+    const observer = new ResizeObserver(measure);
+    observer.observe(document.getElementById('api-intro'));
+    measure();
+    function jump() {
+      const target = sections.find((section) => `#${section.id}` === location.hash);
+      if (target) {
+        target.focus({ preventScroll: true });
+        target.scrollIntoView({ block: 'start' });
+        schedule();
+      }
+    }
+    jump();
+    body.addEventListener('scroll', schedule, { passive: true });
+    window.addEventListener('scroll', schedule, { passive: true });
+    window.addEventListener('hashchange', jump);
+    window.addEventListener('resize', measure);
     return () => {
-      window.removeEventListener('scroll', update, true);
-      window.removeEventListener('resize', update);
+      cancelAnimationFrame(frame);
+      observer.disconnect();
+      body.removeEventListener('scroll', schedule);
+      window.removeEventListener('scroll', schedule);
+      window.removeEventListener('hashchange', jump);
+      window.removeEventListener('resize', measure);
     };
   }, []);
 
+  useEffect(() => {
+    const box = nav.current;
+    const link = box.querySelector('[aria-current]');
+    if (!link) return;
+    const rect = link.getBoundingClientRect(),
+      root = box.getBoundingClientRect();
+    if (rect.bottom > root.bottom || rect.top < root.top)
+      box.scrollTop += rect.top - root.top - box.clientHeight / 2;
+    if (rect.right > root.right || rect.left < root.left)
+      box.scrollLeft += rect.left - root.left - box.clientWidth / 2;
+  }, [active]);
   const links = [
     ['api-intro', t('nav.api')],
     ['api-filters', t('api.filterTitle')],
@@ -210,9 +247,122 @@ function DocsNavigation() {
   );
 }
 
+const exampleCache = new Map();
+
+async function examples(scope, version, parentSignal) {
+  const cached = exampleCache.get(scope);
+  if (cached?.version === version && cached?.expires > Date.now()) return cached.value;
+  const signal = AbortSignal.any([parentSignal, AbortSignal.timeout(12000)]);
+  async function sample(filters) {
+    const params = new URLSearchParams({ scope, resources: '1', pageSize: '5', ...filters });
+    const response = await fetch(`/api/open/v1/articles?${params}`, { signal });
+    if (!response.ok) throw new Error(String(response.status));
+    return (await response.json()).items.map(({ key, fields, resources, creators }) => ({
+      key,
+      fields: { DOI: fields?.DOI },
+      resources,
+      creators,
+    }));
+  }
+  const parsed = await sample({ hasFullText: '1' });
+  const items = [...parsed];
+  // Check the public endpoint itself. A completed extraction can be plain text only.
+  async function available(rows, suffix) {
+    for (const item of rows.slice(0, 3)) {
+      const key = encodeURIComponent(item.key);
+      const response = await fetch(
+        `/api/open/v1/items/${key}/${suffix}?${new URLSearchParams({ scope })}`,
+        { signal, cache: 'no-store' },
+      );
+      await response.body?.cancel();
+      if (response.ok) return item;
+      if (response.status !== 404) throw new Error(String(response.status));
+    }
+  }
+  async function findPdf() {
+    const candidate = await available(
+      parsed.filter((item) => item.resources?.pdf),
+      'pdf-url',
+    );
+    if (candidate) return candidate;
+    const others = (await sample({ hasPdf: '1' })).filter(
+      (item) => !parsed.some((row) => row.key === item.key),
+    );
+    items.push(...others);
+    return available(
+      others.filter((item) => item.resources?.pdf),
+      'pdf-url',
+    );
+  }
+  const candidates = parsed.filter((item) => item.resources?.fullText && item.fields.DOI);
+  const results = await Promise.allSettled([
+    available(candidates, 'markdown'),
+    findPdf(),
+    available(candidates, 'structure'),
+  ]);
+  if (!items.length) items.push(...(await sample({})));
+  const article = items.find((row) => row.fields.DOI) || items[0];
+  const author = items
+    .flatMap((row) => row.creators || [])
+    .find((a) => a.id && a.lastName && a.creatorType === 'author');
+  const [markdown, pdf, structure] = results.map((result) => result.value);
+  const incomplete = results.some((result) => result.status === 'rejected');
+  const value = { article, author, markdown, pdf, structure, incomplete };
+  if (!incomplete && !signal.aborted) {
+    exampleCache.set(scope, { version, value, expires: Date.now() + 300000 });
+  }
+  return value;
+}
+
+function exampleCommand(endpoint, base, scope, journal, samples) {
+  const { article, author, markdown, pdf, structure } = samples || {};
+  const id = endpoint.id;
+  const item = id.endsWith('-pdf')
+    ? pdf
+    : id.endsWith('-md')
+      ? markdown
+      : id === 'by-key-structure'
+        ? structure
+        : article;
+  const path = endpoint.path
+    .replace(':key', encodeURIComponent(item?.key || 'ITEM_KEY'))
+    .replace(':id', String(author?.id || 'AUTHOR_ID'));
+  const params = new URLSearchParams();
+  if (!['scopes', 'skill'].includes(id)) params.set('scope', scope);
+  if (id === 'articles') {
+    params.set('resources', '1');
+    params.set('pageSize', '20');
+  }
+  if (id === 'articles-export') {
+    params.set('format', 'bibtex');
+    params.set('q', article?.fields?.DOI || 'DOI_VALUE');
+  }
+  if (id === 'by-key-export') params.set('format', 'ris');
+  if (id.startsWith('by-doi')) params.set('doi', item?.fields?.DOI || 'DOI_VALUE');
+  if (['search', 'authors'].includes(id)) params.set('q', author?.lastName || 'AUTHOR_NAME');
+  if (['facets', 'stats-timeline'].includes(id) && journal) params.set('journal', journal);
+  if (id === 'by-key' || id === 'by-doi') params.set('resources', '1');
+  const url = `${base}${path}${params.size ? `?${params}` : ''}`;
+  return {
+    text: `curl ${id === 'articles-export' ? '-OJ ' : ''}"${url}"`,
+    template: /ITEM_KEY|AUTHOR_ID|AUTHOR_NAME|DOI_VALUE/.test(url),
+  };
+}
+
 export function OpenApiDocsPage() {
   const { t } = useTranslation(['docs', 'common']);
   const [base, setBase] = useState('');
+  const { scope, journals } = useScope();
+  const code = scope.code === 'maintenance' ? 'all' : scope.code;
+  const samples = useAsync(
+    (signal) => examples(code, scope.version, signal),
+    [code, scope.version],
+  );
+  const journal = samples.data?.article?.resources?.journal || journals[0]?.name;
+  const commands = ENDPOINTS.map((ep) => ({
+    ...ep,
+    ...exampleCommand(ep, base, code, journal, samples.data),
+  }));
 
   useEffect(() => {
     setBase(window.location.origin);
@@ -229,6 +379,7 @@ export function OpenApiDocsPage() {
     () => [
       { param: 'scope', descKey: 'filterScope' },
       { param: 'resources', descKey: 'filterResources' },
+      { param: 'hasPdf / hasFullText / yearStatus', descKey: 'filterAvailability' },
       { param: 'journal', descKey: 'filterJournal' },
       { param: 'journals', descKey: 'filterJournals' },
       { param: 'year', descKey: 'filterYear' },
@@ -239,7 +390,7 @@ export function OpenApiDocsPage() {
   );
 
   const handleCopyCurl = async (curl) => {
-    const text = curl.replaceAll('$BASE', base);
+    const text = curl;
     try {
       await copyText(text);
       toast.success(t('api.copiedCurl'));
@@ -251,7 +402,7 @@ export function OpenApiDocsPage() {
   return (
     <div className="page page-stack docs-page">
       <DocsNavigation />
-      <div className="page-stack doc-content" id="api-intro">
+      <div className="page-stack doc-content" id="api-intro" tabIndex={-1}>
         <PageHeader
           eyebrow={t('common:nav.openApi')}
           title={t('api.answerHeading')}
@@ -275,7 +426,7 @@ export function OpenApiDocsPage() {
         </section>
 
         <section className="doc-section">
-          <h2 id="api-filters" className="section-heading">
+          <h2 tabIndex={-1} id="api-filters" className="section-heading">
             {t('api.filterTitle')}
           </h2>
           <p className="doc-markdown">{t('api.filterApplies')}</p>
@@ -296,38 +447,58 @@ export function OpenApiDocsPage() {
             </tbody>
           </DataGrid>
           <CodeBlock>
-            {`${base}/api/open/v1/articles?yearFrom=2018&yearTo=2022&journals=${encodeURIComponent('MIS Quarterly,Information Systems Research')}`}
+            {`${base}/api/open/v1/articles?${new URLSearchParams({
+              scope: code,
+              journals: journals
+                .slice(0, 2)
+                .map((j) => j.name)
+                .join(','),
+            })}`}
           </CodeBlock>
         </section>
 
         <section className="doc-section">
-          <h2 id="api-endpoints" className="section-heading">
+          <h2 tabIndex={-1} id="api-endpoints" className="section-heading">
             {t('api.endpointsTitle')}
           </h2>
+          {(samples.error || samples.data?.incomplete) && (
+            <InlineAction onClick={samples.refresh}>{t('common:retry')}</InlineAction>
+          )}
           <div className="doc-endpoint-list">
-            {ENDPOINTS.map((ep) => (
-              <article key={ep.id} id={'endpoint-' + ep.id} className="doc-endpoint">
+            {commands.map((ep) => (
+              <article tabIndex={-1} key={ep.id} id={'endpoint-' + ep.id} className="doc-endpoint">
                 <div className="doc-endpoint-head">
                   <Status variant="success">{ep.method}</Status>
                   <code className="doc-path">{ep.path}</code>
                 </div>
                 <p className="doc-description">{t(`api.endpoints.${ep.endpointKey}`)}</p>
-                {ep.query && (
+                {!['scopes', 'skill'].includes(ep.id) && (
                   <p className="muted text-[11px]">
                     {t('api.queryLabel')}
-                    <code className="font-mono">{ep.query}</code>
+                    <code className="font-mono">
+                      {[
+                        'scope',
+                        ep.query || (['by-doi', 'by-key'].includes(ep.id) ? 'resources' : ''),
+                      ]
+                        .filter(Boolean)
+                        .join(', ')}
+                    </code>
                   </p>
                 )}
+                {ep.template && !samples.loading && (
+                  <p className="group-summary">{t('api.replaceExample')}</p>
+                )}
                 <div className="doc-command-row">
-                  <CodeBlock>{ep.curl.replaceAll('$BASE', base)}</CodeBlock>
-                  <Action
-                    size="sm"
-                    icon={<Copy />}
-                    className="shrink-0"
-                    onClick={() => handleCopyCurl(ep.curl)}
+                  <CodeBlock>{ep.text}</CodeBlock>
+                  <InlineAction
+                    className="doc-copy"
+                    disabled={!base || (ep.template && samples.loading)}
+                    onClick={() => handleCopyCurl(ep.text)}
                     title={t('api.copyCurl')}
-                    aria-label={t('api.copyCurl')}
-                  />
+                    aria-label={`${t('api.copyCurl')} ${ep.path}`}
+                  >
+                    <Copy size={16} />
+                  </InlineAction>
                 </div>
               </article>
             ))}

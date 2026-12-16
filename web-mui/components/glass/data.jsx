@@ -3,7 +3,7 @@
 import { AlertCircle, CheckCircle2, FileSearch, Info, TriangleAlert } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { cn } from '@/lib/utils';
-import { Action, Spinner } from './actions';
+import { Action, Spinner } from './buttons';
 import { GlassCard } from '../liquid-glass/glass-card';
 import { GlassLayer } from '../liquid-glass/glass-layer';
 import { labelOptics, overlayGlass, selectionOptics } from './materials';
@@ -74,8 +74,7 @@ export function Metric({ label, icon, value, valueTitle, mono, sub, tone, classN
 
 export function Status({ variant, children, className }) {
   return (
-    <span data-glass-host="" className={cn('status inline-flex', className)} data-tone={variant}>
-      <TintLayer />
+    <span className={cn('status inline-flex', className)} data-tone={variant}>
       {children}
     </span>
   );
@@ -102,9 +101,7 @@ export function CoverageBar({ value }) {
   const percent = Math.max(0, Math.min(Number(value) || 0, 100));
   return (
     <span aria-hidden className="coverage-bar">
-      <span data-glass-host="" style={{ width: `${percent}%` }}>
-        <TintLayer />
-      </span>
+      <span style={{ width: `${percent}%` }} />
     </span>
   );
 }

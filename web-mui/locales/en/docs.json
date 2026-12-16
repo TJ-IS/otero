@@ -44,13 +44,15 @@
       "itemPdf": "Relative and absolute PDF URLs by item key",
       "itemStructure": "Structured full text: outline, figures, equations, references, footnotes",
       "itemExport": "Export a single item as BibTeX or RIS",
-      "statsOverview": "Scope-specific overview of articles, authors, DOI, PDF, and full-text coverage",
-      "statsTimeline": "Article counts by publication year; supports query and shared filters",
+      "statsOverview": "Totals for articles, authors, DOI, PDF and parsed text. resourceCounts groups items by PDF and full-text availability.",
+      "statsTimeline": "Annual counts for all recognized years, with missingYear and invalidYear reported separately.",
       "skill": "Agent Skill source (curl / copy to install)",
       "scopes": "Available journal lists, active editions, members and default scope"
     },
     "filterScope": "Defaults to ais. Choose utd24, ft50 or all for the deduplicated union. Current editions apply to all publication years.",
-    "filterResources": "Set to 1 to include resources with the canonical journal name and pdf and fullText availability on metadata records."
+    "filterResources": "Set to 1 to include resources with the canonical journal name and pdf and fullText availability on metadata records.",
+    "filterAvailability": "On /articles, set hasPdf and hasFullText independently to 1 or 0. Use yearStatus=missing or invalid to find missing or unrecognized dates.",
+    "replaceExample": "Replace the uppercase placeholder with a matching value from this scope."
   },
   "agents": {
     "answerHeading": "How do agents use Otero?",
@@ -67,6 +69,7 @@
     "rawFile": "Raw file",
     "loading": "Loading…",
     "empty": "(empty)",
-    "loadFailed": "Failed to load SKILL.md: {{message}}"
+    "loadFailed": "Failed to load SKILL.md: {{message}}",
+    "unavailable": "Unable to load SKILL.md"
   }
 }

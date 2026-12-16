@@ -5,25 +5,25 @@ import { Action } from '@/components/glass/actions';
 import { Link } from '@/lib/router';
 import { BookOpen } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
-import { api } from '@/api/client';
+import { useMemo } from 'react';
 import { scopeLabel } from '@/lib/scope';
-import { useAsync } from '@/hooks/useAsync';
+import { useStats, StatsRefresh } from './dashboard/stats';
 import { usePageMeta } from '@/hooks/usePageMeta';
 import { journalsJsonLd } from '@/lib/seo';
 import { useScope } from './scope-provider';
 import { PageActions } from './page-actions';
 import { JournalShelf } from './JournalShelf';
 
-async function loadJournalCounts(signal) {
-  const journals = await api.listJournals({ signal });
-  return new Map(journals.map((journal) => [journal.name, journal.itemCount]));
-}
-
 export function JournalsPage() {
   const { t } = useTranslation(['journals', 'common']);
   const { scope, journals } = useScope();
   const label = scopeLabel(scope, t);
-  const { data, loading, error, refresh } = useAsync(loadJournalCounts, []);
+  const stats = useStats('/api/journals');
+  const { loading, error, refresh } = stats;
+  const data = useMemo(
+    () => new Map(stats.data?.journals?.map((j) => [j.name, j.itemCount])),
+    [stats.data],
+  );
 
   usePageMeta({
     title: t('common:seo.journalsTitle'),
@@ -45,6 +45,7 @@ export function JournalsPage() {
       <header className="journals-header">
         <h1>{t('common:nav.journals')}</h1>
         <p>{t('collection', { scope: label, count: journals.length })}</p>
+        <StatsRefresh queries={[stats]} />
       </header>
       {loading && <Progress />}
       {error && !loading && (

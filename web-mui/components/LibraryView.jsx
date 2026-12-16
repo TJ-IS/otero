@@ -10,7 +10,7 @@ import {
   GlassDialogFooter,
 } from '@/components/liquid-glass/glass-dialog';
 import { toast } from '@/components/liquid-glass/glass-toast';
-import { useState, useCallback, useRef, useEffect } from 'react';
+import { useState, useCallback, useRef, useEffect, useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useSearchParams } from '@/lib/router';
 import { api } from '@/api/client';
@@ -22,7 +22,6 @@ import { ItemDetail } from '@/components/ItemDetail';
 import { LibraryToolbar } from '@/components/LibraryToolbar';
 import { LibraryWorkbench } from '@/components/LibraryWorkbench';
 import { ArticleInspector } from '@/components/ArticleInspector';
-import { ITEM_TYPE_LABELS } from '@/lib/items';
 import { useAuth } from '@/contexts/AuthContext';
 import { useBrowseReturn } from './browse-history';
 import { useScope } from './scope-provider';
@@ -52,15 +51,30 @@ export function LibraryView() {
     jsonLd: websiteJsonLd(),
   });
 
-  const [filter, setFilter] = useState(() => ({
-    type: searchParams.get('type') || null,
-    journal: searchParams.get('journal') || null,
-    collection: searchParams.get('collection') || null,
-    search: searchParams.get('search') || null,
-    year: parseYearParam(searchParams.get('year')),
-  }));
-  const initialItemKey = point?.key || searchParams.get('item');
+  const filter = useMemo(() => {
+    const options = {};
+    for (const field of ['hasPdf', 'hasFullText']) {
+      const value = searchParams.get(field);
+      options[field] = ['true', '1'].includes(value)
+        ? '1'
+        : ['false', '0'].includes(value)
+          ? '0'
+          : null;
+    }
+    const status = searchParams.get('yearStatus');
+    return {
+      ...options,
+      yearStatus: ['missing', 'invalid'].includes(status) ? status : null,
+      type: searchParams.get('type') || null,
+      journal: searchParams.get('journal') || null,
+      collection: searchParams.get('collection') || null,
+      search: searchParams.get('search') || null,
+      year: parseYearParam(searchParams.get('year')),
+    };
+  }, [searchParams]);
+  const initialItemKey = searchParams.get('item') || point?.key;
   const requestedItemKey = /^[a-z0-9]{8}$/i.test(initialItemKey || '') ? initialItemKey : null;
+  const previousItem = useRef(requestedItemKey);
   const [selectedKey, setSelectedKey] = useState(requestedItemKey);
   const [itemsVersion, setItemsVersion] = useState(0);
   const [journalsVersion, setJournalsVersion] = useState(0);
@@ -95,21 +109,12 @@ export function LibraryView() {
   const refreshSidebar = useCallback(() => setJournalsVersion((version) => version + 1), []);
 
   useEffect(() => {
-    const urlYear = parseYearParam(searchParams.get('year'));
-    const journal = searchParams.get('journal') || null;
-    const search = searchParams.get('search') || null;
-    const collection = searchParams.get('collection') || null;
-    const type = searchParams.get('type') || null;
-    setFilter((previous) =>
-      previous.year === urlYear &&
-      previous.journal === journal &&
-      previous.search === search &&
-      previous.collection === collection &&
-      previous.type === type
-        ? previous
-        : { ...previous, year: urlYear, journal, search, collection, type },
-    );
-  }, [searchParams]);
+    if (editingDraft.current || previousItem.current === requestedItemKey) return;
+    previousItem.current = requestedItemKey;
+    setSelectedKey(requestedItemKey);
+    setDetailOpen(Boolean(requestedItemKey));
+    shouldPreview.current = !requestedItemKey;
+  }, [requestedItemKey]);
 
   const onFilterChange = useCallback(
     (next) => {
@@ -120,10 +125,9 @@ export function LibraryView() {
       }
       shouldPreview.current = true;
       document.getElementById('library-items')?.scrollTo(0, 0);
-      setFilter((previous) => ({ ...previous, ...next }));
       const nextParams = new URLSearchParams(searchParams);
       nextParams.delete('item');
-      for (const field of ['year', 'journal', 'search', 'collection', 'type']) {
+      for (const field of Object.keys(filter)) {
         if (field in next) {
           if (next[field]) nextParams.set(field, next[field]);
           else nextParams.delete(field);
@@ -142,6 +146,8 @@ export function LibraryView() {
   );
 
   const selectItem = useCallback((key) => {
+    previousItem.current = key;
+    shouldPreview.current = false;
     setSelectedKey(key);
     setDetailOpen(Boolean(key));
     const url = new URL(window.location.href);
@@ -157,7 +163,12 @@ export function LibraryView() {
         {
           id: toastId,
           description: t('import.type', {
-            type: ITEM_TYPE_LABELS[result.parent?.itemType] || result.parent?.itemType || '—',
+            type:
+              t(`item:type.${result.parent?.itemType}`, {
+                defaultValue: result.parent?.itemType,
+              }) ||
+              result.parent?.itemType ||
+              '—',
           }),
         },
       );
@@ -275,6 +286,7 @@ export function LibraryView() {
             />
           ) : (
             <LibraryList
+              point={point}
               filter={filter}
               version={itemsVersion}
               restore={point?.results}

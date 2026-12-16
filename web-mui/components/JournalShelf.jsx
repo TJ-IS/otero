@@ -1,3 +1,4 @@
+import { InlineAction } from './glass/toolbar';
 import { ArrowUpRight, BookOpen, Ellipsis } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { useScope } from './scope-provider';
@@ -18,8 +19,10 @@ function JournalMenu({ journal }) {
   const { t } = useTranslation('journals');
   return (
     <GlassMenu tempo="quick">
-      <GlassMenuTrigger className="journal-menu" aria-label={t('more', { name: journal.abbr })}>
-        <Ellipsis aria-hidden />
+      <GlassMenuTrigger asChild>
+        <InlineAction className="journal-menu" aria-label={t('more', { name: journal.abbr })}>
+          <Ellipsis size={18} aria-hidden />
+        </InlineAction>
       </GlassMenuTrigger>
       <GlassMenuContent className="journal-options" align="end">
         <GlassMenuItem render={<Link to={journalPath(journal)} prefetch={false} />}>

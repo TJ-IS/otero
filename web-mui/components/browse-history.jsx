@@ -24,13 +24,20 @@ export function useBrowseHistory() {
   return useContext(BrowseHistory);
 }
 
+export function workspaceScroller() {
+  return (
+    (window.matchMedia('(max-width: 767px)').matches &&
+      document.querySelector('.workspace[data-reader="false"] .workspace-body')) ||
+    document.scrollingElement
+  );
+}
+
 function scrollContainer() {
+  const scroller = workspaceScroller();
   return (
     document.querySelector('[data-table-scroll]') ||
     document.querySelector('.library-results, .search-body') ||
-    (window.matchMedia('(max-width: 767px)').matches &&
-      document.querySelector('.workspace-body')) ||
-    null
+    (scroller === document.scrollingElement ? null : scroller)
   );
 }
 

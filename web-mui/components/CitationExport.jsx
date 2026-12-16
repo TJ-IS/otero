@@ -11,11 +11,11 @@ import { toast } from './liquid-glass/glass-toast';
 import { Action, PanelDialog } from './glass/actions';
 import { ErrorState, Progress } from './glass/data';
 
-function CitationText({ itemKey, format }) {
+function CitationText({ itemKey, format, scope }) {
   const { t } = useTranslation(['item', 'common']);
   const { data, error, loading, refresh } = useAsync(
-    () => api.fetchItemExport(itemKey, format),
-    [itemKey, format],
+    (signal) => api.fetchItemExport(itemKey, format, { signal, scope }),
+    [itemKey, format, scope],
   );
   async function copy() {
     try {
@@ -48,7 +48,7 @@ function CitationText({ itemKey, format }) {
   );
 }
 
-export function CitationExport({ itemKey, format, onChange }) {
+export function CitationExport({ itemKey, format, onChange, scope }) {
   const { t } = useTranslation('common');
   return (
     <GlassDialog
@@ -71,7 +71,14 @@ export function CitationExport({ itemKey, format, onChange }) {
             ]}
           />
         </header>
-        {format && <CitationText key={`${itemKey}-${format}`} itemKey={itemKey} format={format} />}
+        {format && (
+          <CitationText
+            scope={scope}
+            key={`${itemKey}-${format}`}
+            itemKey={itemKey}
+            format={format}
+          />
+        )}
       </PanelDialog>
     </GlassDialog>
   );

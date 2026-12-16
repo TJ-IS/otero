@@ -21,9 +21,11 @@ type YearCount struct {
 
 // JournalYears is one row of /api/stats/journals.
 type JournalYears struct {
-	Name      string      `json:"name"`
-	ItemCount int         `json:"itemCount"`
-	Years     []YearCount `json:"years"`
+	WithPDF      int         `json:"withPdf"`
+	WithFullText int         `json:"withFullText"`
+	Name         string      `json:"name"`
+	ItemCount    int         `json:"itemCount"`
+	Years        []YearCount `json:"years"`
 }
 
 // IngestionActivity is one hour bucket of /api/stats/ingestion.
@@ -33,7 +35,7 @@ type IngestionActivity struct {
 	Completed int    `json:"completed"`
 }
 
-var plausibleYear = regexp.MustCompile(`\b(1[5-9]|20)[0-9]{2}\b`)
+var plausibleYear = regexp.MustCompile(`(1[5-9]|20)[0-9]{2}`)
 
 func extractYear(value string) *int {
 	m := plausibleYear.FindString(value)
@@ -42,94 +44,42 @@ func extractYear(value string) *int {
 	}
 	year, _ := strconv.Atoi(m)
 	max := time.Now().Year() + 1
-	if year < 1990 || year > max {
+	if year < 1500 || year > max {
 		return nil
 	}
 	return &year
 }
 
-// GetPublicationYearHistogram ports getPublicationYearHistogram().
-func (s *Store) GetPublicationYearHistogram(ctx context.Context) ([]YearCount, error) {
-	ids, err := s.LoadSchemaIDs(ctx)
-	if err != nil {
-		return nil, err
-	}
-	if ids.Date == 0 {
-		return []YearCount{}, nil
-	}
+func (s *Store) GetPublicationYearHistogram(ctx context.Context) (*Timeline, error) {
 	p := &queryParams{}
-	var where []string
-	where = append(where, fmt.Sprintf(`d."fieldID" = %s`, p.add(ids.Date)))
-	where = append(where, visiblePredicate(ctx, p))
-	rows, err := s.pool.Query(ctx, fmt.Sprintf(`
-      SELECT v.value
-      FROM "itemData" d
-      JOIN "itemDataValues" v ON v."valueID" = d."valueID"
-      JOIN items i ON i."itemID" = d."itemID"
-      WHERE %s`, strings.Join(where, " AND ")), p.values...)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	counts := map[int]int{}
-	for rows.Next() {
-		var value string
-		if err := rows.Scan(&value); err != nil {
-			return nil, err
-		}
-		if year := extractYear(value); year != nil {
-			counts[*year]++
-		}
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	years := make([]int, 0, len(counts))
-	for year := range counts {
-		years = append(years, year)
-	}
-	sort.Ints(years)
-	out := make([]YearCount, 0, len(years))
-	for _, year := range years {
-		out = append(out, YearCount{Year: year, Count: counts[year]})
-	}
-	return out, nil
+	return s.timeline(ctx, visiblePredicate(ctx, p), p)
 }
 
 // GetJournalBreakdown ports getJournalBreakdown().
 func (s *Store) GetJournalBreakdown(ctx context.Context) ([]JournalYears, error) {
-	journals, err := s.ListJournals(ctx)
-	if err != nil {
-		return nil, err
-	}
+	scope := CurrentScope(ctx)
 	p := &queryParams{}
-	rows, err := s.pool.Query(ctx, `SELECT coalesce(j.title,''),substring(v.value from '(1[5-9][0-9]{2}|20[0-9]{2})'),count(*)::int
-      FROM items i LEFT JOIN journals j USING(journal_id)
-      JOIN "itemData" d USING("itemID") JOIN fields f USING("fieldID") JOIN "itemDataValues" v USING("valueID")
-      WHERE f."fieldName"='date' AND `+visiblePredicate(ctx, p)+` GROUP BY 1,2 ORDER BY 2`, p.values...)
+	sql := strings.NewReplacer("/*visible*/", visiblePredicate(ctx, p), "/*pdf*/", pdfPredicate, "/*year*/", publicationYearSQL).Replace(journalYearsSQL)
+	rows, err := s.pool.Query(ctx, sql, p.values...)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	out := make([]JournalYears, len(journals))
-	index := map[string]int{}
-	for i, j := range journals {
-		out[i] = JournalYears{Name: j.Name, ItemCount: j.ItemCount, Years: []YearCount{}}
-		index[j.Name] = i
+	names := scope.Names()
+	if scope.Maintenance() {
+		names = append(names, Unfiled)
+	}
+	out := make([]JournalYears, len(names))
+	index := make(map[string]int, len(names))
+	for i, name := range names {
+		out[i] = JournalYears{Name: name, Years: []YearCount{}}
+		index[name] = i
 	}
 	for rows.Next() {
 		var title string
-		var raw *string
-		var count int
-		if err := rows.Scan(&title, &raw, &count); err != nil {
+		var year, count, pdf, parsed int
+		if err := rows.Scan(&title, &year, &count, &pdf, &parsed); err != nil {
 			return nil, err
-		}
-		if raw == nil {
-			continue
-		}
-		year := extractYear(*raw)
-		if year == nil {
-			continue
 		}
 		pos, ok := index[title]
 		if !ok {
@@ -138,11 +88,18 @@ func (s *Store) GetJournalBreakdown(ctx context.Context) ([]JournalYears, error)
 		if !ok {
 			continue
 		}
-		years := out[pos].Years
-		if len(years) > 0 && years[len(years)-1].Year == *year {
-			years[len(years)-1].Count += count
+		journal := &out[pos]
+		journal.ItemCount += count
+		journal.WithPDF += pdf
+		journal.WithFullText += parsed
+		if year <= 0 {
+			continue
+		}
+		last := len(journal.Years) - 1
+		if last >= 0 && journal.Years[last].Year == year {
+			journal.Years[last].Count += count
 		} else {
-			out[pos].Years = append(years, YearCount{Year: *year, Count: count})
+			journal.Years = append(journal.Years, YearCount{Year: year, Count: count})
 		}
 	}
 	return out, rows.Err()
@@ -240,9 +197,13 @@ func (scope *Scope) targetPath() string {
 	return ""
 }
 
-func (scope *Scope) HasTargets() bool {
-	file, err := os.Stat(scope.targetPath())
-	return err == nil && file.Mode().IsRegular() && file.Size() > 0
+func (scope *Scope) TargetVersion() string {
+	path := scope.targetPath()
+	file, err := os.Stat(path)
+	if err != nil || !file.Mode().IsRegular() || file.Size() == 0 {
+		return ""
+	}
+	return fmt.Sprintf("%s:%d:%d", path, file.ModTime().UnixNano(), file.Size())
 }
 
 func targetDoiPath() string {
@@ -264,10 +225,10 @@ func targetDoiPath() string {
 	return "target_dois.txt"
 }
 
-func targetDoiKeys(ctx context.Context) []string {
-	raw, err := os.ReadFile(CurrentScope(ctx).targetPath())
+func targetDoiKeys(path string) ([]string, error) {
+	raw, err := os.ReadFile(path)
 	if err != nil {
-		return nil
+		return nil, err
 	}
 	var targetDois []string
 	seen := map[string]bool{}
@@ -279,7 +240,7 @@ func targetDoiKeys(ctx context.Context) []string {
 		seen[key] = true
 		targetDois = append(targetDois, key)
 	}
-	return targetDois
+	return targetDois, nil
 }
 
 func doiCompareKey(doi string) string {
@@ -294,46 +255,6 @@ type DoiCoverage struct {
 	TargetOnly     int     `json:"targetOnly"`
 	CollectedOnly  int     `json:"collectedOnly"`
 	CoveragePct    float64 `json:"coveragePct"`
-}
-
-func (s *Store) collectedDoiKeys(ctx context.Context) (map[string]bool, error) {
-	dois, err := s.AllItemDois(ctx)
-	if err != nil {
-		return nil, err
-	}
-	keys := map[string]bool{}
-	for _, doi := range dois {
-		if key := doiCompareKey(doi); key != "" {
-			keys[key] = true
-		}
-	}
-	return keys, nil
-}
-
-// GetDoiCoverageStats ports getDoiCoverageStats().
-func (s *Store) GetDoiCoverageStats(ctx context.Context) (*DoiCoverage, error) {
-	targets := targetDoiKeys(ctx)
-	collected, err := s.collectedDoiKeys(ctx)
-	if err != nil {
-		return nil, err
-	}
-	intersection := 0
-	for _, key := range targets {
-		if collected[key] {
-			intersection++
-		}
-	}
-	targetTotal := len(targets)
-	collectedTotal := len(collected)
-	pct := 0.0
-	if targetTotal > 0 {
-		pct = math.Round(float64(intersection)/float64(targetTotal)*1000) / 10
-	}
-	return &DoiCoverage{
-		TargetTotal: targetTotal, CollectedTotal: collectedTotal, Intersection: intersection,
-		TargetOnly: targetTotal - intersection, CollectedOnly: collectedTotal - intersection,
-		CoveragePct: pct,
-	}, nil
 }
 
 type libraryDoiMeta struct {
@@ -447,7 +368,7 @@ func inferYearFromDoi(doi string) *int {
 	for _, re := range doiYearPatterns {
 		if match := re.FindStringSubmatch(d); len(match) > 1 {
 			year, _ := strconv.Atoi(match[1])
-			if year >= 1990 && year <= max {
+			if year >= 1500 && year <= max {
 				return &year
 			}
 		}
@@ -488,13 +409,35 @@ func coveragePct(collected, target int) float64 {
 	return math.Round(float64(collected)/float64(target)*1000) / 10
 }
 
-// GetDoiCoverageBreakdown ports getDoiCoverageBreakdown().
-func (s *Store) GetDoiCoverageBreakdown(ctx context.Context) (*DoiCoverageBreakdown, error) {
+type missingDoi struct {
+	doi, journal string
+	year         *int
+}
+
+// DoiReport keeps all three coverage views on the same library and target snapshot.
+type DoiReport struct {
+	Coverage  DoiCoverage
+	Breakdown DoiCoverageBreakdown
+	missing   []missingDoi
+}
+
+func (s *Store) GetDoiReport(ctx context.Context) (*DoiReport, error) {
+	targets, err := targetDoiKeys(CurrentScope(ctx).targetPath())
+	if err != nil {
+		return nil, err
+	}
 	library, err := s.libraryDoiMeta(ctx)
 	if err != nil {
 		return nil, err
 	}
-	targets := targetDoiKeys(ctx)
+	return buildDoiReport(ctx, targets, library), nil
+}
+
+func (report *DoiReport) Cacheable() bool { return len(report.missing) <= 200000 }
+
+func buildDoiReport(ctx context.Context, targets []string, library map[string]libraryDoiMeta) *DoiReport {
+	report := &DoiReport{}
+	sort.Strings(targets)
 	byJournal := map[string]*CoverageJournal{}
 	yearMaps := map[string]map[int]*CoverageYear{}
 	for _, name := range CurrentScope(ctx).Names() {
@@ -553,6 +496,7 @@ func (s *Store) GetDoiCoverageBreakdown(ctx context.Context) (*DoiCoverageBreakd
 			bucket.Collected++
 			bump(ymap, year, "collected")
 		} else {
+			report.missing = append(report.missing, missingDoi{key, bucket.Name, year})
 			bucket.Missing++
 			bump(ymap, year, "missing")
 		}
@@ -579,7 +523,13 @@ func (s *Store) GetDoiCoverageBreakdown(ctx context.Context) (*DoiCoverageBreakd
 	if unattributed.Target > 0 {
 		out.Unattributed = unattributed
 	}
-	return out, nil
+	report.Breakdown = *out
+	report.Coverage = DoiCoverage{
+		TargetTotal: len(targets), CollectedTotal: len(library), Intersection: collectedTotal,
+		TargetOnly: len(report.missing), CollectedOnly: len(library) - collectedTotal,
+		CoveragePct: coveragePct(collectedTotal, len(targets)),
+	}
+	return report
 }
 
 // MissingDois is /api/stats/doi-coverage/missing.
@@ -590,12 +540,9 @@ type MissingDois struct {
 	Year    *int     `json:"year"`
 }
 
-// GetMissingTargetDois ports getMissingTargetDois().
-func (s *Store) GetMissingTargetDois(ctx context.Context, journal string, yearRaw string) (*MissingDois, error) {
-	library, err := s.libraryDoiMeta(ctx)
-	if err != nil {
-		return nil, err
-	}
+// Missing returns a fresh page. Count the remaining matches without copying their strings.
+func (report *DoiReport) Missing(journal, yearRaw, query string, offset, limit int) *MissingDois {
+	needle := strings.ToLower(strings.TrimSpace(query))
 	var year *int
 	if yearRaw != "" {
 		if parsed, err := strconv.ParseFloat(yearRaw, 64); err == nil && !math.IsNaN(parsed) {
@@ -608,29 +555,20 @@ func (s *Store) GetMissingTargetDois(ctx context.Context, journal string, yearRa
 		out.Journal = &journal
 	}
 	out.Year = year
-	for _, key := range targetDoiKeys(ctx) {
-		if library[key].Journal != "" {
+	for _, row := range report.missing {
+		if journal != "" && row.journal != journal {
 			continue
 		}
-		inferredJournal := inferJournalFromDoi(key)
-		if journal != "" {
-			if journal == "未识别" {
-				if inferredJournal != "" {
-					continue
-				}
-			} else if inferredJournal != journal {
-				continue
-			}
+		if year != nil && (row.year == nil || *row.year != *year) {
+			continue
 		}
-		inferredYear := inferYearFromDoi(key)
-		if year != nil {
-			if inferredYear == nil || *inferredYear != *year {
-				continue
-			}
+		if !strings.Contains(row.doi, needle) {
+			continue
 		}
-		out.DOIs = append(out.DOIs, key)
+		if out.Total >= offset && (limit == 0 || len(out.DOIs) < limit) {
+			out.DOIs = append(out.DOIs, row.doi)
+		}
+		out.Total++
 	}
-	sort.Strings(out.DOIs)
-	out.Total = len(out.DOIs)
-	return out, nil
+	return out
 }

@@ -141,5 +141,23 @@
     "chooseCollection": "选择集合",
     "noCollections": "请先在文献库工具栏新建集合。",
     "add": "加入"
+  },
+  "resources": {
+    "hasPdf": {
+      "label": "PDF 状态",
+      "1": "有 PDF",
+      "0": "缺少 PDF"
+    },
+    "hasFullText": {
+      "label": "解析状态",
+      "1": "已解析",
+      "0": "未解析"
+    },
+    "yearStatus": {
+      "label": "日期状态",
+      "missing": "日期缺失",
+      "invalid": "年份异常"
+    },
+    "any": "不限"
   }
 }

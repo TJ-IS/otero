@@ -62,7 +62,10 @@ function DuplicateGroup({ label, count, keys, dates, titles, onSelectItem }) {
 
 function AllDuplicates({ onSelectItem, version }) {
   const { t } = useTranslation('admin');
-  const { data, error, loading, refresh } = useAsync(() => api.getAdminDuplicates(), [version]);
+  const { data, error, loading, refresh } = useAsync(
+    (signal) => api.getAdminDuplicates({ signal }),
+    [version],
+  );
 
   if (loading && !data) {
     return <Progress label={t('duplicates.scanning')} />;
@@ -145,22 +148,22 @@ function AllDuplicates({ onSelectItem, version }) {
 function DuplicateSearch({ onSelectItem }) {
   const { t } = useTranslation('admin');
   const [form, setForm] = useState({ doi: '', title: '', author: '' });
-  const [result, setResult] = useState(null);
-  const [loading, setLoading] = useState(false);
-  const [err, setErr] = useState(null);
-
-  async function onSearch(e) {
-    e.preventDefault();
-    if (!form.doi && !form.title && !form.author) return;
-    setLoading(true);
-    setErr(null);
-    try {
-      setResult(await api.checkAdminDuplicates(form));
-    } catch (e2) {
-      setErr(e2.message);
-    } finally {
-      setLoading(false);
-    }
+  const [query, setQuery] = useState(null);
+  const {
+    data: result,
+    loading,
+    error,
+    refresh,
+  } = useAsync((signal) => api.checkAdminDuplicates({ ...query, signal }), [query], {
+    enabled: Boolean(query),
+  });
+  const valid = Object.values(form).some((value) => value.trim());
+  function onSearch(event) {
+    event.preventDefault();
+    if (!valid) return;
+    setQuery(
+      Object.fromEntries(Object.entries(form).map(([field, value]) => [field, value.trim()])),
+    );
   }
 
   return (
@@ -194,11 +197,7 @@ function DuplicateSearch({ onSelectItem }) {
               onValueChange={(nextValue) => setForm({ ...form, author: nextValue })}
             />
             <div className="sm:col-span-3">
-              <Action
-                type="submit"
-                size="sm"
-                disabled={loading || (!form.doi && !form.title && !form.author)}
-              >
+              <Action type="submit" size="sm" disabled={loading || !valid}>
                 {loading ? (
                   <Loader2 className="mr-1.5 size-3.5 animate-spin" />
                 ) : (
@@ -211,9 +210,9 @@ function DuplicateSearch({ onSelectItem }) {
         </div>
       </DataPanel>
 
-      {err && <ErrorState className="py-8" message={err} />}
+      {error && <ErrorState className="py-8" message={error.message} onRetry={refresh} />}
 
-      {result && <SearchResult result={result} onSelectItem={onSelectItem} />}
+      {result && !error && !loading && <SearchResult result={result} onSelectItem={onSelectItem} />}
     </div>
   );
 }
@@ -375,7 +374,7 @@ export function DuplicatesPanel() {
             )}
             {section === 'search' && (
               <section className="mt-4">
-                <DuplicateSearch onSelectItem={selectItem} />
+                <DuplicateSearch key={duplicatesVersion} onSelectItem={selectItem} />
               </section>
             )}
           </div>
@@ -385,6 +384,7 @@ export function DuplicatesPanel() {
       <ArticleInspector open={!!selectedKey} onClose={closeDetail}>
         {selectedKey ? (
           <ItemDetail
+            scope="all"
             key={selectedKey}
             itemKey={selectedKey}
             onDeleted={handleDeleted}

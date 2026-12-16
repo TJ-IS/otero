@@ -1,6 +1,5 @@
 // Shared helpers for displaying items.
 
-import i18n from '../i18n/index.js';
 import { JOURNAL_META } from './journal-meta.js';
 
 export const ITEM_TYPES = [
@@ -13,23 +12,6 @@ export const ITEM_TYPES = [
   'report',
   'document',
 ];
-
-export function getItemTypeLabel(type) {
-  if (!type) return '';
-  const key = `item:type.${type}`;
-  const translated = i18n.t(key);
-  return translated === key ? type : translated;
-}
-
-// Backward-compatible map: ITEM_TYPE_LABELS[type] resolves via i18n.
-export const ITEM_TYPE_LABELS = new Proxy(
-  {},
-  {
-    get(_, type) {
-      return getItemTypeLabel(type);
-    },
-  },
-);
 
 // Compatibility exports for legacy AIS callers. Live journal pickers use useScope().
 export const AIS_BASKET_JOURNALS = JOURNAL_META.map(({ name }) => name);
@@ -55,8 +37,16 @@ export function yearOf(dateStr) {
   return m ? m[0] : '';
 }
 
-export function itemTitle(item) {
-  return item?.fields?.title || i18n.t('item:untitled');
+export function isPdfAttachment(attachment) {
+  return (
+    !attachment.deleted &&
+    Boolean(attachment.path?.trim()) &&
+    (/pdf/i.test(attachment.contentType || '') || /\.pdf$/i.test(attachment.path || ''))
+  );
+}
+
+export function itemTitle(item, t) {
+  return item?.fields?.title || t('item:untitled');
 }
 
 // Compact citation-style locator: "卷(期): 页码", e.g. "12(3): 45-67".
@@ -73,7 +63,7 @@ export function volumeIssuePages(fields) {
 }
 
 // Human-readable label for the active list filter.
-export function filterTitle(filter, collections, translate = i18n.t) {
+export function filterTitle(filter, collections, translate) {
   if (!filter) return translate('item:filterLabel.all');
   if (filter.search) {
     return translate('item:filterLabel.search', { query: filter.search });

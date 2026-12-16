@@ -113,6 +113,7 @@ func finish(ctx context.Context, tx pgx.Tx, id int, b *Bundle) error {
 }
 
 func (b *Bundle) publish(ctx context.Context, db *store.Store, item store.ArchiveItem, batch string, reindex bool) error {
+	defer db.InvalidateStatistics()
 	return pgx.BeginFunc(ctx, db.Pool(), func(tx pgx.Tx) error {
 		if err := lockItem(ctx, tx, item, batch); err != nil {
 			return err

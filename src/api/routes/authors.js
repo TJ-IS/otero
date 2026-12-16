@@ -2,9 +2,10 @@ import { Router } from 'express';
 import {
   getCoauthorGraph,
   getAuthorDetail,
+  listAuthorItems,
   getAuthorAnalytics,
 } from '../../repositories/authorRepo.js';
-import { Item } from '../../models/Item.js';
+import { Items } from '../../models/Item.js';
 import { asyncHandler } from '../../utils/asyncHandler.js';
 import { journalNames, requestScope } from '../../catalog/scope.js';
 import { hideFromPublic, publicItemScope } from '../../services/itemVisibility.js';
@@ -108,10 +109,27 @@ authorsRouter.get(
     if (!Number.isInteger(creatorId)) {
       return res.status(400).json({ error: 'invalid author id' });
     }
+    if (req.query.page != null || req.query.pageSize != null) {
+      const detail = await listAuthorItems({
+        creatorId,
+        page: req.query.page,
+        pageSize: req.query.pageSize,
+        ...publicItemScope(req),
+      });
+      if (!detail) return res.status(404).json({ error: 'author not found' });
+      const { itemIds, ...page } = detail;
+      const records = await Items.loadByIds(itemIds);
+      return res.json({
+        ...page,
+        items: records
+          .filter((item) => item && !hideFromPublic(req, item))
+          .map((item) => item.toJSON()),
+      });
+    }
     const detail = await getAuthorDetail(creatorId, publicItemScope(req));
     if (!detail) return res.status(404).json({ error: 'author not found' });
 
-    const loaded = await Promise.all(detail.itemIds.map((id) => Item.loadById(id)));
+    const loaded = await Items.loadByIds(detail.itemIds);
     const items = loaded
       .filter((it) => it && !hideFromPublic(req, it))
       .map((it) => it.toJSON())

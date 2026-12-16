@@ -17,6 +17,9 @@ func (s *Server) getArticles(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	f.HasPDF = q["hasPdf"]
+	f.HasFullText = q["hasFullText"]
+	f.YearStatus = q["yearStatus"]
 	page, err := s.store.ListOpenArticles(r.Context(), store.ListItemsOptions{
 		Filters: f,
 		Search:  f.Q,

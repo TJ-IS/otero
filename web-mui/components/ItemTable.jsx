@@ -5,7 +5,7 @@ import { useTranslation } from 'react-i18next';
 import { useVirtualizer } from '@tanstack/react-virtual';
 import { cn } from '@/lib/utils';
 import { useInfiniteItems } from '@/hooks/useInfiniteItems';
-import { ITEM_TYPE_LABELS, yearOf, itemTitle, volumeIssuePages } from '@/lib/items';
+import { yearOf, itemTitle, volumeIssuePages } from '@/lib/items';
 import { highlight } from '@/lib/highlight';
 import { AuthorLinks } from '@/components/AuthorLinks';
 import {
@@ -70,6 +70,7 @@ export const ItemTable = memo(function ItemTable({
     hasMore,
     loadMore,
     refresh,
+    retry,
   } = useInfiniteItems({
     filter,
     sortField,
@@ -94,9 +95,9 @@ export const ItemTable = memo(function ItemTable({
 
   const onScroll = useCallback(() => {
     const el = scrollRef.current;
-    if (!el || !hasMore || loadingMore || loading) return;
+    if (!el || !hasMore || loadingMore || loading || error) return;
     if (el.scrollHeight - el.scrollTop - el.clientHeight < 600) loadMore();
-  }, [hasMore, loadingMore, loading, loadMore]);
+  }, [hasMore, loadingMore, loading, loadMore, error]);
 
   const toggleSort = useCallback(
     (field) => {
@@ -141,7 +142,7 @@ export const ItemTable = memo(function ItemTable({
     onStatusChange?.({ total: total || 0, loading, firstKey: sortedItems[0]?.key });
   }, [total, loading, onStatusChange, sortedItems]);
 
-  if (error) {
+  if (error && !sortedItems.length) {
     return (
       <ErrorState message={t('common:loadFailed', { message: error.message })} onRetry={refresh} />
     );
@@ -211,7 +212,7 @@ export const ItemTable = memo(function ItemTable({
             )}
             {virtualItems.map((virtualRow) => {
               const it = sortedItems[virtualRow.index];
-              const rowTitle = itemTitle(it);
+              const rowTitle = itemTitle(it, t);
               return (
                 <tr
                   key={it.key}
@@ -242,7 +243,7 @@ export const ItemTable = memo(function ItemTable({
                   <td className="w-44">
                     <Status variant="secondary">
                       {TYPE_ICONS[it.itemType]}
-                      {ITEM_TYPE_LABELS[it.itemType] || it.itemType}
+                      {t(`item:type.${it.itemType}`, { defaultValue: it.itemType }) || it.itemType}
                     </Status>
                   </td>
                 </tr>
@@ -255,6 +256,12 @@ export const ItemTable = memo(function ItemTable({
             )}
           </tbody>
         </DataGrid>
+        {error && (
+          <ErrorState
+            message={t('common:loadFailed', { message: error.message })}
+            onRetry={retry}
+          />
+        )}
       </div>
     </div>
   );

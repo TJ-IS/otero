@@ -44,6 +44,7 @@ export function ArticleBody({ fulltext, contentRef, references, onCiteJump }) {
           contentRef={contentRef}
           markdown={data.markdown}
           imagesBaseUrl={data.imagesBaseUrl}
+          resourceScope={fulltext.scope}
           references={references}
           onCiteJump={onCiteJump}
         />

@@ -136,6 +136,9 @@ export async function searchOpenArticles({ q, ...filters }) {
   const search = q != null && String(q).trim() ? String(q).trim() : undefined;
   const result = await Items.list({
     search,
+    hasPdf: filters.hasPdf,
+    hasFullText: filters.hasFullText,
+    yearStatus: filters.yearStatus,
     type: filters.type,
     journal: filters.journal,
     journals: filters.journals,
@@ -184,7 +187,7 @@ export async function getOpenAuthorItems(creatorId, filters) {
     requireDoiForArticles: true,
   });
   if (!detail) throw new OpenApiError(404, 'author not found');
-  const loaded = await Promise.all(detail.itemIds.map((id) => Item.loadById(id)));
+  const loaded = await Items.loadByIds(detail.itemIds);
   await loadResources(loaded.filter(Boolean));
   const items = loaded.filter(Boolean).map((it) => it.toJSON());
 
@@ -514,6 +517,8 @@ Use the \`key\` returned by article and search results:
 The structure response can include outline, figures, tables, equations, charts, references, footnotes, and publisher stamp.
 
 ### Statistics
+
+For \`/articles\`, use \`hasPdf\` and \`hasFullText\` independently with \`1\` or \`0\`. Use \`yearStatus=missing\` for absent dates and \`yearStatus=invalid\` for unusable dates. The overview returns \`resourceCounts\` with \`both\`, \`pdfOnly\`, \`fullTextOnly\` and \`neither\`. The timeline and facets report \`missingYear\` and \`invalidYear\` separately.
 
 \`GET ${base}/api/open/v1/stats/overview\`
 

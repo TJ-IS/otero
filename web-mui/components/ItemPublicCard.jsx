@@ -74,6 +74,7 @@ function jumpToSection(heading) {
 }
 
 export const ItemPublicCard = memo(function ItemPublicCard({
+  scope,
   item,
   fulltext,
   initialAbstractOpen,
@@ -97,7 +98,7 @@ export const ItemPublicCard = memo(function ItemPublicCard({
   if (!item) return <Progress />;
 
   const f = item.fields || {};
-  const title = itemTitle(item);
+  const title = itemTitle(item, t);
   const year = yearOf(f.date);
   const doi = (f.DOI || '').trim();
   const url = (f.url || '').trim();
@@ -244,7 +245,7 @@ export const ItemPublicCard = memo(function ItemPublicCard({
           </ToolbarGroup>
         )}
         <Action compact asChild title={t('detail.openDedicated')} className="expand-reader">
-          <Link to={`/items/${item.key}`} prefetch={false}>
+          <Link to={`/items/${item.key}${scope ? `?scope=${scope}` : ''}`} prefetch={false}>
             <Maximize2 size={16} />
           </Link>
         </Action>

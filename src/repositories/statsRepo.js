@@ -1,12 +1,18 @@
-import { query, queryOne } from '../db/connection.js';
-import { fieldIdByName, listJournals } from './itemRepo.js';
+import { overviewStats, timelineStats, journalYearsSQL } from './metrics.js';
+import { query } from '../db/connection.js';
+import { fieldIdByName } from './itemRepo.js';
 import { UNFILED } from '../services/journalWhitelist.js';
-import { journalNames, visibleCondition, requestScope } from '../catalog/scope.js';
+import {
+  journalNames,
+  journalCondition,
+  visibleCondition,
+  requestScope,
+} from '../catalog/scope.js';
 import { doiCompareKey, getTargetDoiKeys } from '../services/targetDois.js';
 import { inferJournalFromDoi, inferYearFromDoi } from '../services/targetDoiMeta.js';
 
-const YEAR_RE = /\b(1[5-9]|20)\d{2}\b/;
-const MIN_PLAUSIBLE_YEAR = 1990;
+const YEAR_RE = /(1[5-9]|20)\d{2}/;
+const MIN_PLAUSIBLE_YEAR = 1500;
 
 function extractYear(dateStr) {
   if (!dateStr) return null;
@@ -20,37 +26,13 @@ function extractYear(dateStr) {
 
 export async function getOverviewStats() {
   const params = [];
-  const extra = visibleCondition(params);
-  const row = await queryOne(
-    `
-    SELECT
-      (SELECT COUNT(*)::int
-       FROM items i
-       WHERE ${extra}) AS "totalItems",
-      (SELECT COUNT(DISTINCT ic."creatorID")::int
-       FROM "itemCreators" ic
-       JOIN items i ON i."itemID" = ic."itemID"
-       WHERE ${extra}) AS "totalCreators",
-      (SELECT COUNT(*)::int
-       FROM "itemData" d
-       JOIN fields f ON f."fieldID" = d."fieldID" AND f."fieldName" = 'DOI'
-       JOIN items i ON i."itemID" = d."itemID"
-       WHERE ${extra}) AS "withDoi",
-      (SELECT COUNT(DISTINCT ia."parentItemID")::int
-       FROM "itemAttachments" ia
-       JOIN items i ON i."itemID" = ia."parentItemID"
-       WHERE ${extra}) AS "withAttachment"
-  `,
+  const scope = requestScope();
+  const row = await overviewStats(
+    scope ? journalCondition(params) : 'TRUE',
     params,
+    !scope || scope.editor,
   );
-
-  return {
-    totalItems: row?.totalItems ?? 0,
-    totalCreators: row?.totalCreators ?? 0,
-    journalCount: journalNames().length,
-    withDoi: row?.withDoi ?? 0,
-    withAttachment: row?.withAttachment ?? 0,
-  };
+  return { ...row, journalCount: journalNames().length };
 }
 
 export async function getItemTypeDistribution() {
@@ -69,54 +51,37 @@ export async function getItemTypeDistribution() {
   );
 }
 
+export function getPublicationTimeline() {
+  const params = [];
+  return timelineStats(visibleCondition(params), params);
+}
 export async function getPublicationYearHistogram() {
-  const params = [await fieldIdByName('date')];
-  const extra = visibleCondition(params);
-  const rows = await query(
-    `
-    SELECT v.value AS date
-    FROM "itemData" d
-    JOIN "itemDataValues" v ON v."valueID" = d."valueID"
-    JOIN items i ON i."itemID" = d."itemID"
-    WHERE d."fieldID" = $1 AND ${extra}
-  `,
-    params,
-  );
-
-  const counts = new Map();
-  for (const r of rows) {
-    const year = extractYear(r.date);
-    if (year == null) continue;
-    counts.set(year, (counts.get(year) || 0) + 1);
-  }
-
-  return [...counts.entries()]
-    .sort((a, b) => a[0] - b[0])
-    .map(([year, count]) => ({ year, count }));
+  return (await getPublicationTimeline()).years;
 }
 
 export async function getJournalBreakdown() {
-  const journals = await listJournals();
+  const names = [...journalNames()];
+  if (!requestScope() || requestScope().code === 'maintenance') names.push(UNFILED);
+  const buckets = new Map(
+    names.map((name) => [name, { name, itemCount: 0, withPdf: 0, withFullText: 0, years: [] }]),
+  );
   const params = [];
   const rows = await query(
-    `SELECT j.title,v.value AS date,count(*)::int AS n
-    FROM items i LEFT JOIN journals j USING(journal_id) JOIN "itemData" d USING("itemID")
-    JOIN fields f USING("fieldID") JOIN "itemDataValues" v USING("valueID")
-    WHERE f."fieldName"='date' AND ${visibleCondition(params)} GROUP BY 1,2`,
+    journalYearsSQL.replace('/*visible*/', visibleCondition(params)),
     params,
   );
-  const counts = new Map(journals.map(({ name }) => [name, new Map()]));
-  for (const row of rows) {
-    const year = extractYear(row.date);
-    const group = counts.get(row.title) || counts.get(UNFILED);
-    if (year && group) group.set(year, (group.get(year) || 0) + row.n);
+  for (const { title, year, count, pdf, parsed } of rows) {
+    const journal = buckets.get(title) || buckets.get(UNFILED);
+    if (!journal) continue;
+    journal.itemCount += count;
+    journal.withPdf += pdf;
+    journal.withFullText += parsed;
+    if (year <= 0) continue;
+    const last = journal.years.at(-1);
+    if (last?.year === year) last.count += count;
+    else journal.years.push({ year, count });
   }
-  return journals.map((journal) => ({
-    ...journal,
-    years: [...counts.get(journal.name)]
-      .sort(([a], [b]) => a - b)
-      .map(([year, count]) => ({ year, count })),
-  }));
+  return [...buckets.values()];
 }
 
 export async function getFullTextStatusCounts() {
@@ -352,7 +317,7 @@ export async function getMissingTargetDois({ journal = null, year = null } = {})
 
     if (journal) {
       if (journal === '未识别') {
-        if (inferredJournal) continue;
+        if (journalNames().includes(inferredJournal)) continue;
       } else if (inferredJournal !== journal) {
         continue;
       }

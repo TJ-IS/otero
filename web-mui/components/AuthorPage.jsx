@@ -2,8 +2,9 @@
 
 import { GlassSymbol, Progress, EmptyState, ErrorState } from '@/components/glass/data';
 import { Action } from '@/components/glass/actions';
+import { PageButtons } from './glass/toolbar';
 import { memo } from 'react';
-import { useParams, Link } from '@/lib/router';
+import { useParams, Link, useSearchParams } from '@/lib/router';
 import { useTranslation } from 'react-i18next';
 import { ArrowLeft, FileText, UserRound } from 'lucide-react';
 import { useBrowseReturn } from './browse-history';
@@ -19,14 +20,24 @@ export const AuthorPage = memo(function AuthorPage() {
   useBrowseReturn();
   const { t } = useTranslation(['item', 'common']);
 
-  const { data, error, loading } = useAsync((signal) => api.getAuthor(id, { signal }), [id]);
+  const [params, setParams] = useSearchParams();
+  const page = Math.max(1, Number.parseInt(params.get('page'), 10) || 1);
+  const graphParams = new URLSearchParams(params);
+  graphParams.delete('page');
+  const { data, error, loading, refresh } = useAsync(
+    (signal) => api.getAuthor(id, { signal, page }),
+    [id, page],
+  );
 
   usePageMeta({
     title: data?.name
       ? t('common:seo.authorTitle', { name: data.name })
       : t('common:seo.siteTitle'),
     description: data?.name
-      ? t('common:seo.authorDescription', { name: data.name, count: data.items?.length || 0 })
+      ? t('common:seo.authorDescription', {
+          name: data.name,
+          count: data.total ?? data.items?.length ?? 0,
+        })
       : t('common:seo.siteDescription'),
     canonicalPath: id ? `/authors/${id}` : '/',
     robots: !loading && (error || !data) ? 'noindex, follow' : 'index, follow',
@@ -40,10 +51,11 @@ export const AuthorPage = memo(function AuthorPage() {
 
       {error && (
         <ErrorState
+          onRetry={refresh}
           message={t('common:loadFailed', { message: error.message })}
           action={
             <Action size="sm" asChild>
-              <Link to="/dashboard/authors">
+              <Link to={`/dashboard/authors?${graphParams}`}>
                 <ArrowLeft className="size-4" />
                 {t('page.backToGraph')}
               </Link>
@@ -61,10 +73,10 @@ export const AuthorPage = memo(function AuthorPage() {
             <PageHeader
               className="author-header"
               title={data.name}
-              description={t('page.totalPapers', { count: data.items.length })}
+              description={t('page.totalPapers', { count: data.total ?? data.items.length })}
               actions={
                 <Action size="sm" asChild>
-                  <Link to="/dashboard/authors">
+                  <Link to={`/dashboard/authors?${graphParams}`}>
                     <ArrowLeft className="size-4" />
                     {t('page.backToGraph')}
                   </Link>
@@ -80,6 +92,21 @@ export const AuthorPage = memo(function AuthorPage() {
               {data.items.map((item) => (
                 <ArticleRow key={item.key} item={item} />
               ))}
+            </div>
+          )}
+          {data.totalPages > 1 && (
+            <div className="panel-footer">
+              <PageButtons
+                label={`${page} / ${data.totalPages}`}
+                page={page}
+                totalPages={data.totalPages}
+                loading={loading}
+                onChange={(next) => {
+                  const q = new URLSearchParams(params);
+                  q.set('page', next);
+                  setParams(q, { replace: false });
+                }}
+              />
             </div>
           )}
         </>

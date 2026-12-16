@@ -7,7 +7,7 @@ import { commonT, pageMetadata } from '@/lib/page-metadata';
 
 const loadItem = cache(async (key, scope) => {
   if (scope === 'maintenance') return null;
-  return (await getOpen(itemPath(key), { scope }, { optional: true }))?.item || null;
+  return (await getOpen(itemPath(key), { scope, resources: 1 }, { optional: true }))?.item || null;
 });
 
 export async function generateMetadata({ params }) {
@@ -32,5 +32,5 @@ export default async function ItemRoute({ params }) {
   const { key } = await params;
   const item = await loadItem(key, scope);
   if (!item && !(await allowPrivateShell(scope))) notFound();
-  return <ItemPage />;
+  return <ItemPage key={key} initialItem={item} initialScope={scope} />;
 }

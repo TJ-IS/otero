@@ -5,7 +5,7 @@ import os from 'node:os';
 import { config } from '../config.js';
 import { decodeBlocks, publishExtraction, storedText } from './fulltextArchive.js';
 import { Item } from '../models/Item.js';
-import { Attachment } from '../models/Attachment.js';
+import { findPdfAttachment } from '../repositories/itemRepo.js';
 import {
   resolveStoredPath,
   storedFileExists,
@@ -73,8 +73,7 @@ export function pickContentListObjectName(names, v2 = false) {
  * lazily when we actually need the file).
  */
 async function findPdfRelPath(item) {
-  const atts = await Attachment.listByParent(item.id);
-  const pdf = atts.find((a) => (a.contentType || '').includes('pdf'));
+  const pdf = await findPdfAttachment(item.id);
   if (!pdf || !pdf.path) return null;
   const exists = await storedFileExists(pdf.path);
   return exists ? pdf.path : null;

@@ -35,6 +35,7 @@ function MarkdownHeading({ node, children, ...props }) {
 export const FulltextMarkdown = memo(function FulltextMarkdown({
   markdown,
   imagesBaseUrl,
+  resourceScope,
   className = '',
   references,
   onCiteJump,
@@ -76,7 +77,7 @@ export const FulltextMarkdown = memo(function FulltextMarkdown({
         let fullSrc = source;
         if (source?.startsWith('/api/attachments/')) {
           const url = new URL(source, 'https://otero.local');
-          url.searchParams.set('scope', scope.code);
+          url.searchParams.set('scope', resourceScope || scope.code);
           fullSrc = url.pathname + url.search + url.hash;
         }
         return (
@@ -118,7 +119,7 @@ export const FulltextMarkdown = memo(function FulltextMarkdown({
         </div>
       ),
     }),
-    [imagesBaseUrl, onCiteJump, refById, scope.code],
+    [imagesBaseUrl, onCiteJump, refById, scope.code, resourceScope],
   );
 
   return (

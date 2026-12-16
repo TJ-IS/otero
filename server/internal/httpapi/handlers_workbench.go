@@ -5,11 +5,13 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"math"
 	"net"
 	"net/http"
 	"sort"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/go-chi/chi/v5"
 
@@ -55,8 +57,8 @@ func (s *Server) registerWorkbenchRoutes(r chi.Router) {
 	r.Route("/api/stats", func(r chi.Router) {
 		r.Get("/overview", s.getInternalStatsOverview)
 		r.Get("/doi-coverage", s.getDoiCoverage)
-		r.Get("/doi-coverage/breakdown", s.getDoiCoverageBreakdown)
-		r.Get("/doi-coverage/missing", s.getMissingDois)
+		r.Get("/doi-coverage/breakdown", s.getDoiCoverage)
+		r.Get("/doi-coverage/missing", s.getDoiCoverage)
 		r.Get("/item-types", s.getInternalStatsItemTypes)
 		r.Get("/years", s.getPublicationYears)
 		r.Get("/journals", s.getStatsJournals)
@@ -223,7 +225,8 @@ func (s *Server) getInternalItemAttachments(w http.ResponseWriter, r *http.Reque
 	if info == nil || info.Address == "" {
 		visible := attachments[:0]
 		for _, attachment := range attachments {
-			if attachment.ContentType != nil && strings.Contains(strings.ToLower(*attachment.ContentType), "pdf") {
+			if (attachment.ContentType != nil && strings.Contains(strings.ToLower(*attachment.ContentType), "pdf")) ||
+				(attachment.Path != nil && strings.HasSuffix(strings.ToLower(*attachment.Path), ".pdf")) {
 				continue
 			}
 			visible = append(visible, attachment)
@@ -254,23 +257,10 @@ func (s *Server) getInternalItemPDFURL(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	attachmentKey := r.URL.Query().Get("attachment")
-	if attachmentKey != "" {
-		ok, err := s.store.AttachmentBelongsToParentPDF(r.Context(), item.ID, attachmentKey)
-		if err != nil {
-			s.writeInternal(w, err)
-			return
-		}
-		if !ok {
-			writeJSON(w, http.StatusNotFound, map[string]string{"error": "pdf not available"})
-			return
-		}
-	} else {
-		attachmentKey, err = s.store.FindPDFAttachmentByItemID(r.Context(), item.ID)
-		if err != nil {
-			s.writeInternal(w, err)
-			return
-		}
+	attachmentKey, _, err := s.store.FindPDF(r.Context(), item.ID, r.URL.Query().Get("attachment"))
+	if err != nil {
+		s.writeInternal(w, err)
+		return
 	}
 	if attachmentKey == "" {
 		writeJSON(w, http.StatusNotFound, map[string]string{"error": "pdf not available"})
@@ -559,9 +549,7 @@ func (s *Server) getPublicationYears(w http.ResponseWriter, r *http.Request) {
 		s.writeInternal(w, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, struct {
-		Years []store.YearCount `json:"years"`
-	}{years})
+	writeJSON(w, http.StatusOK, years)
 }
 
 func (s *Server) getStatsJournals(w http.ResponseWriter, r *http.Request) {
@@ -607,37 +595,60 @@ func (s *Server) getStatsIngestion(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) getDoiCoverage(w http.ResponseWriter, r *http.Request) {
-	coverage, err := s.store.GetDoiCoverageStats(r.Context())
-	if err != nil {
-		s.writeInternal(w, err)
+	query := r.URL.Query()
+	scope := store.CurrentScope(r.Context())
+	version := scope.TargetVersion()
+	if version == "" {
+		writeJSON(w, 200, map[string]bool{"configured": false})
 		return
 	}
-	writeJSON(w, http.StatusOK, coverage)
-}
-
-func (s *Server) getDoiCoverageBreakdown(w http.ResponseWriter, r *http.Request) {
-	breakdown, err := s.store.GetDoiCoverageBreakdown(r.Context())
-	if err != nil {
-		s.writeInternal(w, err)
+	key := statsKey{query: version, edition: scope.Code + ":" + scope.Version, editor: scope.Editor, revision: s.store.StatsRevision()}
+	entry := s.doiStats.get(r.Context(), key, 8, query.Get("refresh") == "1", func(time.Time) (*store.DoiReport, bool) {
+		report, err := s.store.GetDoiReport(r.Context())
+		if err != nil {
+			s.writeInternal(w, err)
+			return nil, false
+		}
+		return report, report.Cacheable()
+	})
+	if entry == nil || entry.value == nil {
 		return
 	}
-	writeJSON(w, http.StatusOK, breakdown)
-}
-
-func (s *Server) getMissingDois(w http.ResponseWriter, r *http.Request) {
-	result, err := s.store.GetMissingTargetDois(r.Context(),
-		r.URL.Query().Get("journal"), r.URL.Query().Get("year"))
-	if err != nil {
-		s.writeInternal(w, err)
-		return
+	report := entry.value
+	w.Header().Set("X-Stats-Generated-At", entry.generated.Format(time.RFC3339Nano))
+	switch r.URL.Path {
+	case "/api/stats/doi-coverage/breakdown":
+		writeJSON(w, http.StatusOK, report.Breakdown)
+	case "/api/stats/doi-coverage/missing":
+		var offset, size int
+		if query.Has("pageSize") {
+			size = clampQueryInt(query.Get("pageSize"), 100, 1, 200)
+			offset = (clampQueryInt(query.Get("page"), 1, 1, math.MaxInt32) - 1) * size
+		}
+		writeJSON(w, http.StatusOK, report.Missing(query.Get("journal"), query.Get("year"), query.Get("q"), offset, size))
+	default:
+		writeJSON(w, http.StatusOK, report.Coverage)
 	}
-	writeJSON(w, http.StatusOK, result)
 }
 
 func (s *Server) getInternalAuthor(w http.ResponseWriter, r *http.Request) {
 	id, err := strconv.Atoi(chiURLParam(r, "id"))
 	if err != nil {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid author id"})
+		return
+	}
+	if r.URL.Query().Has("page") || r.URL.Query().Has("pageSize") {
+		filters := store.Filters{Page: clampQueryInt(r.URL.Query().Get("page"), 1, 1, math.MaxInt32), PageSize: clampQueryInt(r.URL.Query().Get("pageSize"), 20, 1, 100)}
+		page, err := s.store.ListAuthorItems(r.Context(), id, filters)
+		if errors.Is(err, store.ErrNotFound) {
+			writeJSON(w, 404, map[string]string{"error": "author not found"})
+			return
+		}
+		if err != nil {
+			s.writeInternal(w, err)
+			return
+		}
+		writeJSON(w, 200, page)
 		return
 	}
 	detail, err := s.store.GetInternalAuthorDetail(r.Context(), id)
@@ -649,20 +660,10 @@ func (s *Server) getInternalAuthor(w http.ResponseWriter, r *http.Request) {
 		s.writeInternal(w, err)
 		return
 	}
-	items := make([]store.ItemJSON, 0, len(detail.ItemIDs))
-	for _, itemID := range detail.ItemIDs {
-		item, err := s.store.GetInternalItemByID(r.Context(), itemID)
-		if errors.Is(err, store.ErrNotFound) {
-			continue
-		}
-		if err != nil {
-			s.writeInternal(w, err)
-			return
-		}
-		if !store.InternalItemVisible(r.Context(), item, s.isEditor(r)) {
-			continue
-		}
-		items = append(items, *item)
+	items, err := s.store.AuthorRecords(r.Context(), detail.ItemIDs)
+	if err != nil {
+		s.writeInternal(w, err)
+		return
 	}
 	sort.SliceStable(items, func(i, j int) bool {
 		left, _ := items[i].Fields.Get("date")
@@ -710,12 +711,7 @@ func (s *Server) merkleDois(ctx context.Context) ([]string, error) {
 }
 
 func (s *Server) getMerkleRoot(w http.ResponseWriter, r *http.Request) {
-	root, err := s.scopedTree(r).Root(r.Context(), s.merkleDois)
-	if err != nil {
-		s.writeInternal(w, err)
-		return
-	}
-	count, err := s.scopedTree(r).LeafCount(r.Context(), s.merkleDois)
+	root, count, _, err := s.scopedTree(r).Snapshot(r.Context(), "", s.merkleDois)
 	if err != nil {
 		s.writeInternal(w, err)
 		return
@@ -732,12 +728,7 @@ func (s *Server) getMerkleExists(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "doi query parameter is required"})
 		return
 	}
-	proof, err := s.scopedTree(r).Proof(r.Context(), doi, s.merkleDois)
-	if err != nil {
-		s.writeInternal(w, err)
-		return
-	}
-	root, err := s.scopedTree(r).Root(r.Context(), s.merkleDois)
+	root, _, proof, err := s.scopedTree(r).Snapshot(r.Context(), doi, s.merkleDois)
 	if err != nil {
 		s.writeInternal(w, err)
 		return

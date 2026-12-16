@@ -1,9 +1,9 @@
-import ReactMarkdown from 'react-markdown';
-import remarkGfm from 'remark-gfm';
+'use client';
+import dynamic from 'next/dynamic';
 import { GlassTabs } from './liquid-glass/glass-tabs';
 import { Action } from '@/components/glass/actions';
-import { Progress, EmptyState } from '@/components/glass/data';
-import { toast } from '@/components/liquid-glass/glass-toast';
+import { Progress, ErrorState } from '@/components/glass/data';
+import { toast } from '@ui-sdk/react/toast';
 import { copyText } from '@/lib/clipboard';
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -11,6 +11,8 @@ import { Check, Copy, ExternalLink } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { usePageMeta } from '@/hooks/usePageMeta';
 import { PageHeader } from '@/components/PageHeader';
+
+const SkillPreview = dynamic(() => import('./SkillPreview'), { loading: () => <Progress /> });
 
 function CodeBlock({ children, className }) {
   return <pre className={cn('code', className)}>{children}</pre>;
@@ -21,11 +23,12 @@ function currentOrigin() {
   return window.location.origin;
 }
 
-export function AgentsMdPage() {
+export function AgentsMdPage({ initialSource }) {
   const { t } = useTranslation(['docs', 'common']);
   const [view, setView] = useState('preview');
-  const [agentsMd, setAgentsMd] = useState('');
-  const [loading, setLoading] = useState(true);
+  const [agentsMd, setAgentsMd] = useState(initialSource || '');
+  const [attempt, retry] = useState(0);
+  const [loading, setLoading] = useState(false);
   const [copied, setCopied] = useState(false);
   const [copiedCommand, setCopiedCommand] = useState(false);
   const [origin, setOrigin] = useState('');
@@ -41,29 +44,32 @@ export function AgentsMdPage() {
   }, []);
 
   useEffect(() => {
-    let cancelled = false;
+    if (!attempt) return;
+    const controller = new AbortController();
     setLoading(true);
-    fetch('/api/open/v1/SKILL.md')
+    fetch('/api/open/v1/SKILL.md', {
+      signal: AbortSignal.any([controller.signal, AbortSignal.timeout(15000)]),
+    })
       .then(async (r) => {
         if (!r.ok) throw new Error(`HTTP ${r.status}`);
         return r.text();
       })
       .then((text) => {
-        if (!cancelled) setAgentsMd(text);
+        if (!controller.signal.aborted) setAgentsMd(text);
       })
       .catch((err) => {
-        if (!cancelled) {
+        if (!controller.signal.aborted) {
           setAgentsMd('');
           toast.error(t('agents.loadFailed', { message: err.message }));
         }
       })
       .finally(() => {
-        if (!cancelled) setLoading(false);
+        if (!controller.signal.aborted) setLoading(false);
       });
     return () => {
-      cancelled = true;
+      controller.abort();
     };
-  }, [t]);
+  }, [t, attempt]);
 
   const installCommand = origin
     ? `npx skills add ${origin}`
@@ -142,24 +148,10 @@ export function AgentsMdPage() {
         {loading ? (
           <Progress variant="message" label={t('agents.loading')} />
         ) : !agentsMd ? (
-          <EmptyState title={t('agents.empty')} />
+          <ErrorState message={t('agents.unavailable')} onRetry={() => retry((n) => n + 1)} />
         ) : view === 'preview' ? (
           <article className="skill-text fulltext-prose">
-            <ReactMarkdown
-              remarkPlugins={[remarkGfm]}
-              skipHtml
-              disallowedElements={['img', 'input']}
-              components={{
-                h1: ({ children }) => <h2>{children}</h2>,
-                table: ({ children }) => (
-                  <div className="data-scroll">
-                    <table>{children}</table>
-                  </div>
-                ),
-              }}
-            >
-              {agentsMd.replace(/^---\r?\n[\s\S]*?\r?\n---\r?\n/, '')}
-            </ReactMarkdown>
+            <SkillPreview agentsMd={agentsMd} />
           </article>
         ) : (
           <CodeBlock className="max-h-[calc(100dvh-12rem)] overflow-y-auto">{agentsMd}</CodeBlock>

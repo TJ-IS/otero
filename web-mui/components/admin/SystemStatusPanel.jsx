@@ -87,7 +87,10 @@ function formatBytes(bytes) {
 
 export function SystemStatusPanel() {
   const { t, i18n } = useTranslation(['admin', 'common']);
-  const { data, error, loading, refresh } = useAsync(() => api.getAdminStatus(), []);
+  const { data, error, loading, refresh } = useAsync(
+    (signal) => api.getAdminStatus({ signal }),
+    [],
+  );
 
   if (loading && !data) {
     return (

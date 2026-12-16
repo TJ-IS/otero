@@ -84,9 +84,54 @@ func TestScopeQueries(t *testing.T) {
 					t.Fatalf("missing or out-of-scope resource info on %s", item.Key)
 				}
 			}
-			_, err = db.GetItemTypeDistribution(ctx)
+			counts := overview.ResourceCounts
+			if counts.Both+counts.PDFOnly != overview.WithPdf || counts.Both+counts.FullTextOnly != overview.WithMarkdown ||
+				counts.Both+counts.PDFOnly+counts.FullTextOnly+counts.Neither != count {
+				t.Fatalf("inconsistent overview: %+v", overview)
+			}
+			timeline, err := db.GetPublicationYearHistogram(ctx)
 			check(err)
-			_, err = db.GetPublicationYearHistogram(ctx)
+			dated := 0
+			for _, point := range timeline.Years {
+				dated += point.Count
+			}
+			if dated+timeline.MissingYear+timeline.InvalidYear != count {
+				t.Fatalf("timeline excludes items: %d dated, %d missing, %d invalid, %d total", dated, timeline.MissingYear, timeline.InvalidYear, count)
+			}
+			facets, err := db.GetOpenFacets(ctx, Filters{})
+			check(err)
+			want := Availability{WithDoi: overview.WithDoi, WithPdf: overview.WithPdf, WithMarkdown: overview.WithMarkdown}
+			if facets.Availability != want {
+				t.Fatalf("facet availability = %+v, overview = %+v", facets.Availability, want)
+			}
+			if facets.MissingYear != timeline.MissingYear || facets.InvalidYear != timeline.InvalidYear ||
+				!slices.EqualFunc(facets.Years, timeline.Years, func(f YearValue, y YearCount) bool {
+					return f.Value == y.Year && f.Count == y.Count
+				}) {
+				t.Fatalf("year facets disagree with the timeline for %s", scope.Code)
+			}
+			for _, query := range []struct {
+				filters Filters
+				total   int
+			}{
+				{Filters{HasPDF: "1", HasFullText: "1"}, counts.Both},
+				{Filters{HasPDF: "true", HasFullText: "false"}, counts.PDFOnly},
+				{Filters{HasPDF: "false", HasFullText: "true"}, counts.FullTextOnly},
+				{Filters{HasPDF: "0", HasFullText: "0"}, counts.Neither},
+				{Filters{YearStatus: "missing"}, timeline.MissingYear},
+				{Filters{YearStatus: "invalid"}, timeline.InvalidYear},
+			} {
+				opts.Filters = query.filters
+				opts.Filters.PageSize = 2
+				filtered, err := db.ListInternalItems(ctx, opts)
+				check(err)
+				keys, err := db.ListInternalItemKeys(ctx, opts)
+				check(err)
+				if filtered.Total != query.total || len(keys) != query.total {
+					t.Fatalf("filters %+v: got %d items, %d keys, expected %d", query.filters, filtered.Total, len(keys), query.total)
+				}
+			}
+			_, err = db.GetItemTypeDistribution(ctx)
 			check(err)
 			_, err = db.GetFullTextStatusCounts(ctx)
 			check(err)
@@ -104,5 +149,23 @@ func TestScopeQueries(t *testing.T) {
 			})
 			check(err)
 		})
+	}
+}
+
+func TestDoiReportSearchAndPagination(t *testing.T) {
+	ctx := WithScope(t.Context(), &Scope{Code: "ais", Journals: []Journal{{Name: "Journal of Information Technology"}}})
+	targets := []string{"10.1234/extra-b", "10.1234/extra-a", "10.1057/jit.2017.1", "10.1234/collected"}
+	report := buildDoiReport(ctx, targets, map[string]libraryDoiMeta{"10.1234/collected": {}, "10.1234/outside": {}})
+	if report.Coverage.TargetOnly != 3 || report.Coverage.CollectedOnly != 1 ||
+		report.Breakdown.CollectedTotal != 1 || report.Breakdown.Unattributed.Missing != 2 {
+		t.Fatalf("coverage = %+v, breakdown = %+v", report.Coverage, report.Breakdown)
+	}
+	page := report.Missing("未识别", "", " Extra ", 1, 1)
+	if page.Total != 2 || !slices.Equal(page.DOIs, []string{"10.1234/extra-b"}) {
+		t.Fatalf("page = %+v", page)
+	}
+	page.DOIs[0] = ""
+	if all := report.Missing("", "", "", 0, 0); !slices.Equal(all.DOIs, []string{"10.1057/jit.2017.1", "10.1234/extra-a", "10.1234/extra-b"}) {
+		t.Fatalf("all DOIs = %+v", all)
 	}
 }

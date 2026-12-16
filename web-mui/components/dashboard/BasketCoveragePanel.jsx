@@ -29,32 +29,18 @@ function formatCount(n, lng) {
   return Number(n || 0).toLocaleString(lng || 'zh-CN');
 }
 
-const JOURNAL_SHORT = {
-  'MIS Quarterly': 'MISQ',
-  'Information Systems Research': 'ISR',
-  'Journal of Management Information Systems': 'JMIS',
-  'Journal of the Association for Information Systems': 'JAIS',
-  'European Journal of Information Systems': 'EJIS',
-  'Information Systems Journal': 'ISJ',
-  'Information and Organization': 'I&O',
-  'Decision Support Systems': 'DSS',
-  'Journal of Information Technology': 'JIT',
-  'The Journal of Strategic Information Systems': 'JSIS',
-  'Information & Management': 'I&M',
-};
+import { useScope } from '../scope-provider';
 
 function displayJournalName(name, t) {
   return name === UNRECOGNIZED ? t('basket.unrecognized') : name;
 }
 
-function shortName(name, t) {
-  if (name === UNRECOGNIZED) return t('basket.unrecognized');
-  return JOURNAL_SHORT[name] || name;
-}
-
 export function BasketCoveragePanel({ data, error }) {
   const { t, i18n } = useTranslation('dashboard');
   const lng = i18n.language;
+  const { journals } = useScope();
+  const shortName = (name) =>
+    journals.find((j) => j.name === name)?.abbr || displayJournalName(name, t);
   const [missingFilter, setMissingFilter] = useState(null); // { journal, year } | null
   const [selectedJournal, setSelectedJournal] = useState(null);
 
@@ -70,12 +56,7 @@ export function BasketCoveragePanel({ data, error }) {
     return rows.find((r) => r.name === selectedJournal) || null;
   }, [selectedJournal, rows, data]);
 
-  const yearChartData = useMemo(() => {
-    if (!selected?.years?.length) return [];
-    // Focus recent years for readability
-    return selected.years.filter((y) => y.year >= 2000);
-  }, [selected]);
-
+  const yearChartData = selected?.years || [];
   return (
     <>
       <DataPanel>
@@ -117,7 +98,7 @@ export function BasketCoveragePanel({ data, error }) {
                               <span className="hidden sm:inline">
                                 {displayJournalName(r.name, t)}
                               </span>
-                              <span className="sm:hidden">{shortName(r.name, t)}</span>
+                              <span className="sm:hidden">{shortName(r.name)}</span>
                             </InlineAction>
                           </td>
                           <td className="text-right tabular-nums">{formatCount(r.target, lng)}</td>

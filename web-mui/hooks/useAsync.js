@@ -1,42 +1,44 @@
-import { useEffect, useState, useCallback } from 'react';
+import { useEffect, useState, useCallback, useMemo } from 'react';
 
 /**
  * Minimal data-fetching hook with manual refresh trigger.
  * @param {(signal: AbortSignal) => Promise<T>} fetcher
  * @param {Array} deps react deps array
+ * @param {{initialData?: T, enabled?: boolean}} options
  * @returns {{ data: T|null, error: Error|null, loading: boolean, refresh: () => void }}
  */
-export function useAsync(fetcher, deps = []) {
-  const [data, setData] = useState(null);
-  const [error, setError] = useState(null);
-  const [loading, setLoading] = useState(true);
-  const [nonce, setNonce] = useState(0);
-
-  const refresh = useCallback(() => setNonce((n) => n + 1), []);
-
+export function useAsync(fetcher, deps = [], { initialData = null, enabled = true } = {}) {
+  // A page or filter change starts a new request. A refresh can keep the same
+  // results visible until the response arrives (including during polling).
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const source = useMemo(() => ({ initialData, enabled }), [...deps, enabled, initialData]);
+  const [result, setResult] = useState(null);
+  const [reload, setReload] = useState(null);
+  const refresh = useCallback(() => setReload({ source }), [source]);
+  const request = reload?.source === source ? reload : source;
+  const fetch = enabled && (initialData == null || request !== source);
   useEffect(() => {
-    let cancelled = false;
+    if (!fetch) return;
     const controller = new AbortController();
-    setLoading(true);
-    fetcher(controller.signal)
-      .then((d) => {
-        if (!cancelled) {
-          setData(d);
-          setError(null);
-        }
-      })
-      .catch((e) => {
-        if (!cancelled && e.name !== 'AbortError') setError(e);
-      })
-      .finally(() => {
-        if (!cancelled) setLoading(false);
-      });
-    return () => {
-      cancelled = true;
-      controller.abort();
-    };
+    const { signal } = controller;
+    async function load() {
+      try {
+        const data = await fetcher(signal);
+        if (!signal.aborted) setResult({ source, request, data, error: null });
+      } catch (error) {
+        if (!signal.aborted) setResult({ source, request, data: null, error });
+      }
+    }
+    load();
+    return () => controller.abort();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [...deps, nonce]);
+  }, [source, request, fetch]);
 
-  return { data, error, loading, refresh };
+  const settled = result?.request === request;
+  return {
+    data: result?.source === source ? result.data : initialData,
+    error: settled ? result.error : null,
+    loading: fetch && !settled,
+    refresh,
+  };
 }

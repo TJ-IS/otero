@@ -1,5 +1,6 @@
 'use client';
 
+import { useTranslation } from 'react-i18next';
 import { memo } from 'react';
 import { Link } from '@/lib/router';
 import { itemTitle, yearOf } from '@/lib/items';
@@ -15,8 +16,9 @@ export const ArticleRow = memo(function ArticleRow({
   onSelect,
   showSnippet,
 }) {
+  const { t } = useTranslation('item');
   const { fields = {}, creators } = item;
-  const title = itemTitle(item);
+  const title = itemTitle(item, t);
   const journal = fields.publicationTitle || fields.proceedingsTitle;
   const year = yearOf(fields.date);
   const snippet =

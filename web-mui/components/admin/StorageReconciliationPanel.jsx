@@ -134,10 +134,10 @@ export function StorageReconciliationPanel() {
     error,
     loading,
     refresh: runRefresh,
-  } = useAsync(() => {
+  } = useAsync((signal) => {
     const force = forceNextRefresh.current;
     forceNextRefresh.current = false;
-    return api.getAdminReconcile({ force });
+    return api.getAdminReconcile({ signal, force });
   }, []);
   const [selected, setSelected] = useState(() => new Set());
   const [confirmOpen, setConfirmOpen] = useState(false);
@@ -156,6 +156,7 @@ export function StorageReconciliationPanel() {
   const allSelected = orphanInR2.length > 0 && selectedCount === orphanInR2.length;
 
   const refresh = useCallback(() => {
+    setSelected(new Set());
     forceNextRefresh.current = true;
     runRefresh();
   }, [runRefresh]);
@@ -179,15 +180,16 @@ export function StorageReconciliationPanel() {
   );
 
   async function handleDelete() {
+    if (deleting || loading || !selectedCount) return;
     setDeleting(true);
     try {
       const names = Array.from(selected).filter((name) => orphanNames.has(name));
       const result = await api.deleteAdminOrphanObjects(names);
       setDeleteResult(result);
-      setSelected(new Set());
-      runRefresh();
+      refresh();
     } catch (e) {
       setDeleteResult({ error: e.message });
+      refresh();
     } finally {
       setDeleting(false);
       setConfirmOpen(false);
@@ -240,7 +242,7 @@ export function StorageReconciliationPanel() {
         eyebrow={t('common:nav.admin')}
         title={t('reconcile.title')}
         actions={
-          <Action size="sm" onClick={refresh} disabled={loading}>
+          <Action size="sm" onClick={refresh} disabled={loading || deleting}>
             <RefreshCw className={`size-3.5 ${loading ? 'animate-spin' : ''}`} />{' '}
             {t('reconcile.rescan')}
           </Action>
@@ -345,7 +347,7 @@ export function StorageReconciliationPanel() {
               <Action
                 danger
                 size="sm"
-                disabled={selectedCount === 0}
+                disabled={selectedCount === 0 || loading || deleting}
                 onClick={() => setConfirmOpen(true)}
               >
                 <Trash2 className="mr-1.5 size-3.5" />{' '}

@@ -151,20 +151,28 @@ func (t *Tree) LeafCount(ctx context.Context, load func(context.Context) ([]stri
 	return len(t.doiIndex), nil
 }
 
-// Proof returns a membership proof, or nil when the DOI is absent.
-func (t *Tree) Proof(ctx context.Context, doi string, load func(context.Context) ([]string, error)) (*Proof, error) {
-	if err := t.ensure(ctx, load); err != nil {
-		return nil, err
-	}
+// Snapshot returns all values under one lock, even during a concurrent rebuild.
+func (t *Tree) Snapshot(ctx context.Context, doi string, load func(context.Context) ([]string, error)) (*string, int, *Proof, error) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
+	if err := t.ensureLocked(ctx, load); err != nil {
+		return nil, 0, nil, err
+	}
+	return t.root, len(t.doiIndex), t.proofLocked(doi), nil
+}
+
+func (t *Tree) Proof(ctx context.Context, doi string, load func(context.Context) ([]string, error)) (*Proof, error) {
+	_, _, proof, err := t.Snapshot(ctx, doi, load)
+	return proof, err
+}
+func (t *Tree) proofLocked(doi string) *Proof {
 	if len(t.levels) == 0 {
-		return nil, nil
+		return nil
 	}
 	normalized := Normalize(doi)
 	index, ok := t.doiIndex[normalized]
 	if !ok {
-		return nil, nil
+		return nil
 	}
 	siblings := []Sibling{}
 	path := []PathStep{}
@@ -197,7 +205,7 @@ func (t *Tree) Proof(ctx context.Context, doi string, load func(context.Context)
 	return &Proof{
 		DOI: normalized, LeafHash: Hash(normalized), Root: *t.root,
 		Siblings: siblings, Path: path,
-	}, nil
+	}
 }
 
 // Verify checks a proof's siblings against its claimed root.

@@ -208,7 +208,7 @@ func (s *Store) listItemsCore(ctx context.Context, opts ListItemsOptions) (*Arti
 		where = append(where, fmt.Sprintf(`i."itemTypeID" = %s`, p.add(typeID)))
 	}
 
-	where = append(where, journalPredicate(ctx, p, f))
+	where = append(where, journalPredicate(ctx, p, f), resourceFilters(f))
 
 	// Year window (joinScope = true).
 	if f.YearFrom != nil || f.YearTo != nil {
@@ -388,56 +388,27 @@ func (s *Store) listItemsCore(ctx context.Context, opts ListItemsOptions) (*Arti
      ) ft_hit ON true`, qIdx, qIdx)
 	}
 
-	var sql string
+	// Keep the window narrow and let PostgreSQL use a bounded top-N sort.
+	// Metadata, creators and snippets are only hydrated for the requested page.
+	prefix := "WITH "
+	rankColumns, pageRank := "", ""
 	if search != "" {
-		sql = fmt.Sprintf(`WITH %s,
-      scoped AS MATERIALIZED (
-        SELECT i.*, sh.rank AS search_rank, COUNT(*) OVER()::int AS _total,
-          ROW_NUMBER() OVER (ORDER BY %s) AS _rn
-        FROM items i
-        %s
-        %s
-        WHERE %s
-      ),
-      page_items AS MATERIALIZED (
-        SELECT * FROM scoped
-        WHERE _rn > %s AND _rn <= %s + %s
-      )
-      SELECT i.*, it."typeName" AS "itemTypeName",
-       COALESCE(fields_agg.fields, '{}'::json) AS fields,
-       COALESCE(creators_agg.creators, '[]'::json) AS creators,
-       %s
-      FROM page_items i
-      %s
-      %s
-      ORDER BY %s`,
-			cte, orderSQL, searchJoin, scopeJoins, whereSQL,
-			offsetParam, offsetParam, limitParam,
-			ftsSelect, hydrateJoins, headlineJoin,
-			prepageOrderSQL)
-	} else {
-		// Single pass: count with a window, then hydrate only the page.
-		sql = fmt.Sprintf(`WITH scoped AS MATERIALIZED (
-        SELECT i.*, COUNT(*) OVER()::int AS _total,
-          ROW_NUMBER() OVER (ORDER BY %s) AS _rn
-        FROM items i
-        %s
-        WHERE %s
-      ),
-      page_items AS MATERIALIZED (
-        SELECT * FROM scoped
-        WHERE _rn > %s AND _rn <= %s + %s
-      )
-      SELECT i.*, it."typeName" AS "itemTypeName",
-       COALESCE(fields_agg.fields, '{}'::json) AS fields,
-       COALESCE(creators_agg.creators, '[]'::json) AS creators
-      FROM page_items i
-      %s
-      ORDER BY %s`,
-			orderSQL, scopeJoins, whereSQL,
-			offsetParam, offsetParam, limitParam,
-			hydrateJoins, prepageOrderSQL)
+		prefix += cte + ", "
+		rankColumns = ", sh.rank AS search_rank"
+		pageRank = ", p.search_rank"
+		ftsSelect = ", " + ftsSelect
 	}
+	sql := fmt.Sprintf(`%s page_ids AS MATERIALIZED (
+  SELECT i."itemID", COUNT(*) OVER()::int AS _total %s
+  FROM items i %s %s WHERE %s
+  ORDER BY %s LIMIT %s OFFSET %s
+ ), page_items AS (
+  SELECT i.*,p._total %s FROM page_ids p JOIN items i USING("itemID")
+ )
+ SELECT i.*,it."typeName" AS "itemTypeName",
+   COALESCE(fields_agg.fields,'{}'::json) AS fields,
+   COALESCE(creators_agg.creators,'[]'::json) AS creators %s
+ FROM page_items i %s %s ORDER BY %s`, prefix, rankColumns, searchJoin, scopeJoins, whereSQL, orderSQL, limitParam, offsetParam, pageRank, ftsSelect, hydrateJoins, headlineJoin, prepageOrderSQL)
 
 	rows, err := s.pool.Query(ctx, sql, p.values...)
 	if err != nil {
@@ -642,7 +613,7 @@ func (s *Store) countOpenArticles(ctx context.Context, opts ListItemsOptions, id
 	}
 
 	f := opts.Filters
-	where = append(where, journalPredicate(ctx, p, f))
+	where = append(where, journalPredicate(ctx, p, f), resourceFilters(f))
 	if f.YearFrom != nil || f.YearTo != nil {
 		if ids.Date == 0 {
 			return 0, nil

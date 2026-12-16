@@ -46,6 +46,7 @@ func (s *Store) UpsertFullTextSubmission(
       "submittedAt" = EXCLUDED."submittedAt",
       "completedAt" = NULL,
       "dateModified" = EXCLUDED."dateModified"`
+	defer s.InvalidateStatistics()
 	_, err := s.pool.Exec(ctx, q, itemID, state, batchID, modelVersion, submittedAt, nowUTC())
 	return err
 }
@@ -72,6 +73,7 @@ func (s *Store) MarkFullTextRetry(ctx context.Context, itemID int, message strin
 
 // MarkFullTextFailed records a terminal submission or parse failure.
 func (s *Store) MarkFullTextFailed(ctx context.Context, itemID int, batch, code, message *string) error {
+	defer s.InvalidateStatistics()
 	_, err := s.pool.Exec(ctx, `
       UPDATE "itemFullText"
       SET state='failed', "errCode"=$2, "errMsg"=$3, "dateModified"=$4
@@ -106,6 +108,7 @@ func (s *Store) TouchFullTextSubmittedAt(ctx context.Context, itemID int, submit
 
 // DeleteFullTextRow removes one row; a missing row is not an error.
 func (s *Store) DeleteFullTextRow(ctx context.Context, itemID int) error {
+	defer s.InvalidateStatistics()
 	_, err := s.pool.Exec(ctx, `DELETE FROM "itemFullText" WHERE "itemID"=$1`, itemID)
 	return err
 }
@@ -152,28 +155,6 @@ func (s *Store) ListFullTextRowsByState(ctx context.Context, states ...string) (
 		out = append(out, row)
 	}
 	return out, rows.Err()
-}
-
-// FindPDFPathByParent matches Attachment.listByParent() followed by the
-// Node full-text service's first contentType containing "pdf".
-func (s *Store) FindPDFPathByParent(ctx context.Context, parentItemID int) (string, error) {
-	const q = `
-    SELECT path
-    FROM "itemAttachments"
-    WHERE "parentItemID"=$1
-      AND path IS NOT NULL
-      AND lower(COALESCE("contentType", '')) LIKE '%pdf%'
-    ORDER BY "itemID"
-    LIMIT 1`
-	var objectPath string
-	err := s.pool.QueryRow(ctx, q, parentItemID).Scan(&objectPath)
-	if errors.Is(err, pgx.ErrNoRows) {
-		return "", nil
-	}
-	if err != nil {
-		return "", err
-	}
-	return objectPath, nil
 }
 
 type fullTextScanner interface {

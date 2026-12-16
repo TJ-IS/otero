@@ -57,10 +57,6 @@ func (s *Server) resolveScope(next http.Handler) http.Handler {
 		scope := scopes[0]
 		scope.Editor = editor
 		scope.Resources = q.Get("resources") == "1"
-		if strings.HasPrefix(path, "/api/stats/doi-coverage") && !scope.HasTargets() {
-			writeJSON(w, 200, map[string]bool{"configured": false})
-			return
-		}
 		w.Header().Set("Cache-Control", "private, no-store")
 		next.ServeHTTP(w, r.WithContext(store.WithScope(r.Context(), scope)))
 	})

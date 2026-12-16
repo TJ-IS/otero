@@ -48,11 +48,19 @@ func (s *Store) FullTextStatus(ctx context.Context, key string) (*FullTextRow, e
 // GetFullTextRowByKey ports getFullTextRowByKey(): it joins items so the
 // lookup is by the public item key rather than the internal ID.
 func (s *Store) GetFullTextRowByKey(ctx context.Context, key string) (*FullTextRow, error) {
-	const q = `
+	return s.FullTextForReader(ctx, key, false)
+}
+
+func (s *Store) FullTextForReader(ctx context.Context, key string, compact bool) (*FullTextRow, error) {
+	vector := "f.tsv::text"
+	if compact {
+		vector = "NULL::text"
+	}
+	q := `
     SELECT f."itemID", f.state, f."mineruBatchId", f."modelVersion", f."extractedPages",
            f."totalPages", f."markdownPath", f."assetDir", f."errCode", f."errMsg",
            f."submittedAt", f."completedAt", f."dateModified", f."plainText",
-           f.tsv::text, f."indexedAt", i.key
+           ` + vector + `, f."indexedAt", i.key
     FROM "itemFullText" f
     JOIN items i ON i."itemID" = f."itemID"
     WHERE i.key = $1`
@@ -89,7 +97,7 @@ var fullTextStateGroups = map[string][]string{
 }
 
 // ListFullTextPaged ports fulltextRepo.listFullTextPaged().
-func (s *Store) ListFullTextPaged(ctx context.Context, filter string, page, pageSize int) (*FullTextPage, error) {
+func (s *Store) ListFullTextPaged(ctx context.Context, filter string, page, pageSize int, compact bool) (*FullTextPage, error) {
 	if page < 1 {
 		page = 1
 	}
@@ -123,11 +131,14 @@ func (s *Store) ListFullTextPaged(ctx context.Context, filter string, page, page
 	}
 	limit := p.add(pageSize)
 	offset := p.add((page - 1) * pageSize)
+	textColumns := `f."plainText",f.tsv::text`
+	if compact {
+		textColumns = "NULL::text,NULL::text"
+	}
 	q := `
       SELECT f."itemID", f.state, f."mineruBatchId", f."modelVersion", f."extractedPages",
              f."totalPages", f."markdownPath", f."assetDir", f."errCode", f."errMsg",
-             f."submittedAt", f."completedAt", f."dateModified", f."plainText",
-             f.tsv::text, f."indexedAt", i.key,
+             f."submittedAt", f."completedAt", f."dateModified", ` + textColumns + `, f."indexedAt", i.key,
              (SELECT v.value FROM "itemData" d
                 JOIN "itemDataValues" v ON v."valueID"=d."valueID"
                 WHERE d."itemID"=i."itemID"
@@ -135,7 +146,7 @@ func (s *Store) ListFullTextPaged(ctx context.Context, filter string, page, page
       FROM "itemFullText" f
       JOIN items i ON i."itemID"=f."itemID"
       ` + where + `
-      ORDER BY f."dateModified" DESC
+      ORDER BY f."dateModified" DESC, f."itemID" DESC
       LIMIT ` + limit + ` OFFSET ` + offset
 	rows, err := s.pool.Query(ctx, q, p.values...)
 	if err != nil {
@@ -167,35 +178,17 @@ func (s *Store) ListFullTextPaged(ctx context.Context, filter string, page, page
 	}, nil
 }
 
-// FindPDFAttachmentByItemID ports findPdfAttachmentByItemId(): the first PDF
-// attachment key for a parent item, oldest first.
-//
-// The path predicate matches the Node query exactly; it is an OR over the two
-// ways a row can indicate a PDF (contentType or the stored extension).
-func (s *Store) FindPDFAttachmentByItemID(ctx context.Context, parentItemID int) (string, error) {
-	const q = `
-    SELECT i.key
-    FROM "itemAttachments" a
-    JOIN items i ON i."itemID" = a."itemID"
-    WHERE a."parentItemID" = $1
-      AND i.deleted = 0
-      AND a.path IS NOT NULL
-      AND (
-        lower(COALESCE(a."contentType", '')) LIKE '%pdf%'
-        OR lower(COALESCE(a.path, '')) LIKE '%.pdf'
-      )
-    ORDER BY i."dateAdded" ASC
-    LIMIT 1`
-
-	var key string
-	err := s.pool.QueryRow(ctx, q, parentItemID).Scan(&key)
+// FindPDF picks the same live attachment for previews, downloads and parsing.
+// Passing an attachment key restricts the lookup to that attachment and its parent.
+func (s *Store) FindPDF(ctx context.Context, parentID int, requestedKey string) (key, path string, err error) {
+	query := `SELECT attachment.key, a.path ` + pdfAttachmentsSQL + `
+    AND a."parentItemID"=$1 AND ($2='' OR attachment.key=$2)
+    ORDER BY attachment."dateAdded", attachment."itemID" LIMIT 1`
+	err = s.pool.QueryRow(ctx, query, parentID, requestedKey).Scan(&key, &path)
 	if errors.Is(err, pgx.ErrNoRows) {
-		return "", nil
+		return "", "", nil
 	}
-	if err != nil {
-		return "", err
-	}
-	return key, nil
+	return key, path, err
 }
 
 // AttachmentPath returns the stored object path for an attachment key.
@@ -204,7 +197,7 @@ func (s *Store) AttachmentPath(ctx context.Context, key string) (string, string,
     SELECT a.path, COALESCE(a."contentType", ''), COALESCE(a.md5,'')
     FROM "itemAttachments" a
     JOIN items i ON i."itemID" = a."itemID"
-    WHERE i.key = $1 AND i.deleted = 0 AND a.path IS NOT NULL
+    WHERE i.key = $1 AND i.deleted = 0 AND btrim(a.path)<>''
     LIMIT 1`
 
 	var p, ct, version string

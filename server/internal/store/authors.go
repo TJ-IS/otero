@@ -209,7 +209,7 @@ func (s *Store) ListAuthorItems(ctx context.Context, id int, filters Filters) (*
 	if err != nil {
 		return nil, err
 	}
-	page, err := s.ListOpenArticles(ctx, ListItemsOptions{Filters: filters, CreatorID: &id, SortField: "authorDate"})
+	page, err := s.ListInternalItems(ctx, ListItemsOptions{Filters: filters, CreatorID: &id, SortField: "authorDate", TopLevelOnly: true, RequireDOIForArticles: !CurrentScope(ctx).Editor})
 	if err != nil {
 		return nil, err
 	}

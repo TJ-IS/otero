@@ -44,13 +44,15 @@
       "itemPdf": "按 item key 获取 PDF 相对地址与绝对地址",
       "itemStructure": "获取目录、图表、公式、参考文献和脚注等结构化全文",
       "itemExport": "导出单篇 BibTeX 或 RIS",
-      "statsOverview": "所选范围内的文章、作者、DOI、PDF 和全文覆盖概览",
-      "statsTimeline": "按出版年份统计文章数，可附带查询和共享筛选条件",
+      "statsOverview": "文献、作者、DOI、PDF 和已解析全文总数。resourceCounts 按 PDF 与全文状态给出四类文献的数量。",
+      "statsTimeline": "按所有可识别年份统计文献量，missingYear 和 invalidYear 分别统计日期缺失和年份异常。",
       "skill": "Agent Skill 原文（可直接 curl / 复制安装）",
       "scopes": "可选期刊范围、当前版本、成员及默认范围"
     },
     "filterScope": "默认 ais。可选 utd24、ft50 或 all（现行名单去重并集）。现行名单适用于所有发表年份。",
-    "filterResources": "传入 1，题录会附带 resources 字段，包含标准刊名 journal 及 pdf、fullText 可用状态。"
+    "filterResources": "传入 1，题录会附带 resources 字段，包含标准刊名 journal 及 pdf、fullText 可用状态。",
+    "filterAvailability": "在 /articles 中分别将 hasPdf、hasFullText 设为 1 或 0，按有无资源筛选。yearStatus 可选 missing（日期缺失）或 invalid（年份异常）。",
+    "replaceExample": "请将大写占位符替换为当前期刊范围内匹配的值。"
   },
   "agents": {
     "answerHeading": "Agent 如何使用 Otero？",
@@ -67,6 +69,7 @@
     "rawFile": "原始文件",
     "loading": "加载中…",
     "empty": "（空）",
-    "loadFailed": "加载 SKILL.md 失败: {{message}}"
+    "loadFailed": "加载 SKILL.md 失败: {{message}}",
+    "unavailable": "无法加载 SKILL.md"
   }
 }

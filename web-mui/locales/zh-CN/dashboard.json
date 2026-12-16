@@ -35,7 +35,16 @@
     "typeDistDesc": "按文献类型统计的条目数量",
     "fulltextTitle": "全文解析状态",
     "fulltextDesc": "MinerU 全文解析管线各状态的条目数",
-    "fulltextFailed429": "· {{count}} 条失败均为限流(429)"
+    "fulltextFailed429": "· {{count}} 条失败均为限流(429)",
+    "authors": "作者人数",
+    "withPdf": "有 PDF",
+    "parsed": "已解析全文",
+    "resources": "PDF 与解析全文覆盖情况",
+    "both": "有 PDF，已解析",
+    "pdfOnly": "有 PDF，未解析",
+    "fullTextOnly": "无 PDF，已解析",
+    "neither": "无 PDF，未解析",
+    "successRate": "解析成功率（成功数除以成功与失败总数） · {{rate}}"
   },
   "venn": {
     "targetMissing": "目标未收录",
@@ -90,17 +99,22 @@
     "trendTitle": "各期刊逐年发文趋势",
     "trendDesc": "所选期刊历年发文数量对比（悬停查看详情）",
     "noYearData": "暂无年度数据",
-    "yearLabel": "{{year}} 年"
+    "yearLabel": "{{year}} 年",
+    "search": "检索期刊名或简称",
+    "compare": "对比"
   },
   "timeline": {
     "totalPubs": "发文总数",
     "yearSpan": "年份跨度",
     "peakYear": "发文峰值年",
     "distTitle": "发表年份分布",
-    "distDesc": "按出版年份统计的条目数量（已剔除 1990 年前及超前年份的异常噪声数据）",
+    "distDesc": "包含所有可识别的历史年份，点击年份可查看对应文献。",
     "colYear": "年份",
     "colCount": "条目数",
-    "yearTooltip": "{{year}}年"
+    "yearTooltip": "{{year}}年",
+    "all": "全部年份",
+    "missing": "日期缺失",
+    "invalid": "年份异常"
   },
   "authors": {
     "statsTitle": "学者统计",
@@ -218,6 +232,13 @@
     "rootEquals": "最终哈希 = Root: {{status}}",
     "proofPath": "证明路径（叶子 → 根）",
     "leftSibling": "← 左兄弟",
-    "rightSibling": "右兄弟 →"
+    "rightSibling": "右兄弟 →",
+    "failed": "证明验证失败",
+    "emptyTree": "当前范围内没有 DOI"
+  },
+  "updated": "更新于 {{time}}",
+  "buckets": {
+    "papers": {},
+    "collab": {}
   }
 }

@@ -1,6 +1,7 @@
 package httpapi
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
 	"math"
@@ -18,7 +19,7 @@ func (s *Server) getFullTextPending(w http.ResponseWriter, r *http.Request) {
 	}
 	page := clampQueryInt(r.URL.Query().Get("page"), 1, 1, math.MaxInt32)
 	pageSize := clampQueryInt(r.URL.Query().Get("pageSize"), 50, 1, 200)
-	result, err := s.store.ListFullTextPaged(r.Context(), filter, page, pageSize)
+	result, err := s.store.ListFullTextPaged(r.Context(), filter, page, pageSize, r.URL.Query().Get("compact") == "1")
 	if err != nil {
 		s.writeInternal(w, err)
 		return
@@ -70,7 +71,8 @@ func (s *Server) getInternalFullText(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	row, err := s.store.GetFullTextRowByKey(r.Context(), item.Key)
+	compact := r.URL.Query().Get("compact") == "1"
+	row, err := s.store.FullTextForReader(r.Context(), item.Key, compact)
 	if err != nil {
 		s.writeInternal(w, err)
 		return
@@ -94,6 +96,9 @@ func (s *Server) getInternalFullText(w http.ResponseWriter, r *http.Request) {
 		raw, readErr := s.content.Markdown(r.Context(), item.Key, *row.MarkdownPath)
 		if readErr == nil {
 			result.Markdown, _ = json.Marshal(string(raw))
+			if compact && len(bytes.TrimSpace(raw)) > 0 {
+				result.PlainText = nil
+			}
 		}
 		if readErr != nil {
 			result.Markdown = json.RawMessage("null")
