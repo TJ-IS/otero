@@ -2,9 +2,30 @@ package httpapi
 
 import (
 	"net/http"
+	"strings"
 
 	"github.com/TJ-IS/otero-go/internal/store"
 )
+
+func (s *Server) getJournalMissingPDFDOIs(w http.ResponseWriter, r *http.Request) {
+	query := r.URL.Query()
+	journal := strings.TrimSpace(query.Get("journal"))
+	if journal == "" || len(query["journal"]) != 1 || query.Has("journals") {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "a single journal is required"})
+		return
+	}
+	years, err := s.store.JournalMissingPDFDOIs(r.Context(), journal)
+	if err != nil {
+		if !s.writeFilterError(w, err) {
+			s.writeInternal(w, err)
+		}
+		return
+	}
+	writeJSON(w, http.StatusOK, struct {
+		Journal string                 `json:"journal"`
+		Years   []store.MissingPDFYear `json:"years"`
+	}{journal, years})
+}
 
 func (s *Server) getArticles(w http.ResponseWriter, r *http.Request) {
 	q := queryMap(r)

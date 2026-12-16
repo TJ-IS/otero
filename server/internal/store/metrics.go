@@ -21,6 +21,9 @@ var pdfPredicate = `i."itemID" IN (SELECT a."parentItemID" ` + pdfAttachmentsSQL
 //go:embed sql/journal_years.sql
 var journalYearsSQL string
 
+//go:embed sql/journal_missing_pdf_dois.sql
+var journalMissingPDFDOIsSQL string
+
 //go:embed sql/year.sql
 var publicationYearSQL string
 

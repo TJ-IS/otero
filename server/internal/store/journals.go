@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"errors"
+	"strings"
 
 	"github.com/jackc/pgx/v5"
 )
@@ -54,4 +55,37 @@ func (s *Store) ListJournals(ctx context.Context) ([]JournalBucket, error) {
 		out = append(out, JournalBucket{Name: Unfiled, ItemCount: total})
 	}
 	return out, rows.Err()
+}
+
+// MissingPDFYear groups a journal's missing PDFs by publication year. Zero
+// keeps records with missing or unusable dates in the downloadable list.
+type MissingPDFYear struct {
+	Year int      `json:"year"`
+	DOIs []string `json:"dois"`
+}
+
+func (s *Store) JournalMissingPDFDOIs(ctx context.Context, journal string) ([]MissingPDFYear, error) {
+	if !CurrentScope(ctx).Contains(journal) {
+		return nil, badRequest("unknown journal: %s", journal)
+	}
+	p := &queryParams{}
+	sql := strings.NewReplacer(
+		"/*journals*/", journalPredicate(ctx, p, Filters{Journal: journal}),
+		"/*year*/", publicationYearSQL,
+		"/*pdf*/", pdfPredicate,
+	).Replace(journalMissingPDFDOIsSQL)
+	rows, err := s.pool.Query(ctx, sql, p.values...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	years := []MissingPDFYear{}
+	for rows.Next() {
+		var group MissingPDFYear
+		if err := rows.Scan(&group.Year, &group.DOIs); err != nil {
+			return nil, err
+		}
+		years = append(years, group)
+	}
+	return years, rows.Err()
 }

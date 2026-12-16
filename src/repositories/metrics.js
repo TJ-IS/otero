@@ -14,6 +14,9 @@ export const yearSQL = load('year');
 export const journalYearsSQL = load('journal_years')
   .replace('/*year*/', yearSQL)
   .replace('/*pdf*/', hasPdfSQL);
+export const journalMissingPdfDoisSQL = load('journal_missing_pdf_dois')
+  .replace('/*year*/', yearSQL)
+  .replace('/*pdf*/', hasPdfSQL);
 export const facetsSQL = load('facets').replace('/*year*/', yearSQL).replace('/*pdf*/', hasPdfSQL);
 const overview = load('overview').replace('/*pdf*/', hasPdfSQL);
 const timeline = load('timeline').replace('/*year*/', yearSQL);

@@ -1,6 +1,8 @@
 // Thin fetch wrapper for the Otero REST API. All paths are relative to the
 // Next.js origin, which proxies API traffic to Go.
 
+import { openURL } from '../lib/api.js';
+
 let currentScope = 'ais';
 let requestKey;
 let controller = new AbortController();
@@ -255,6 +257,10 @@ export const api = {
   // Journals
   listJournals(options) {
     return req('/api/journals', options).then((r) => r.journals);
+  },
+  getJournalMissingPdfDois({ journal, signal }) {
+    const scope = currentScope === 'maintenance' ? 'all' : currentScope;
+    return req(openURL('/journals/missing-pdf-dois', { scope, journal }), { signal });
   },
 
   // Authors

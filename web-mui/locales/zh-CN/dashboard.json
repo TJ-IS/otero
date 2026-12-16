@@ -76,6 +76,17 @@
     "showing": "显示 {{shown}} / {{total}} 条",
     "loadFailed": "加载失败"
   },
+  "missingPdf": {
+    "column": "缺失 PDF",
+    "view": "{{journal}} 有 {{count, number}} 条记录缺少 PDF，查看 DOI",
+    "title": "缺失 PDF 的文献 DOI",
+    "total": " · 去重后 {{count, number}} 个 DOI",
+    "unknownYear": "年份未知",
+    "empty": "该刊暂无需要补充 PDF 的 DOI",
+    "copy": "复制 DOI {{doi}}",
+    "copyPage": "复制本页",
+    "export": "导出 TXT"
+  },
   "basket": {
     "title": "DOI 按刊覆盖率",
     "desc": "展开期刊查看逐年覆盖率，选择缺失数量查看 DOI 清单。缺失论文的期刊和年份由 DOI 推断。",

@@ -31,6 +31,7 @@ const cases = [
   { path: '/api/open/v1/scopes' },
   { path: '/api/open/v1/journals' },
   { path: '/api/open/v1/journals?scope=utd24' },
+  { path: '/api/open/v1/journals/missing-pdf-dois?scope=ais&journal=MIS%20Quarterly' },
   { path: '/api/open/v1/articles?scope=ft50&resources=1&pageSize=5' },
   { path: '/api/open/v1/stats/overview?scope=all' },
   { path: '/api/open/v1/facets?scope=utd24&yearFrom=2020' },

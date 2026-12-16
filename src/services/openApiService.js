@@ -10,6 +10,7 @@ import { getFullText } from './fulltextService.js';
 import { getFullTextStructure } from './fulltextService.js';
 import { toBibtex, toRis, toBibtexBatch, toRisBatch } from './exportService.js';
 import {
+  getJournalMissingPdfDois,
   getOpenFacets,
   getOpenOverviewStats,
   getOpenTimeline,
@@ -120,6 +121,14 @@ export function parseOpenFilters(query = {}) {
 export async function listOpenJournals() {
   const journals = await listJournals();
   return { journals: journals.filter((j) => j.name !== UNFILED) };
+}
+
+export function listOpenMissingPdfDois({ journal, journals }) {
+  if (typeof journal !== 'string' || !journal.trim() || journals != null) {
+    throw new OpenApiError(400, 'a single journal is required');
+  }
+  const filters = parseOpenFilters({ journal });
+  return getJournalMissingPdfDois(filters.journal);
 }
 
 function toArticlePage(result) {

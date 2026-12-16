@@ -76,6 +76,19 @@
     "showing": "Showing {{shown}} / {{total}}",
     "loadFailed": "Load failed"
   },
+  "missingPdf": {
+    "column": "Missing PDF",
+    "view_one": "View DOIs for {{journal}} · {{count, number}} record without a PDF",
+    "view_other": "View DOIs for {{journal}} · {{count, number}} records without PDFs",
+    "title": "DOIs for papers missing PDFs",
+    "total_one": " · {{count, number}} unique DOI",
+    "total_other": " · {{count, number}} unique DOIs",
+    "unknownYear": "Undated",
+    "empty": "No DOIs need PDFs for this journal",
+    "copy": "Copy DOI {{doi}}",
+    "copyPage": "Copy page",
+    "export": "Export TXT"
+  },
   "basket": {
     "title": "DOI coverage by journal",
     "desc": "Expand a journal for yearly coverage. Select a missing count to see the DOIs. Journal and year are inferred for missing entries.",

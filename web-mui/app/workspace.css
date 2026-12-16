@@ -1076,6 +1076,66 @@ button.inline-link {
   text-align: right;
   font-variant-numeric: tabular-nums;
 }
+.journal-index .missing-pdf-count {
+  gap: 3px;
+  min-height: 34px;
+  flex-wrap: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.missing-pdf-dialog .dialog-heading {
+  gap: 2px;
+  margin-bottom: 0;
+  padding-bottom: 6px;
+}
+.missing-pdf-dialog .doi-filter {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 146px auto auto;
+}
+.missing-pdf-dialog .doi-filter .action {
+  padding-inline: 14px;
+}
+.missing-pdf-dialog .picker [role='combobox'] {
+  height: var(--control-size);
+}
+.missing-pdf-list {
+  overflow: auto;
+  overscroll-behavior: contain;
+  max-height: min(46dvh, 400px);
+  font-size: 13px;
+}
+.missing-pdf-list li {
+  display: grid;
+  grid-template-columns: 5ch minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+  padding-block: 3px;
+  border-bottom: 1px solid var(--line);
+}
+.missing-pdf-list a {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  width: fit-content;
+  max-width: 100%;
+  color: var(--accent);
+}
+.missing-pdf-list a svg {
+  flex: none;
+}
+.missing-pdf-list [data-inline-action] {
+  display: grid;
+  place-items: center;
+  width: var(--compact-size);
+  height: var(--compact-size);
+  color: var(--subtle);
+}
+.missing-pdf-list [data-inline-action]:hover {
+  background: var(--wash);
+  color: var(--accent);
+}
+.missing-pdf-dialog .panel-footer {
+  font-size: 13px;
+}
 .compare-toggle,
 .doc-copy {
   justify-content: center;
@@ -1125,5 +1185,47 @@ button.inline-link {
   .journal-index th,
   .journal-index td {
     padding: 8px;
+  }
+  .journal-index td:nth-child(2) {
+    min-width: 5em;
+  }
+  .journal-index .missing-pdf-count {
+    min-height: 44px;
+  }
+  .missing-pdf-dialog .dialog-heading {
+    padding-right: 52px;
+  }
+  .missing-pdf-dialog .doi-filter {
+    grid-template-columns: minmax(0, 1fr) auto auto;
+    gap: 8px;
+  }
+  .missing-pdf-dialog .query {
+    grid-column: 1 / -1;
+  }
+  .missing-pdf-dialog .doi-filter .action,
+  .missing-pdf-dialog .picker [role='combobox'] {
+    padding-inline: 8px;
+    font-size: 13px;
+  }
+  .missing-pdf-list li {
+    gap: 6px;
+  }
+  .missing-pdf-list [data-inline-action] {
+    width: 44px;
+    height: 44px;
+  }
+}
+@media (max-width: 420px) {
+  .missing-pdf-dialog .panel-scroll {
+    padding-inline: 16px;
+  }
+  .missing-pdf-dialog .doi-filter .action,
+  .missing-pdf-dialog .picker [role='combobox'] {
+    gap: 2px;
+    padding-inline: 6px;
+    font-size: 12px;
+  }
+  .missing-pdf-dialog .doi-filter .action svg {
+    display: none;
   }
 }

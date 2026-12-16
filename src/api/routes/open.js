@@ -3,6 +3,7 @@ import {
   OpenApiError,
   parseOpenFilters,
   listOpenJournals,
+  listOpenMissingPdfDois,
   searchOpenArticles,
   searchOpenAuthors,
   getOpenAuthorItems,
@@ -38,6 +39,14 @@ function sendError(res, err) {
 openRouter.get('/journals', async (_req, res) => {
   try {
     res.json(await listOpenJournals());
+  } catch (err) {
+    sendError(res, err);
+  }
+});
+
+openRouter.get('/journals/missing-pdf-dois', async (req, res) => {
+  try {
+    res.json(await listOpenMissingPdfDois(req.query));
   } catch (err) {
     sendError(res, err);
   }

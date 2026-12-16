@@ -9,6 +9,7 @@ import {
 import { InlineAction } from '@/components/glass/toolbar';
 import { QueryField } from '@/components/glass/actions';
 import { Link } from '@/lib/router';
+import { ChevronRight } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
@@ -23,11 +24,31 @@ import {
 import { UNFILED } from '@/lib/items';
 import { CATEGORICAL_COLORS } from '@/lib/chartColors';
 import { BasketCoveragePanel } from './BasketCoveragePanel';
+import { MissingPdfDoisModal } from './MissingPdfDoisModal';
 import { PageHeader } from '@/components/PageHeader';
 import { useScope } from '../scope-provider';
 import { useStats, StatsRefresh } from './stats';
 
-function JournalComparison({ journals }) {
+function MissingPdfCount({ name, itemCount, withPdf, onShow }) {
+  const { t, i18n } = useTranslation('dashboard');
+  if (withPdf == null || name === UNFILED) return '—';
+  const count = itemCount - withPdf;
+  if (count <= 0) return <span className="muted">0</span>;
+  return (
+    <InlineAction
+      className="inline-link missing-pdf-count"
+      aria-haspopup="dialog"
+      aria-label={t('missingPdf.view', { journal: name, count })}
+      title={t('missingPdf.title')}
+      onClick={() => onShow(name)}
+    >
+      {count.toLocaleString(i18n.language)}
+      <ChevronRight size={14} aria-hidden />
+    </InlineAction>
+  );
+}
+
+function JournalComparison({ journals, onShowMissing }) {
   const { t, i18n } = useTranslation(['dashboard', 'common']);
   const { journals: catalog } = useScope();
   const [query, setQuery] = useState('');
@@ -157,6 +178,7 @@ function JournalComparison({ journals }) {
                     </InlineAction>
                   </th>
                 ))}
+                <th>{t('missingPdf.column')}</th>
                 <th>{t('overview.withPdf')}</th>
                 <th>{t('overview.parsed')}</th>
               </tr>
@@ -177,11 +199,30 @@ function JournalComparison({ journals }) {
                     )}
                   </td>
                   <td>
-                    <Link prefetch={false} to={`/library?journal=${encodeURIComponent(name)}`}>
-                      {name === UNFILED ? t('common:unfiled') : name}
+                    <Link
+                      prefetch={false}
+                      to={`/library?journal=${encodeURIComponent(name)}`}
+                      title={name}
+                    >
+                      {name === UNFILED ? (
+                        t('common:unfiled')
+                      ) : (
+                        <>
+                          <span className="hidden sm:inline">{name}</span>
+                          <span className="sm:hidden">{abbreviations.get(name) || name}</span>
+                        </>
+                      )}
                     </Link>
                   </td>
                   <td>{itemCount.toLocaleString(i18n.language)}</td>
+                  <td>
+                    <MissingPdfCount
+                      name={name}
+                      itemCount={itemCount}
+                      withPdf={withPdf}
+                      onShow={onShowMissing}
+                    />
+                  </td>
                   {[
                     [withPdf, 'hasPdf'],
                     [withFullText, 'hasFullText'],
@@ -212,6 +253,7 @@ function JournalComparison({ journals }) {
 }
 export function DashboardJournals() {
   const { t } = useTranslation('dashboard');
+  const [missingJournal, setMissingJournal] = useState(null);
   const stats = useStats('/api/stats/journals');
   const coverage = useStats('/api/stats/doi-coverage/breakdown');
   return (
@@ -222,7 +264,16 @@ export function DashboardJournals() {
       />
       {stats.loading && <Progress />}
       {stats.error && <ErrorState message={stats.error.message} onRetry={stats.refresh} />}
-      {stats.data && <JournalComparison journals={stats.data.journals} />}
+      {stats.data && (
+        <JournalComparison journals={stats.data.journals} onShowMissing={setMissingJournal} />
+      )}
+      {missingJournal && (
+        <MissingPdfDoisModal
+          journal={missingJournal}
+          onClose={() => setMissingJournal(null)}
+          onRefresh={stats.refresh}
+        />
+      )}
       {coverage.loading && <Progress />}
       {coverage.error && <ErrorState message={coverage.error.message} onRetry={coverage.refresh} />}
       {coverage.data && coverage.data.configured !== false && (

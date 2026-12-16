@@ -1,7 +1,16 @@
-import { overviewStats, timelineStats, facetsSQL } from './metrics.js';
-import { queryOne } from '../db/connection.js';
+import { overviewStats, timelineStats, facetsSQL, journalMissingPdfDoisSQL } from './metrics.js';
+import { query, queryOne } from '../db/connection.js';
 import { appendDoiRequiredForArticles, fieldIdByName } from './itemRepo.js';
 import { journalNames, journalCondition } from '../catalog/scope.js';
+
+export async function getJournalMissingPdfDois(journal) {
+  const params = [];
+  const sql = journalMissingPdfDoisSQL.replace(
+    '/*journals*/',
+    journalCondition(params, { journal }),
+  );
+  return { journal, years: await query(sql, params) };
+}
 
 async function buildOpenWhere(
   { q, journal, journals, yearFrom, yearTo, type } = {},

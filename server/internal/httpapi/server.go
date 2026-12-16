@@ -121,6 +121,7 @@ func New(st *store.Store, log *slog.Logger, opts Options) http.Handler {
 	r.Route("/api/open/v1", func(r chi.Router) {
 		r.Get("/scopes", s.getScopes)
 		r.Get("/journals", s.getJournals)
+		r.Get("/journals/missing-pdf-dois", s.getJournalMissingPDFDOIs)
 		r.Get("/articles", s.getArticles)
 		r.Get("/articles/export", s.getArticlesExport)
 		r.Get("/facets", s.getFacets)

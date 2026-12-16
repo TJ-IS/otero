@@ -204,6 +204,48 @@ test('open facets and timeline honor search and Basket visibility', async () => 
   ]);
 });
 
+test('missing PDF DOIs are scoped, deduplicated and disappear when a copy gets a PDF', async () => {
+  const path = '/api/open/v1/journals/missing-pdf-dois';
+  const journal = 'Accounting, Organizations and Society';
+  const doi = `10.9999/${tag}-duplicate`;
+  const undated = `10.9999/${tag}-undated`;
+  const item = await makeItem({ journal, doi, date: '2019' });
+  await makeItem({ journal, doi: `https://doi.org/${doi.toUpperCase()}`, date: '2020' });
+  await makeItem({ journal, doi: undated, date: '' });
+  await makeItem({ doi: `10.9999/${tag}-other-journal` });
+
+  await request(app).get(path).query({ scope: 'ft50' }).expect(400);
+  await request(app).get(path).query({ scope: 'ais', journal }).expect(400);
+  const missing = async () => {
+    const { body } = await request(app).get(path).query({ scope: 'ft50', journal }).expect(200);
+    assert.equal(body.journal, journal);
+    return body.years.flatMap(({ year, dois }) =>
+      dois
+        .map((value) => value.toLowerCase())
+        .filter((value) => value.includes(tag))
+        .map((value) => [year, value]),
+    );
+  };
+  assert.deepEqual(await missing(), [
+    [2020, doi],
+    [0, undated],
+  ]);
+
+  const attachment = new Item();
+  await attachment.setItemType('document');
+  attachment.setParent(item.id);
+  await attachment.save();
+  createdKeys.push(attachment.key);
+  await insertAttachment({
+    itemId: attachment.id,
+    parentItemId: item.id,
+    linkMode: 0,
+    contentType: 'application/pdf',
+    path: 'attachments/paper.pdf',
+  });
+  assert.deepEqual(await missing(), [[0, undated]]);
+});
+
 test('open overview counts only Basket items', async () => {
   await makeItem({ title: `${tag} overview visible`, doi: `10.9999/${tag}-overview` });
   await makeItem({ title: `${tag} overview hidden`, journal: `Outside Overview ${tag}` });
