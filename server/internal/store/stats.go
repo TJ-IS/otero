@@ -29,9 +29,9 @@ type YearValue struct {
 
 // Facets is the /facets payload.
 type Facets struct {
+	Journals     []FacetValue `json:"journals"`
 	MissingYear  int          `json:"missingYear"`
 	InvalidYear  int          `json:"invalidYear"`
-	Journals     []FacetValue `json:"journals"`
 	Years        []YearValue  `json:"years"`
 	Types        []FacetValue `json:"types"`
 	Availability Availability `json:"availability"`
@@ -39,14 +39,14 @@ type Facets struct {
 
 // Overview is the /stats/overview payload.
 type Overview struct {
-	Fulltext       map[string]int  `json:"fulltext"`
-	ItemTypes      []ItemTypeCount `json:"itemTypes"`
-	ResourceCounts ResourceCounts  `json:"resourceCounts"`
 	TotalItems     int             `json:"totalItems"`
 	TotalAuthors   int             `json:"totalAuthors"`
 	WithDoi        int             `json:"withDoi"`
 	WithPdf        int             `json:"withPdf"`
 	WithMarkdown   int             `json:"withMarkdown"`
+	ResourceCounts ResourceCounts  `json:"resourceCounts"`
+	Fulltext       map[string]int  `json:"fulltext"`
+	ItemTypes      []ItemTypeCount `json:"itemTypes"`
 	JournalCount   int             `json:"journalCount"`
 }
 

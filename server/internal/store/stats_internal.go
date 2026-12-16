@@ -21,10 +21,10 @@ type YearCount struct {
 
 // JournalYears is one row of /api/stats/journals.
 type JournalYears struct {
-	WithPDF      int         `json:"withPdf"`
-	WithFullText int         `json:"withFullText"`
 	Name         string      `json:"name"`
 	ItemCount    int         `json:"itemCount"`
+	WithPDF      int         `json:"withPdf"`
+	WithFullText int         `json:"withFullText"`
 	Years        []YearCount `json:"years"`
 }
 

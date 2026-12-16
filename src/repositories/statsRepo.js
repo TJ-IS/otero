@@ -27,12 +27,12 @@ function extractYear(dateStr) {
 export async function getOverviewStats() {
   const params = [];
   const scope = requestScope();
-  const row = await overviewStats(
+  const { totalCreators, withAttachment, ...overview } = await overviewStats(
     scope ? journalCondition(params) : 'TRUE',
     params,
     !scope || scope.editor,
   );
-  return { ...row, journalCount: journalNames().length };
+  return { ...overview, journalCount: journalNames().length, totalCreators, withAttachment };
 }
 
 export async function getItemTypeDistribution() {

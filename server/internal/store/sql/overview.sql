@@ -25,7 +25,7 @@ SELECT count(*)::int AS "totalItems", (SELECT authors::int FROM people) AS "tota
   ) AS "resourceCounts",
   (SELECT creators::int FROM people) AS "totalCreators",
   (SELECT count(DISTINCT m."itemID")::int FROM matched m JOIN "itemAttachments" a ON a."parentItemID"=m."itemID") AS "withAttachment",
-  coalesce((SELECT json_object_agg(state,n) FROM (SELECT state,count(*) n FROM matched GROUP BY state) states),'{}') AS "fulltext",
+  coalesce((SELECT json_object_agg(state,n ORDER BY state COLLATE "C") FROM (SELECT state,count(*) n FROM matched GROUP BY state) states),'{}') AS "fulltext",
   coalesce((SELECT json_agg(types ORDER BY count DESC, "itemType") FROM (
     SELECT kind AS "itemType",count(*) AS count FROM matched GROUP BY kind
   ) types),'[]') AS "itemTypes"
