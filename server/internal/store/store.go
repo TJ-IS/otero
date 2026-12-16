@@ -1,7 +1,4 @@
 // Package store is the PostgreSQL access layer.
-//
-// Phase 1 keeps the SQL byte-for-byte identical to the Node implementation so
-// any latency difference is attributable to the runtime, not the query plan.
 package store
 
 import (
@@ -9,13 +6,23 @@ import (
 	"fmt"
 	"sync/atomic"
 
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
-// Store wraps the connection pool.
+// Both a connection pool and a transaction can execute repository queries.
+type database interface {
+	Begin(context.Context) (pgx.Tx, error)
+	Exec(context.Context, string, ...any) (pgconn.CommandTag, error)
+	Query(context.Context, string, ...any) (pgx.Rows, error)
+	QueryRow(context.Context, string, ...any) pgx.Row
+}
+
 type Store struct {
-	pool     *pgxpool.Pool
-	revision atomic.Uint64
+	pool        database
+	connections *pgxpool.Pool
+	revision    atomic.Uint64
 }
 
 // New opens a pool and verifies connectivity.
@@ -36,14 +43,14 @@ func New(ctx context.Context, dsn string) (*Store, error) {
 		pool.Close()
 		return nil, fmt.Errorf("ping database: %w", err)
 	}
-	return &Store{pool: pool}, nil
+	return &Store{pool: pool, connections: pool}, nil
 }
 
 // Close releases the pool.
-func (s *Store) Close() { s.pool.Close() }
+func (s *Store) Close() { s.connections.Close() }
 
 // Pool exposes the underlying pool for generated query code.
-func (s *Store) Pool() *pgxpool.Pool { return s.pool }
+func (s *Store) Pool() *pgxpool.Pool { return s.connections }
 
 func (s *Store) InvalidateStatistics() { s.revision.Add(1) }
 func (s *Store) StatsRevision() uint64 { return s.revision.Load() }

@@ -139,13 +139,13 @@ type PoolStats struct {
 
 // PoolStats returns current pool counters.
 func (s *Store) PoolStats() PoolStats {
-	stats := s.pool.Stat()
+	stats := s.Pool().Stat()
 	return PoolStats{TotalCount: stats.TotalConns(), IdleCount: stats.IdleConns()}
 }
 
 // DSN returns the connection string supplied to pgx.
 func (s *Store) DSN() string {
-	return s.pool.Config().ConnString()
+	return s.Pool().Config().ConnString()
 }
 
 // StorageReference is one database-owned object or directory prefix.

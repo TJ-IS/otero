@@ -5,6 +5,8 @@ import (
 	"os"
 	"slices"
 	"testing"
+
+	"github.com/jackc/pgx/v5"
 )
 
 func TestScopeMembership(t *testing.T) {
@@ -44,11 +46,19 @@ func TestScopeQueries(t *testing.T) {
 		t.Skip("set OTERO_TEST_DATABASE_URL to run database checks")
 	}
 	ctx := t.Context()
-	db, err := New(ctx, dsn)
+	st, err := New(ctx, dsn)
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer db.Close()
+	defer st.Close()
+	// Other integration packages create and remove articles in this database.
+	// Compare the counts and the individual rows on a single MVCC snapshot.
+	tx, err := st.Pool().BeginTx(ctx, pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer tx.Rollback(ctx)
+	db := &Store{pool: tx, connections: st.Pool()}
 	scopes, err := db.Scopes(ctx, "")
 	if err != nil {
 		t.Fatal(err)
