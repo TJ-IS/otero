@@ -27,16 +27,18 @@ type Config struct {
 	EditorWhitelist  []string
 
 	// Object storage: STORAGE_TYPE=filesystem (StorageRoot) or s3 (R2/MinIO).
-	StorageType    string
-	StorageRoot    string
-	StorageOverlay string
-	S3Endpoint     string
-	S3Port         int
-	S3AccessKey    string
-	S3SecretKey    string
-	S3Bucket       string
-	S3Region       string
-	S3UseSSL       bool
+	StorageType              string
+	StorageRoot              string
+	StorageOverlay           string
+	CacheDir                 string
+	CacheBytes, CacheReserve int64
+	S3Endpoint               string
+	S3Port                   int
+	S3AccessKey              string
+	S3SecretKey              string
+	S3Bucket                 string
+	S3Region                 string
+	S3UseSSL                 bool
 
 	MinerU      MinerUConfig
 	LLM         LLMConfig
@@ -144,9 +146,12 @@ func Load() (*Config, error) {
 		EditorWhitelist:  whitelist,
 
 		StorageType:    envOr("STORAGE_TYPE", "filesystem"),
+		CacheDir:       absolutePath(envOr("OTERO_CACHE_DIR", filepath.Join(projectRoot(), "data", "cache"))),
+		CacheBytes:     envInt64("OTERO_CACHE_BYTES", 16<<30),
+		CacheReserve:   envInt64("OTERO_CACHE_RESERVE_BYTES", 10<<30),
 		StorageOverlay: os.Getenv("OTERO_STORAGE_OVERLAY_DIR"),
 		StorageRoot:    absolutePath(envOr("OTERO_STORAGE_DIR", filepath.Join(projectRoot(), "data", "storage"))),
-		S3Endpoint:     os.Getenv("S3_ENDPOINT"),
+		S3Endpoint:     endpoint,
 		S3Port:         envInt("S3_PORT", 0),
 		S3AccessKey:    os.Getenv("S3_ACCESS_KEY"),
 		S3SecretKey:    os.Getenv("S3_SECRET_KEY"),

@@ -18,6 +18,7 @@ import (
 	"github.com/go-chi/chi/v5"
 
 	"github.com/TJ-IS/otero-go/internal/config"
+	"github.com/TJ-IS/otero-go/internal/fulltext"
 	"github.com/TJ-IS/otero-go/internal/llm"
 	"github.com/TJ-IS/otero-go/internal/metadata"
 	"github.com/TJ-IS/otero-go/internal/storage"
@@ -51,6 +52,7 @@ func integrationServer(t *testing.T, st *store.Store) (*Server, storage.Store) {
 		store:           st,
 		log:             slog.New(slog.DiscardHandler),
 		objects:         objects,
+		content:         fulltext.Reader{DB: st, Objects: objects},
 		llm:             llm.New("", "", "", time.Second),
 		llmCfg:          config.LLMConfig{},
 		chatCfg:         config.ChatConfig{MaxMarkdownChars: 12000, MaxHistoryMessages: 20},

@@ -41,8 +41,6 @@ func (s *Store) UpsertFullTextSubmission(
       "modelVersion" = EXCLUDED."modelVersion",
       "extractedPages" = NULL,
       "totalPages" = NULL,
-      "markdownPath" = NULL,
-      "assetDir" = NULL,
       "errCode" = NULL,
       "errMsg" = NULL,
       "submittedAt" = EXCLUDED."submittedAt",
@@ -58,7 +56,7 @@ func (s *Store) MarkFullTextPending(ctx context.Context, itemID int, batchID str
       UPDATE "itemFullText"
       SET state='pending', "mineruBatchId"=$2, "errCode"=NULL, "errMsg"=NULL,
           "dateModified"=$3
-      WHERE "itemID"=$1`, itemID, batchID, nowUTC())
+      WHERE "itemID"=$1 AND state='submitting'`, itemID, batchID, nowUTC())
 	return err
 }
 
@@ -68,16 +66,17 @@ func (s *Store) MarkFullTextRetry(ctx context.Context, itemID int, message strin
 	_, err := s.pool.Exec(ctx, `
       UPDATE "itemFullText"
       SET state='submitting', "errMsg"=$2, "dateModified"=$3
-      WHERE "itemID"=$1`, itemID, message, nowUTC())
+      WHERE "itemID"=$1 AND state='submitting'`, itemID, message, nowUTC())
 	return err
 }
 
 // MarkFullTextFailed records a terminal submission or parse failure.
-func (s *Store) MarkFullTextFailed(ctx context.Context, itemID int, code, message *string) error {
+func (s *Store) MarkFullTextFailed(ctx context.Context, itemID int, batch, code, message *string) error {
 	_, err := s.pool.Exec(ctx, `
       UPDATE "itemFullText"
       SET state='failed', "errCode"=$2, "errMsg"=$3, "dateModified"=$4
-      WHERE "itemID"=$1`, itemID, code, message, nowUTC())
+      WHERE "itemID"=$1 AND "mineruBatchId" IS NOT DISTINCT FROM $5
+        AND state IN ('submitting','pending','running','converting')`, itemID, code, message, nowUTC(), batch)
 	return err
 }
 
@@ -85,29 +84,14 @@ func (s *Store) MarkFullTextFailed(ctx context.Context, itemID int, code, messag
 func (s *Store) MarkFullTextProgress(
 	ctx context.Context,
 	itemID int,
-	state string,
+	batch, state string,
 	extractedPages, totalPages *int,
 ) error {
 	_, err := s.pool.Exec(ctx, `
       UPDATE "itemFullText"
       SET state=$2, "extractedPages"=$3, "totalPages"=$4, "dateModified"=$5
-      WHERE "itemID"=$1`, itemID, state, extractedPages, totalPages, nowUTC())
-	return err
-}
-
-// MarkFullTextDone persists extracted assets and finishes the row.
-func (s *Store) MarkFullTextDone(
-	ctx context.Context,
-	itemID int,
-	markdownPath, assetDir, completedAt string,
-) error {
-	_, err := s.pool.Exec(ctx, `
-      UPDATE "itemFullText"
-      SET state='done', "markdownPath"=$2, "assetDir"=$3,
-          "extractedPages"=NULL, "totalPages"=NULL,
-          "errCode"=NULL, "errMsg"=NULL, "completedAt"=$4,
-          "dateModified"=$5
-      WHERE "itemID"=$1`, itemID, markdownPath, assetDir, completedAt, nowUTC())
+      WHERE "itemID"=$1 AND "mineruBatchId"=$6 AND state IN ('pending','running','converting')`,
+		itemID, state, extractedPages, totalPages, nowUTC(), batch)
 	return err
 }
 
@@ -117,15 +101,6 @@ func (s *Store) TouchFullTextSubmittedAt(ctx context.Context, itemID int, submit
       UPDATE "itemFullText"
       SET "submittedAt"=$2, "dateModified"=$3
       WHERE "itemID"=$1`, itemID, submittedAt, nowUTC())
-	return err
-}
-
-// IndexFullTextRow builds the simple-dictionary tsvector mirror.
-func (s *Store) IndexFullTextRow(ctx context.Context, itemID int, plainText, indexedAt string) error {
-	_, err := s.pool.Exec(ctx, `
-      UPDATE "itemFullText"
-      SET "plainText"=$2, tsv=to_tsvector('simple', $2), "indexedAt"=$3
-      WHERE "itemID"=$1`, itemID, plainText, indexedAt)
 	return err
 }
 

@@ -3,7 +3,6 @@ package httpapi
 import (
 	"encoding/json"
 	"errors"
-	"io"
 	"math"
 	"net/http"
 
@@ -92,15 +91,9 @@ func (s *Server) getInternalFullText(w http.ResponseWriter, r *http.Request) {
 		PlainText: row.PlainText, TSV: row.TSV, IndexedAt: row.IndexedAt, ItemKey: item.Key,
 	}
 	if row.State == "done" && row.MarkdownPath != nil {
-		reader, _, readErr := s.objects.Open(r.Context(), *row.MarkdownPath)
+		raw, readErr := s.content.Markdown(r.Context(), item.Key, *row.MarkdownPath)
 		if readErr == nil {
-			raw, err := io.ReadAll(reader)
-			reader.Close()
-			if err == nil {
-				result.Markdown, _ = json.Marshal(string(raw))
-			} else {
-				readErr = err
-			}
+			result.Markdown, _ = json.Marshal(string(raw))
 		}
 		if readErr != nil {
 			result.Markdown = json.RawMessage("null")
@@ -117,7 +110,7 @@ func (s *Server) getInternalFullTextStructure(w http.ResponseWriter, r *http.Req
 	if !ok {
 		return
 	}
-	row, err := s.store.GetFullTextRowByKey(r.Context(), item.Key)
+	row, err := s.store.FullTextStatus(r.Context(), item.Key)
 	if err != nil {
 		s.writeInternal(w, err)
 		return

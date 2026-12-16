@@ -664,10 +664,11 @@ async function buildDbReferenceSets() {
     `),
     query(`
       SELECT i.key AS key, i.deleted AS deleted,
-             f."markdownPath" AS "markdownPath", f."assetDir" AS "assetDir"
+             coalesce(c."archivePath", f."markdownPath") AS "markdownPath", f."assetDir" AS "assetDir"
       FROM "itemFullText" f
       JOIN items i ON i."itemID" = f."itemID"
-      WHERE (f."markdownPath" IS NOT NULL AND f."markdownPath" <> '')
+      LEFT JOIN "itemFullTextContent" c ON c."itemID"=f."itemID" AND c.active
+      WHERE c."archivePath" IS NOT NULL OR (f."markdownPath" IS NOT NULL AND f."markdownPath" <> '')
          OR (f."assetDir" IS NOT NULL AND f."assetDir" <> '')
     `).catch(() => []),
   ]);

@@ -185,10 +185,11 @@ func (s *Store) StorageReferences(ctx context.Context) (map[string]StorageRefere
 	}
 
 	rows, err = s.pool.Query(ctx, `
-      SELECT i.key, i.deleted, f."markdownPath", f."assetDir"
+      SELECT i.key, i.deleted, coalesce(c."archivePath",f."markdownPath"), f."assetDir"
       FROM "itemFullText" f
       JOIN items i ON i."itemID" = f."itemID"
-      WHERE (f."markdownPath" IS NOT NULL AND f."markdownPath" <> '')
+      LEFT JOIN "itemFullTextContent" c ON c."itemID"=f."itemID" AND c.active
+      WHERE c."archivePath" IS NOT NULL OR (f."markdownPath" IS NOT NULL AND f."markdownPath" <> '')
          OR (f."assetDir" IS NOT NULL AND f."assetDir" <> '')`)
 	if err != nil {
 		if strings.Contains(err.Error(), "does not exist") {

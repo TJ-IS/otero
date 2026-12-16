@@ -1,7 +1,6 @@
 package httpapi
 
 import (
-	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -78,18 +77,6 @@ type structure struct {
 	Footnotes      []textEntry     `json:"footnotes"`
 }
 
-type mineruBlock struct {
-	Type          string   `json:"type"`
-	PageIdx       *int     `json:"page_idx"`
-	Text          string   `json:"text"`
-	TextLevel     *int     `json:"text_level"`
-	ImagePath     string   `json:"img_path"`
-	ImageCaption  []string `json:"image_caption"`
-	ImageFootnote []string `json:"image_footnote"`
-	TableCaption  []string `json:"table_caption"`
-	TableBody     *string  `json:"table_body"`
-}
-
 func (s *Server) getItemStructure(w http.ResponseWriter, r *http.Request) {
 	key := chiURLParam(r, "key")
 	item, err := s.store.GetItemByKey(r.Context(), key)
@@ -99,7 +86,7 @@ func (s *Server) getItemStructure(w http.ResponseWriter, r *http.Request) {
 	}
 	result := structure{State: "idle", ItemKey: item.Key, Outline: []outlineEntry{}, PublisherStamp: publisherStamp{Lines: []string{}},
 		Figures: []figureEntry{}, Tables: []tableEntry{}, Equations: []equationEntry{}, Charts: []chartEntry{}, References: []textEntry{}, Footnotes: []textEntry{}}
-	row, err := s.store.GetFullTextRowByKey(r.Context(), item.Key)
+	row, err := s.store.FullTextStatus(r.Context(), item.Key)
 	if err != nil {
 		s.writeInternal(w, err)
 		return
@@ -115,48 +102,13 @@ func (s *Server) getItemStructure(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, result)
 }
 
-func pickContentList(names []string) string {
-	var primary, fallback string
-	for _, name := range names {
-		preferred := func(current string) bool {
-			return current == "" || strings.Count(name, "/") < strings.Count(current, "/")
-		}
-		base := path.Base(name)
-		if base == "content_list.json" && preferred(primary) {
-			primary = name
-		} else if strings.HasSuffix(base, "_content_list.json") &&
-			!strings.HasSuffix(base, "_v2.json") && preferred(fallback) {
-			fallback = name
-		}
-	}
-	if primary != "" {
-		return primary
-	}
-	return fallback
-}
-
 var stampDOI = regexp.MustCompile(`(?i)\b10\.\d{4,9}/[^\s)"']+`)
 
 func (s *Server) fillStructure(r *http.Request, result *structure) error {
-	prefix := storage.AssetDirForKey(result.ItemKey)
-	names, err := s.objects.List(r.Context(), prefix)
+	blocks, listDir, err := s.content.Blocks(r.Context(), result.ItemKey)
 	if err != nil {
 		return err
 	}
-	selected := pickContentList(names)
-	if selected == "" {
-		return nil
-	}
-	stream, _, err := s.objects.Open(r.Context(), selected)
-	if err != nil {
-		return err
-	}
-	defer stream.Close()
-	var blocks []mineruBlock
-	if err := json.NewDecoder(io.LimitReader(stream, 64<<20)).Decode(&blocks); err != nil {
-		return err
-	}
-	listDir := path.Dir(strings.TrimPrefix(selected, prefix+"/"))
 	assetURL := func(value string) *string {
 		if value == "" {
 			return nil
@@ -253,8 +205,7 @@ func (s *Server) getFullTextAsset(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusNotFound, map[string]string{"error": "not found"})
 		return
 	}
-	object := path.Join(storage.AssetDirForKey(item.Key), name)
-	stream, _, err := s.objects.Open(r.Context(), object)
+	stream, _, err := s.content.Asset(r.Context(), item.Key, name)
 	if errors.Is(err, storage.ErrNotFound) {
 		writeJSON(w, http.StatusNotFound, map[string]string{"error": "not found"})
 		return
@@ -265,7 +216,7 @@ func (s *Server) getFullTextAsset(w http.ResponseWriter, r *http.Request) {
 	}
 	defer stream.Close()
 	types := map[string]string{".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".webp": "image/webp", ".gif": "image/gif", ".bmp": "image/bmp", ".svg": "image/svg+xml", ".json": "application/json", ".md": "text/markdown; charset=utf-8", ".html": "text/html; charset=utf-8"}
-	contentType := types[strings.ToLower(path.Ext(object))]
+	contentType := types[strings.ToLower(path.Ext(name))]
 	if contentType == "" {
 		contentType = "application/octet-stream"
 	}

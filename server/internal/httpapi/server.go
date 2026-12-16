@@ -26,6 +26,8 @@ type Server struct {
 	store           *store.Store
 	log             *slog.Logger
 	objects         storage.Store
+	content         fulltext.Reader
+	pdfs            *storage.Cache
 	tokens          *auth.TokenService
 	nonces          *auth.NonceStore
 	pdfSigner       *auth.PDFSigner
@@ -55,6 +57,7 @@ type Options struct {
 	PDFURLTTLSec     int64
 	EditorWhitelist  []string
 	Objects          storage.Store
+	Images, PDFs     *storage.Cache
 	FullText         *fulltext.Service
 	LLM              config.LLMConfig
 	Chat             config.ChatConfig
@@ -73,6 +76,8 @@ func New(st *store.Store, log *slog.Logger, opts Options) http.Handler {
 		store:           st,
 		log:             log,
 		objects:         opts.Objects,
+		content:         fulltext.Reader{DB: st, Objects: opts.Objects, Images: opts.Images},
+		pdfs:            opts.PDFs,
 		tokens:          auth.NewTokenService(opts.AuthSecret, opts.AuthTTLSec),
 		nonces:          auth.NewNonceStore(opts.NonceTTLSec),
 		pdfSigner:       auth.NewPDFSigner(pdfSecret, opts.PDFURLTTLSec),

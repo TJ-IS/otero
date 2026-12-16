@@ -1,6 +1,6 @@
 # Otero
 
-Otero 使用 PostgreSQL 保存共享题录，在本地磁盘或 Cloudflare R2 保存 PDF 与全文。网页支持跨名单浏览、检索、仪表盘、作者图谱与钱包编辑鉴权。
+Otero 使用 PostgreSQL 保存共享题录、压缩全文和检索索引，在本地磁盘或 Cloudflare R2 保存原始 PDF 和按版本归档的 MinerU 结果。网页支持跨名单浏览、检索、仪表盘、作者图谱与钱包编辑鉴权。
 
 ## 期刊范围
 
@@ -148,7 +148,7 @@ docker compose up -d --build
 
 ### 生产部署（Docker 镜像）
 
-服务器只需 Docker Engine + Docker Compose，**不需要 Node.js、不需要 clone 源码或在本地构建**，但需要**自备一个可访问的 PostgreSQL 18**（应用启动时自动迁移至 schema v11），连接方式由 `.env` 的 `DATABASE_URL` 提供。GitHub Actions 会把多架构镜像（`linux/amd64` + `linux/arm64`）推送到 Docker Hub 的 `sitdownkevin/otero`；服务器按自身架构自动拉取。
+服务器只需 Docker Engine + Docker Compose，**不需要 Node.js、不需要 clone 源码或在本地构建**，但需要**自备一个可访问的 PostgreSQL 18**（应用启动时自动迁移至 schema v12），连接方式由 `.env` 的 `DATABASE_URL` 提供。GitHub Actions 会把多架构镜像（`linux/amd64` + `linux/arm64`）推送到 Docker Hub 的 `sitdownkevin/otero`；服务器按自身架构自动拉取。
 
 ```bash
 mkdir -p /opt/otero && cd /opt/otero
@@ -194,7 +194,8 @@ node scripts/import-downloads-to-db.mjs --dry-run
 
 - Web：条目详情「解析全文」，或 MineruTaskLog 批量提交 / 重试失败项。
 - API：`POST /api/fulltext/parse-batch`、`POST /api/items/:key/fulltext/parse`。
-- Worker 按 `OTERO_MINERU_POLL_MS` 轮询并下载结果到当前存储后端。
+- Worker 按 `OTERO_MINERU_POLL_MS` 轮询，回读并校验归档后发布全文。通过 Node CLI 解析时，`OTERO_GO_BIN` 可指定 `otero-go` 路径。源码开发环境缺少二进制时使用 `go run`。
+- 存量迁移、缓存配置、回滚与到期清理见[全文归档与恢复](docs/deploy.md#全文归档与恢复)。
 
 ### Web 路由
 
@@ -251,7 +252,7 @@ npx skills update
 
 | 组件       | 位置                                        | 备份建议                                  |
 | ---------- | ------------------------------------------- | ----------------------------------------- |
-| 元数据     | 自备的 PostgreSQL 18 实例                   | `pg_dump` / `pg_restore`                  |
-| PDF + 全文 | R2 bucket，或 `data/storage/`（filesystem） | R2 侧版本/复制；本地则打包 `data/storage` |
+| 题录和全文 | 自备的 PostgreSQL 18 实例                   | `pg_dump` / `pg_restore`                  |
+| PDF 和 ZIP | R2 bucket，或 `data/storage/`（filesystem） | R2 侧版本/复制；本地则打包 `data/storage` |
 
 历史「SQLite + 本地 MinIO」迁移脚本与文档已移除；勿再按旧流程操作。

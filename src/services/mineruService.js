@@ -266,8 +266,7 @@ export async function getBatchResult(batchId) {
 
 /**
  * Download the full_zip_url and extract its contents into destDir.
- * Caller should prune unused MinerU artifacts (layout.json, *_model.json,
- * *_origin.pdf) before persisting — see fulltextService.pruneUnusedMineruFiles.
+ * The shared archive writer filters MinerU debugging output.
  * Returns { fullMdPath, contentListPath?, imagesDir? }.
  */
 export async function downloadAndExtract(zipUrl, destDir) {
@@ -337,9 +336,9 @@ async function* walk(dir) {
  *
  * Also rewrites any other asset references (e.g. videos) defensively.
  */
-export async function rewriteAssetPaths(fullMdPath, itemKey) {
+export async function rewriteAssetPaths(fullMdPath, itemKey, directory = '.') {
   let md = await fs.promises.readFile(fullMdPath, 'utf8');
-  const base = `/api/attachments/${itemKey}/fulltext`;
+  const base = path.posix.join('/api/attachments', itemKey, 'fulltext', directory);
   // Match ![alt](images/...) and <img src="images/...">
   md = md.replace(
     /!\[([^\]]*)\]\((images\/[^)]+)\)/g,

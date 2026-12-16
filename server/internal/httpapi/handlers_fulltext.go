@@ -25,7 +25,7 @@ type fullTextResult struct {
 // loadMarkdown resolves the item, reads its MinerU markdown and returns the
 // payload. It mirrors getFullText() + the "markdown not available" checks.
 func (s *Server) loadMarkdown(r *http.Request, itemKey string) (*fullTextResult, string, bool) {
-	row, err := s.store.GetFullTextRowByKey(r.Context(), itemKey)
+	row, err := s.store.FullTextStatus(r.Context(), itemKey)
 	if err != nil {
 		return nil, "", false
 	}
@@ -37,7 +37,7 @@ func (s *Server) loadMarkdown(r *http.Request, itemKey string) (*fullTextResult,
 		return &fullTextResult{ItemKey: itemKey, State: row.State}, "markdown not available", false
 	}
 
-	rc, _, err := s.objects.Open(r.Context(), *row.MarkdownPath)
+	buf, err := s.content.Markdown(r.Context(), itemKey, *row.MarkdownPath)
 	if err != nil {
 		// The row claims "done" but the object is gone. Node degrades to a null
 		// markdown plus errMsg rather than failing the request.
@@ -48,14 +48,6 @@ func (s *Server) loadMarkdown(r *http.Request, itemKey string) (*fullTextResult,
 		s.log.Error("read markdown", "key", itemKey, "err", err)
 		return nil, "", false
 	}
-	defer rc.Close()
-
-	buf, err := io.ReadAll(rc)
-	if err != nil {
-		s.log.Error("read markdown body", "key", itemKey, "err", err)
-		return nil, "", false
-	}
-
 	if len(buf) == 0 {
 		return &fullTextResult{ItemKey: itemKey, State: row.State}, "markdown not available", false
 	}
@@ -241,7 +233,7 @@ func (s *Server) getAttachmentFile(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	objPath, contentType, err := s.store.AttachmentPath(r.Context(), key)
+	objPath, contentType, version, err := s.store.AttachmentPath(r.Context(), key)
 	if err != nil {
 		s.writeInternal(w, err)
 		return
@@ -251,7 +243,12 @@ func (s *Server) getAttachmentFile(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	rc, size, err := s.objects.Open(r.Context(), objPath)
+	if version != "" {
+		version = objPath + ":" + version
+	}
+	rc, size, err := s.pdfs.Open(r.Context(), version, func(ctx context.Context) (io.ReadCloser, int64, error) {
+		return s.objects.Open(ctx, objPath)
+	})
 	if err != nil {
 		if errors.Is(err, storage.ErrNotFound) {
 			writeJSON(w, http.StatusNotFound, map[string]string{"error": "file missing"})

@@ -9,7 +9,7 @@ GitHub Actions 在推送到 `main` 或打 `v*` 标签时自动构建并发布 `l
 
 ## 前置条件
 
-- **自备 PostgreSQL 18**：数据库与连接方式（`DATABASE_URL`）均由你提供，compose 不启动任何数据库容器。应用使用 **schema v6**，首次启动会自动建表并记录版本。
+- **自备 PostgreSQL 18**：数据库与连接方式（`DATABASE_URL`）均由你提供，compose 不启动任何数据库容器。应用使用 **schema v12**，首次启动会自动建表并记录版本。
 - 数据库、用户和库名需要**提前创建**好，并确保运行容器的服务器能通过网络访问它（防火墙、`listen_addresses`、`pg_hba.conf` 均已放行）。
 - 建议为应用用户预装 `pg_trgm` 扩展（`CREATE EXTENSION IF NOT EXISTS pg_trgm;`）。若没有权限，迁移会打印警告并跳过三元组索引，功能可用但模糊搜索会变慢。
 - 不需要在服务器上安装 Node.js，也不需要 `git clone` 源码或本地构建镜像。
@@ -138,6 +138,48 @@ tar czf storage-$(date +%F).tar.gz data/storage
 ```
 
 注意：`./data` 目录不包含数据库数据，**不要**把它当成数据库备份。
+
+### 全文归档与恢复
+
+v12 启动时创建 `itemFullTextContent`。新解析会直接写入压缩正文、结构和全文索引。每篇的 ZIP 位于 `<分片>/<文献键>/fulltext/.archives/<SHA-256>.zip`，内含恢复清单。原始 PDF 独立保存。图片以 STORE 方式打包，读取时按字节范围获取。仅在 v2 转换后的所有内容块与 v1 等价时省略 v1。保留数据库、原始 PDF 和版本化 ZIP 的备份，`markdownPath` 是逻辑路径。
+
+S3 模式下，Go 服务默认在 `./data/cache` 缓存 PDF 和图片，各 8 GiB。用 `OTERO_CACHE_DIR` 指定容器内路径，`OTERO_CACHE_BYTES` 设置总字节数，设为 `0` 可关闭。`OTERO_CACHE_RESERVE_BYTES` 默认预留 10 GiB 磁盘空间。缓存可重建，备份时可以排除。
+
+升级前备份数据库，升级后用 100 篇试运行。以下命令在部署目录中执行，按实际情况替换 Compose 文件名。
+
+```bash
+otero_archive() {
+  docker compose -f docker-compose.prod.yml exec -T otero /app/otero-go archive "$@"
+}
+otero_archive audit
+otero_archive warm --limit 100 --apply
+otero_archive verify --limit 100
+otero_archive migrate --limit 100 --apply
+otero_archive verify --limit 100
+```
+
+`warm` 预加载压缩文本，`migrate` 回读并校验 ZIP 后逐篇切换。核对试点的 Markdown、结构与图片后，每批处理 500 篇。默认并发处理两篇，`--workers` 可设置为 1 至 8。每批输出一行 JSON，失败后重跑 `warm` 或 `migrate` 会跳过已完成的记录。`verify` 可用 `--after` 接续上一个成功批次的 `lastID`。
+
+```bash
+otero_archive warm --limit 500 --all --apply
+otero_archive migrate --limit 500 --all --apply
+otero_archive verify --limit 500 --all
+```
+
+归档命令面向公开范围内已完成解析的文献。省略 `--apply` 可预检。旧文件齐全时，`rollback` 核对哈希后将单篇切回原目录。恢复指定版本时，先还原题录、附件关系及 `itemFullText` 记录，再用 ZIP 文件名中的 SHA-256 重建压缩内容与全文索引。
+
+```bash
+otero_archive rollback --key "$ITEM_KEY" --apply
+otero_archive restore --key "$ITEM_KEY" --version "$ZIP_SHA256" --apply
+```
+
+每篇从归档激活起保留旧文件 30 天。到期后手动运行 `prune` 预检，确认通过后再加 `--apply` 执行清理。清理前会重新核对 ZIP、内容、PDF 校验值及图片范围读取，只删除原文件清单中 SHA-256 仍然匹配的文件。中断后可重跑带 `--apply` 的命令。`audit` 单独统计未匹配的对象。清理后使用 `restore` 恢复归档版本。
+
+```bash
+otero_archive prune --limit 500 --all
+otero_archive prune --limit 500 --all --apply
+otero_archive audit
+```
 
 ## 7. 首次部署与升级的区别
 

@@ -8,6 +8,7 @@ import {
   storedFileExists,
 } from '../../services/storageService.js';
 import { resolveFullTextAsset } from '../../services/fulltextService.js';
+import { archivedAsset } from '../../services/fulltextArchive.js';
 import { hideKeyFromPublic } from '../../services/itemVisibility.js';
 import { verifyPdfAccess } from '../../services/pdfAccess.js';
 import { asyncHandler } from '../../utils/asyncHandler.js';
@@ -79,13 +80,27 @@ attachmentsRouter.get(
     if (await hideKeyFromPublic(req, req.params.key)) {
       return res.status(404).json({ error: 'not found' });
     }
-    const resolved = await resolveFullTextAsset(req.params.key, subPath);
+    if (
+      subPath.includes('\\') ||
+      subPath
+        .split('/')
+        .some((s) => !s || ['.', '..', '.archives', '.otero-manifest.json'].includes(s))
+    ) {
+      return res.status(404).json({ error: 'not found' });
+    }
+    const archived = await archivedAsset(req.params.key, subPath);
+    const resolved = archived
+      ? archived.data
+        ? subPath
+        : null
+      : await resolveFullTextAsset(req.params.key, subPath);
     if (!resolved) return res.status(404).json({ error: 'not found' });
 
     const ext = path.extname(resolved).toLowerCase();
     const mime = MIME_BY_EXT[ext] || 'application/octet-stream';
     res.setHeader('Content-Type', mime);
     res.setHeader('Cache-Control', 'public, max-age=86400');
+    if (archived) return res.end(archived.data);
     try {
       const stream = await getStoredFileStream(resolved);
       stream.pipe(res);

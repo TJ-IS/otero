@@ -237,7 +237,7 @@ export async function getItemByDoi(doiRaw) {
 
 export async function getMarkdownByDoi(doiRaw) {
   const { doi, item } = await loadItemByDoiOrThrow(doiRaw);
-  const ft = await getFullText(item.key);
+  const ft = await getFullText(item.key, { statusOnly: true });
   if (!ft || ft.state !== 'done' || !ft.markdown) {
     throw new OpenApiError(404, 'markdown not available for doi', {
       doi,
@@ -281,7 +281,7 @@ export async function getOpenItemByKey(key) {
 
 export async function getMarkdownByKey(key) {
   const item = await loadItemByKeyOrThrow(key);
-  const ft = await getFullText(item.key);
+  const ft = await getFullText(item.key, { statusOnly: true });
   if (!ft || ft.state !== 'done' || !ft.markdown) {
     throw new OpenApiError(404, 'markdown not available for item', {
       itemKey: item.key,

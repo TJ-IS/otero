@@ -38,19 +38,6 @@ func normalizeAssetSource(source string) string {
 	return strings.ReplaceAll(source, " ", "%20")
 }
 
-func pruneUnusedMineruFiles(root string) {
-	_ = filepath.WalkDir(root, func(name string, entry os.DirEntry, err error) error {
-		if err != nil || entry.IsDir() {
-			return nil
-		}
-		base := filepath.Base(name)
-		if strings.HasSuffix(base, "_origin.pdf") || base == "layout.json" || strings.HasSuffix(base, "_model.json") {
-			_ = os.Remove(name)
-		}
-		return nil
-	})
-}
-
 func extractZip(archivePath, destDir string) (string, error) {
 	if err := os.MkdirAll(destDir, 0o755); err != nil {
 		return "", err
@@ -64,6 +51,8 @@ func extractZip(archivePath, destDir string) (string, error) {
 	if err != nil {
 		return "", err
 	}
+	var total uint64
+	seen := map[string]bool{}
 	for _, entry := range reader.File {
 		name := entry.Name
 		if name == "" || strings.Contains(name, `\`) || filepath.IsAbs(name) {
@@ -82,6 +71,11 @@ func extractZip(archivePath, destDir string) (string, error) {
 		if entry.Mode()&os.ModeSymlink != 0 {
 			continue
 		}
+		if !validMember(name) || seen[name] || entry.UncompressedSize64 > maxEntry || total+entry.UncompressedSize64 > maxBundle {
+			return "", fmt.Errorf("invalid or oversized MinerU entry %q", name)
+		}
+		total += entry.UncompressedSize64
+		seen[name] = true
 		if err := os.MkdirAll(filepath.Dir(target), 0o755); err != nil {
 			return "", err
 		}
@@ -126,37 +120,6 @@ func findFullMarkdown(root string) (string, error) {
 		return "", fmt.Errorf("full.md not found in MinerU zip")
 	}
 	return found, nil
-}
-
-func (s *Service) uploadDirectory(ctx context.Context, localDir, prefix string) error {
-	return filepath.WalkDir(localDir, func(name string, entry os.DirEntry, err error) error {
-		if err != nil {
-			return err
-		}
-		if entry.IsDir() {
-			return nil
-		}
-		relative, err := filepath.Rel(localDir, name)
-		if err != nil {
-			return err
-		}
-		objectName := prefix + "/" + filepath.ToSlash(relative)
-		file, err := os.Open(name)
-		if err != nil {
-			return err
-		}
-		info, err := file.Stat()
-		if err != nil {
-			_ = file.Close()
-			return err
-		}
-		err = s.objects.Put(ctx, objectName, file, info.Size())
-		closeErr := file.Close()
-		if err != nil {
-			return err
-		}
-		return closeErr
-	})
 }
 
 func (s *Service) cleanupAssets(ctx context.Context, key string) error {

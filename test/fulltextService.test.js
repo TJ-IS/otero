@@ -92,6 +92,35 @@ test('getContentListBlocks finds a nested list and reports its relative director
   assert.deepEqual(found, { blocks, listDirRel: 'sub' });
 });
 
+test('v2 preserves page numbers and reference groups, and a retained v1 takes precedence', async () => {
+  const key = 'QLV20008';
+  const dir = path.join(fulltextDir(key), 'paper');
+  fs.mkdirSync(dir, { recursive: true });
+  const pages = [
+    [],
+    [
+      {
+        type: 'list',
+        bbox: [10, 20, 30, 40],
+        content: {
+          list_type: 'reference_list',
+          list_items: ['first', 'second'].map((content) => ({
+            item_content: [{ type: 'text', content }],
+          })),
+        },
+      },
+    ],
+  ];
+  fs.writeFileSync(path.join(dir, 'paper_content_list_v2.json'), JSON.stringify(pages));
+  assert.deepEqual(await getContentListBlocks(key), {
+    blocks: [{ type: 'ref_text', page_idx: 1, bbox: [10, 20, 30, 40], text: 'first\nsecond' }],
+    listDirRel: 'paper',
+  });
+  const legacy = [{ type: 'ref_text', page_idx: 1, text: 'original' }];
+  fs.writeFileSync(path.join(dir, 'paper_content_list.json'), JSON.stringify(legacy));
+  assert.deepEqual(await getContentListBlocks(key), { blocks: legacy, listDirRel: 'paper' });
+});
+
 test('getContentListBlocks returns null for missing, malformed, or non-array content', async () => {
   config.storage.type = 'filesystem';
 
@@ -127,7 +156,10 @@ test('resolveFullTextAsset rejects traversal and missing assets', async () => {
   fs.mkdirSync(path.join(root, 'images'), { recursive: true });
   fs.writeFileSync(path.join(root, 'images', 'ok.png'), 'ok');
   fs.writeFileSync(path.join(storageRoot, key.slice(0, 2), key, 'secret.txt'), 'secret');
+  fs.mkdirSync(path.join(root, '.archives'));
+  fs.writeFileSync(path.join(root, '.archives', 'private.zip'), 'private');
 
+  assert.equal(await resolveFullTextAsset(key, '.archives/private.zip'), null);
   assert.equal(await resolveFullTextAsset(key, 'images/missing.png'), null);
   assert.equal(await resolveFullTextAsset(key, '../secret.txt'), null);
   assert.equal(await resolveFullTextAsset(key, '../../../../etc/passwd'), null);

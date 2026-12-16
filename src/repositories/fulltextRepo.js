@@ -4,10 +4,11 @@ export async function getFullTextRow(itemId) {
   return queryOne('SELECT * FROM "itemFullText" WHERE "itemID"=$1', [itemId]);
 }
 
-export async function getFullTextRowByKey(key) {
+export async function getFullTextRowByKey(key, { statusOnly = false } = {}) {
   return queryOne(
     `
-    SELECT f.* FROM "itemFullText" f
+    SELECT ${statusOnly ? 'f."itemID", f.state, f."markdownPath", f."assetDir"' : 'f.*'}
+    FROM "itemFullText" f
     JOIN items i ON i."itemID" = f."itemID"
     WHERE i.key = $1
   `,
@@ -18,8 +19,9 @@ export async function getFullTextRowByKey(key) {
 /**
  * Upsert a full-text row. Pass partial fields; nulls clear.
  */
-export async function upsertFullText(itemId, patch) {
+export async function upsertFullText(itemId, patch, expectedBatch) {
   const existing = await getFullTextRow(itemId);
+  if (expectedBatch !== undefined && !existing) return null;
   const cols = [
     'state',
     'mineruBatchId',
@@ -45,7 +47,13 @@ export async function upsertFullText(itemId, patch) {
     }
     if (sets.length === 1) return existing;
     vals.push(itemId);
-    await execute(`UPDATE "itemFullText" SET ${sets.join(', ')} WHERE "itemID"=$${p}`, vals);
+    let where = `"itemID"=$${p}`;
+    if (expectedBatch !== undefined) {
+      where += ` AND "mineruBatchId" IS NOT DISTINCT FROM $${p + 1}
+        AND state IN ('submitting','pending','running','converting')`;
+      vals.push(expectedBatch);
+    }
+    await execute(`UPDATE "itemFullText" SET ${sets.join(', ')} WHERE ${where}`, vals);
   } else {
     const colNames = ['"itemID"'];
     const placeholders = ['$1'];

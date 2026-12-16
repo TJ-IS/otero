@@ -4,6 +4,7 @@ import { query, queryOne, execute, nowUtc } from '../db/connection.js';
 import { config } from '../config.js';
 import { readStoredFile, useS3 } from './storageService.js';
 import { getFullTextRow, getFullTextRowByKey } from '../repositories/fulltextRepo.js';
+import { storedText } from './fulltextArchive.js';
 
 /**
  * Strip Markdown / HTML noise into plain text suitable for Postgres FTS.
@@ -54,7 +55,9 @@ export async function indexFullText(itemId, opts = {}) {
       return { ok: false, reason: 'not_ready' };
     }
     try {
-      const buf = await readMarkdownForIndex(row.markdownPath);
+      const item = await queryOne('SELECT key FROM items WHERE "itemID"=$1', [itemId]);
+      const stored = item && (await storedText(item.key, 'markdown'));
+      const buf = stored?.data ?? (await readMarkdownForIndex(row.markdownPath));
       markdown = buf.toString('utf8');
     } catch (err) {
       console.error(`[fulltext-index] read failed itemID=${itemId}:`, err.message);

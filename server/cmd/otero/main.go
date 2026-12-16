@@ -9,7 +9,7 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
-	"strings"
+	"path/filepath"
 	"syscall"
 	"time"
 
@@ -66,10 +66,21 @@ func run(log *slog.Logger) error {
 	}
 	log.Info("storage ready", "kind", objects.Kind())
 
+	if len(os.Args) > 1 && os.Args[1] == "archive" {
+		return fulltext.RunArchive(ctx, st, objects, os.Args[2:])
+	}
+	cache := func(kind string) *storage.Cache {
+		if objects.Kind() != "s3" {
+			return nil
+		}
+		cache, err := storage.NewCache(filepath.Join(cfg.CacheDir, kind), cfg.CacheBytes/2, cfg.CacheReserve)
+		if err != nil {
+			log.Warn("cache disabled", "kind", kind, "err", err)
+		}
+		return cache
+	}
 	fullTextService, err := fulltext.New(st, objects, log, fulltext.Options{
-		StorageRoot: cfg.StorageRoot,
-		UseS3:       strings.EqualFold(cfg.StorageType, "s3") || strings.EqualFold(cfg.StorageType, "minio"),
-		MinerU:      cfg.MinerU,
+		MinerU: cfg.MinerU,
 	})
 	if err != nil {
 		return fmt.Errorf("init fulltext service: %w", err)
@@ -86,10 +97,11 @@ func run(log *slog.Logger) error {
 			PDFURLTTLSec:     cfg.PDFURLTTLSec,
 			EditorWhitelist:  cfg.EditorWhitelist,
 			Objects:          objects,
-			FullText:         fullTextService,
-			LLM:              cfg.LLM,
-			Chat:             cfg.Chat,
-			DatabaseURL:      cfg.DatabaseURL,
+			Images:           cache("images"), PDFs: cache("pdfs"),
+			FullText:    fullTextService,
+			LLM:         cfg.LLM,
+			Chat:        cfg.Chat,
+			DatabaseURL: cfg.DatabaseURL,
 			StorageAdmin: httpapi.AdminStorageConfig{
 				Type: cfg.StorageType, Root: cfg.StorageRoot, Endpoint: cfg.S3Endpoint,
 				Port: cfg.S3Port, UseSSL: cfg.S3UseSSL, Region: cfg.S3Region,

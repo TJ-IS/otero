@@ -92,6 +92,14 @@ export function withS3Overlay(client, root) {
       if (existsSync(deletedPath(name))) throw missing();
       return client.getObject(bucket, name);
     },
+    async getPartialObject(bucket, name, offset, length) {
+      const file = objectPath(root, name);
+      if (await localStat(file)) {
+        return createReadStream(file, { start: offset, end: offset + length - 1 });
+      }
+      if (existsSync(deletedPath(name))) throw missing();
+      return client.getPartialObject(bucket, name, offset, length);
+    },
     async statObject(bucket, name) {
       const info = await localStat(objectPath(root, name));
       if (info) return { size: info.size, lastModified: info.mtime };

@@ -9,6 +9,7 @@ package storage
 
 import (
 	"context"
+	"crypto/rand"
 	"errors"
 	"fmt"
 	"io"
@@ -204,7 +205,7 @@ func (f *filesystem) ListInfo(ctx context.Context, prefix string) ([]ObjectInfo,
 
 func (f *filesystem) BucketExists(context.Context) (bool, error) { return true, nil }
 
-func (f *filesystem) Put(_ context.Context, objectName string, src io.Reader, _ int64) error {
+func (f *filesystem) Put(_ context.Context, objectName string, src io.Reader, size int64) error {
 	if !validObjectName(objectName) {
 		return fmt.Errorf("invalid object name")
 	}
@@ -219,15 +220,25 @@ func (f *filesystem) Put(_ context.Context, objectName string, src io.Reader, _ 
 			return err
 		}
 	}
-	file, err := root.Create(objectName)
+	// Retried uploads of the same content-addressed archive must be atomic
+	// for readers already serving its version.
+	temp := path.Join(dir, ".otero-upload-"+rand.Text())
+	file, err := root.OpenFile(temp, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o644)
 	if err != nil {
 		return err
 	}
-	if _, err := io.Copy(file, src); err != nil {
-		_ = file.Close()
+	defer root.Remove(temp)
+	written, copyErr := io.Copy(file, src)
+	if err := file.Close(); err != nil {
 		return err
 	}
-	return file.Close()
+	if copyErr != nil {
+		return copyErr
+	}
+	if size >= 0 && written != size {
+		return io.ErrUnexpectedEOF
+	}
+	return root.Rename(temp, objectName)
 }
 
 func (f *filesystem) Delete(_ context.Context, objectName string) error {

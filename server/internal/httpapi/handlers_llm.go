@@ -12,7 +12,6 @@ import (
 	"strings"
 
 	"github.com/TJ-IS/otero-go/internal/llm"
-	"github.com/TJ-IS/otero-go/internal/storage"
 	"github.com/TJ-IS/otero-go/internal/store"
 )
 
@@ -87,32 +86,9 @@ var (
 	thePrefix          = regexp.MustCompile(`^the\s+`)
 )
 
-// loadContentListBlocks reads the selected MinerU content_list.json.
-func (s *Server) loadContentListBlocks(ctx context.Context, key string) ([]mineruBlock, error) {
-	prefix := storage.AssetDirForKey(key)
-	names, err := s.objects.List(ctx, prefix)
-	if err != nil {
-		return nil, err
-	}
-	selected := pickContentList(names)
-	if selected == "" {
-		return nil, nil
-	}
-	stream, _, err := s.objects.Open(ctx, selected)
-	if err != nil {
-		return nil, err
-	}
-	defer stream.Close()
-	var blocks []mineruBlock
-	if err := json.NewDecoder(io.LimitReader(stream, 64<<20)).Decode(&blocks); err != nil {
-		return nil, err
-	}
-	return blocks, nil
-}
-
 // readHeaderFooterMetadata ports readHeaderFooterMetadata().
 func (s *Server) readHeaderFooterMetadata(ctx context.Context, key string) (string, string, error) {
-	blocks, err := s.loadContentListBlocks(ctx, key)
+	blocks, _, err := s.content.Blocks(ctx, key)
 	if err != nil {
 		return "", "", err
 	}

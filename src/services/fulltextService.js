@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
 import { config } from '../config.js';
+import { decodeBlocks, publishExtraction, storedText } from './fulltextArchive.js';
 import { Item } from '../models/Item.js';
 import { Attachment } from '../models/Attachment.js';
 import {
@@ -10,7 +11,6 @@ import {
   storedFileExists,
   downloadToTemp,
   useS3,
-  uploadDir,
   deleteStoredPrefix,
   listStoredPrefix,
   readStoredFile,
@@ -41,10 +41,6 @@ function fulltextDirFor(key) {
   return path.join(config.storageDir, key.slice(0, 2), key, 'fulltext');
 }
 
-function relToStorage(absPath) {
-  return path.relative(config.storageDir, absPath);
-}
-
 /** MinIO object-key prefix for an item's extracted full-text assets.
  * Uses the same two-letter shard as PDF storage: <key[0:2]>/<key>/fulltext */
 function fulltextPrefixFor(key) {
@@ -52,40 +48,17 @@ function fulltextPrefixFor(key) {
 }
 
 /**
- * Drop MinerU artifacts we never read: source-PDF duplicate, layout debug
- * dump, and per-page model output. Keeps full.md, content_list.json, images/.
- */
-async function pruneUnusedMineruFiles(dir) {
-  for await (const p of walk(dir)) {
-    let st;
-    try {
-      st = await fs.promises.stat(p);
-    } catch {
-      continue;
-    }
-    if (!st.isFile()) continue;
-    const base = path.basename(p);
-    if (base.endsWith('_origin.pdf') || base === 'layout.json' || base.endsWith('_model.json')) {
-      try {
-        await fs.promises.unlink(p);
-      } catch {
-        /* ignore */
-      }
-    }
-  }
-}
-
-/**
  * Given a flat list of object names (or file basenames), pick the best
  * content_list.json candidate: prefer an exact "content_list.json" match,
  * shallowest first; fall back to a "*_content_list.json" (non-_v2) match.
  */
-export function pickContentListObjectName(names) {
+export function pickContentListObjectName(names, v2 = false) {
+  const basename = v2 ? 'content_list_v2.json' : 'content_list.json';
   const depth = (n) => n.split('/').length;
-  const isPrimary = (n) => n.split('/').pop() === 'content_list.json';
+  const isPrimary = (n) => n.split('/').pop() === basename;
   const isSecondary = (n) => {
     const b = n.split('/').pop();
-    return b.endsWith('_content_list.json') && !b.endsWith('_v2.json');
+    return b.endsWith(`_${basename}`);
   };
   const primary = names.filter(isPrimary).sort((a, b) => depth(a) - depth(b));
   if (primary.length) return primary[0];
@@ -151,17 +124,12 @@ export async function parseItem(key, { force = false } = {}) {
       }
   }
 
-  // Clean any prior extracted assets so a re-parse starts fresh.
-  await cleanupAssets(key);
-
   const row = await upsertFullText(item.id, {
     state: 'pending',
     mineruBatchId: batchId,
     modelVersion: config.mineru.modelVersion,
     extractedPages: null,
     totalPages: null,
-    markdownPath: null,
-    assetDir: null,
     errCode: null,
     errMsg: null,
     submittedAt: nowStr(),
@@ -214,7 +182,7 @@ const ENQUEUE_CONCURRENCY = 8;
  * Creates a 'submitting' row for each valid item immediately and returns
  * a summary right away — does NOT block on network I/O.
  *
- * Per-key lookups (loadByKey, getFullTextRow, findPdfRelPath, cleanupAssets)
+ * Per-key lookups (loadByKey, getFullTextRow, findPdfRelPath)
  * are DB/storage round trips; a bounded worker pool runs them concurrently
  * instead of one key at a time so a large batch doesn't serialize on latency.
  */
@@ -254,15 +222,12 @@ export async function enqueueBatchParse(keys) {
       }
 
       // Record immediately so the item is visible in the task log.
-      await cleanupAssets(key);
       await upsertFullText(item.id, {
         state: 'submitting',
         mineruBatchId: null,
         modelVersion: config.mineru.modelVersion,
         extractedPages: null,
         totalPages: null,
-        markdownPath: null,
-        assetDir: null,
         errCode: null,
         errMsg: null,
         submittedAt: nowStr(),
@@ -328,12 +293,16 @@ async function submitOne({ itemId, key, pdfRelPath }) {
         fileName: `${key}.pdf`,
         modelVersion: config.mineru.modelVersion,
       });
-      await upsertFullText(itemId, {
-        state: 'pending',
-        mineruBatchId: batchId,
-        errMsg: null,
-        errCode: null,
-      });
+      await upsertFullText(
+        itemId,
+        {
+          state: 'pending',
+          mineruBatchId: batchId,
+          errMsg: null,
+          errCode: null,
+        },
+        null,
+      );
       return;
     } catch (err) {
       const status = err.status ?? null;
@@ -344,18 +313,26 @@ async function submitOne({ itemId, key, pdfRelPath }) {
         console.warn(
           `[fulltext] submit ${key} throttled (HTTP ${status}); retry ${attempt}/${SUBMIT_MAX_RETRIES} after ${delay}ms`,
         );
-        await upsertFullText(itemId, {
-          state: 'submitting',
-          errMsg: `rate-limited, retry ${attempt}/${SUBMIT_MAX_RETRIES}`,
-        });
+        await upsertFullText(
+          itemId,
+          {
+            state: 'submitting',
+            errMsg: `rate-limited, retry ${attempt}/${SUBMIT_MAX_RETRIES}`,
+          },
+          null,
+        );
         await sleep(delay);
         continue;
       }
-      await upsertFullText(itemId, {
-        state: 'failed',
-        errMsg: err.message,
-        errCode: status != null ? String(status) : String(err.mineruCode ?? ''),
-      });
+      await upsertFullText(
+        itemId,
+        {
+          state: 'failed',
+          errMsg: err.message,
+          errCode: status != null ? String(status) : String(err.mineruCode ?? ''),
+        },
+        null,
+      );
       console.error(`[fulltext] submit failed for ${key}: ${err.message}`);
       return;
     } finally {
@@ -446,18 +423,26 @@ export async function pollOnce() {
             await finalizeDone(row, r.full_zip_url);
             finalized++;
           } else if (r.state === 'failed') {
-            await upsertFullText(row.itemID, {
-              state: 'failed',
-              errMsg: r.err_msg || 'parse failed',
-            });
+            await upsertFullText(
+              row.itemID,
+              {
+                state: 'failed',
+                errMsg: r.err_msg || 'parse failed',
+              },
+              batchId,
+            );
             failed++;
-          } else {
+          } else if (r.state !== 'done') {
             const prog = r.extract_progress || {};
-            await upsertFullText(row.itemID, {
-              state: mapState(r.state),
-              extractedPages: prog.extracted_pages ?? null,
-              totalPages: prog.total_pages ?? null,
-            });
+            await upsertFullText(
+              row.itemID,
+              {
+                state: mapState(r.state),
+                extractedPages: prog.extracted_pages ?? null,
+                totalPages: prog.total_pages ?? null,
+              },
+              batchId,
+            );
           }
         }
       } catch (err) {
@@ -487,11 +472,15 @@ export async function pollOnce() {
               deferred++;
               continue;
             }
-            await upsertFullText(row.itemID, {
-              state: 'failed',
-              errMsg: err.message,
-              errCode: String(mineruCode),
-            });
+            await upsertFullText(
+              row.itemID,
+              {
+                state: 'failed',
+                errMsg: err.message,
+                errCode: String(mineruCode),
+              },
+              batchId,
+            );
             failed++;
             marked++;
           }
@@ -527,70 +516,26 @@ function mapState(s) {
 }
 
 async function finalizeDone(row, zipUrl) {
-  // MinerU's zip extraction (AdmZip) needs a real directory, so we always
-  // extract locally first. In MinIO mode, the local dir is a throwaway temp
-  // dir: after extraction we upload every file to MinIO and delete it.
-  const localDir = useS3()
-    ? path.join(os.tmpdir(), `otero-fulltext-${row.itemKey}-${Date.now()}`)
-    : fulltextDirFor(row.itemKey);
-
-  const { fullMdPath } = await downloadAndExtract(zipUrl, localDir);
-  await rewriteAssetPaths(fullMdPath, row.itemKey);
-  await pruneUnusedMineruFiles(localDir);
-
-  let markdownPath, assetDir;
-  if (useS3()) {
-    const prefix = fulltextPrefixFor(row.itemKey);
-    await deleteStoredPrefix(prefix); // clear any partial prior upload
-    await uploadDir(localDir, prefix);
-    const relMd = path.relative(localDir, fullMdPath).replace(/\\/g, '/');
-    markdownPath = `${prefix}/${relMd}`;
-    assetDir = prefix;
-    try {
-      await fs.promises.rm(localDir, { recursive: true, force: true });
-    } catch {
-      /* ignore */
-    }
-  } else {
-    markdownPath = relToStorage(fullMdPath);
-    assetDir = relToStorage(localDir);
-  }
-
-  await upsertFullText(row.itemID, {
-    state: 'done',
-    markdownPath,
-    assetDir,
-    extractedPages: null,
-    totalPages: null,
-    errCode: null,
-    errMsg: null,
-    completedAt: nowStr(),
-  });
-
-  // Build Postgres FTS index from the freshly extracted markdown (best-effort).
+  const localDir = await fs.promises.mkdtemp(path.join(os.tmpdir(), 'otero-fulltext-'));
   try {
-    const { indexFullText } = await import('./fulltextIndexService.js');
-    let markdown = null;
-    try {
-      const buf = await readStoredFile(markdownPath);
-      markdown = buf.toString('utf8');
-    } catch {
-      /* indexFullText will re-read if needed */
-    }
-    await indexFullText(row.itemID, { markdown, markdownPath });
-  } catch (err) {
-    console.error(`[fulltext-index] post-parse index failed itemID=${row.itemID}:`, err.message);
+    const { fullMdPath } = await downloadAndExtract(zipUrl, localDir);
+    const name = path.relative(localDir, fullMdPath).split(path.sep).join('/');
+    await rewriteAssetPaths(fullMdPath, row.itemKey, path.posix.dirname(name));
+    await publishExtraction(row, localDir, name);
+  } finally {
+    await fs.promises.rm(localDir, { recursive: true, force: true });
   }
 }
 
 /** Public read API: status + inline markdown content (when done). */
-export async function getFullText(key) {
-  const row = await getFullTextRowByKey(key);
+export async function getFullText(key, options) {
+  const row = await getFullTextRowByKey(key, options);
   if (!row) return { state: 'idle', itemKey: key };
   const result = { ...row, itemKey: key };
   if (row.state === 'done' && row.markdownPath) {
     try {
-      const buf = await readStoredFile(row.markdownPath);
+      const stored = await storedText(key, 'markdown');
+      const buf = stored?.data ?? (await readStoredFile(row.markdownPath));
       result.markdown = buf.toString('utf8');
     } catch (err) {
       result.markdown = null;
@@ -603,89 +548,34 @@ export async function getFullText(key) {
 
 const DOI_RE = /https?:\/\/(?:dx\.)?doi\.org\/(10\.\d{4,9}\/[^\s)"']+)|\b(10\.\d{4,9}\/[^\s)"']+)/i;
 
-async function findContentList(dir) {
-  try {
-    for (const f of await fs.promises.readdir(dir)) {
-      if (
-        f === 'content_list.json' ||
-        (f.endsWith('_content_list.json') && !f.endsWith('_v2.json'))
-      ) {
-        return path.join(dir, f);
+/** Read the validated content list, or fall back to the loose MinerU layout. */
+export async function getContentListBlocks(key) {
+  const stored = await storedText(key, 'structure');
+  let name = stored?.name;
+  const prefix = fulltextPrefixFor(key);
+  const dir = fulltextDirFor(key);
+  if (stored && !name) return null;
+  if (!stored) {
+    let names;
+    if (useS3()) {
+      names = (await listStoredPrefix(`${prefix}/`)).map((n) => n.slice(prefix.length + 1));
+    } else {
+      try {
+        names = (await fs.promises.readdir(dir, { recursive: true })).map((n) =>
+          n.split(path.sep).join('/'),
+        );
+      } catch {
+        return null;
       }
     }
-  } catch {
-    /* dir missing */
+    name = pickContentListObjectName(names) ?? pickContentListObjectName(names, true);
+    if (!name) return null;
   }
-  return null;
-}
-
-async function* walk(dir) {
-  let ents;
   try {
-    ents = await fs.promises.readdir(dir, { withFileTypes: true });
-  } catch {
-    return;
-  }
-  for (const e of ents) {
-    const p = path.join(dir, e.name);
-    yield p;
-    if (e.isDirectory()) yield* walk(p);
-  }
-}
-
-async function findContentListRecursive(dir) {
-  const direct = await findContentList(dir);
-  if (direct) return direct;
-  for await (const p of walk(dir)) {
-    let st;
-    try {
-      st = await fs.promises.stat(p);
-    } catch {
-      continue;
-    }
-    if (st.isDirectory()) {
-      const found = await findContentList(p);
-      if (found) return found;
-    }
-  }
-  return null;
-}
-
-/**
- * Read and parse the content_list.json for a key, in either storage mode.
- * Returns { blocks, listDirRel } where listDirRel is the directory containing
- * content_list.json, expressed relative to the item's fulltext root (posix
- * separators) — used to resolve image paths referenced within the JSON.
- * Returns null if no content_list.json can be found or parsed.
- */
-export async function getContentListBlocks(key) {
-  if (useS3()) {
-    const prefix = fulltextPrefixFor(key);
-    const names = await listStoredPrefix(prefix);
-    const relNames = names
-      .filter((n) => n.startsWith(`${prefix}/`))
-      .map((n) => n.slice(prefix.length + 1));
-    const picked = pickContentListObjectName(relNames);
-    if (!picked) return null;
-    try {
-      const buf = await readStoredFile(`${prefix}/${picked}`);
-      const blocks = JSON.parse(buf.toString('utf8'));
-      if (!Array.isArray(blocks)) return null;
-      return { blocks, listDirRel: path.posix.dirname(picked) };
-    } catch {
-      return null;
-    }
-  }
-
-  const dir = fulltextDirFor(key);
-  const contentListPath = await findContentListRecursive(dir);
-  if (!contentListPath) return null;
-  try {
-    const raw = await fs.promises.readFile(contentListPath, 'utf8');
-    const blocks = JSON.parse(raw);
-    if (!Array.isArray(blocks)) return null;
-    const listDirRel = path.relative(dir, path.dirname(contentListPath)).replace(/\\/g, '/');
-    return { blocks, listDirRel };
+    const raw = stored?.data ?? (await readStoredFile(`${prefix}/${name}`));
+    const blocks = decodeBlocks(name, raw);
+    const folder = path.posix.dirname(name);
+    return { blocks, listDirRel: folder === '.' && !useS3() ? '' : folder };
   } catch {
     return null;
   }
@@ -698,7 +588,7 @@ export async function getContentListBlocks(key) {
  * exists, so the article page can render rich assets even when full.md is absent.
  */
 export async function getFullTextStructure(key) {
-  const row = await getFullTextRowByKey(key);
+  const row = await getFullTextRowByKey(key, { statusOnly: true });
   const base = {
     state: row?.state || 'idle',
     itemKey: key,
@@ -806,7 +696,7 @@ export async function deleteFullText(key) {
 
 async function cleanupAssets(key) {
   if (useS3()) {
-    await deleteStoredPrefix(fulltextPrefixFor(key));
+    await deleteStoredPrefix(`${fulltextPrefixFor(key)}/`);
     return;
   }
   const dir = fulltextDirFor(key);
@@ -846,6 +736,12 @@ export async function listAll() {
  * root or the asset doesn't exist.
  */
 export async function resolveFullTextAsset(key, subPath) {
+  if (
+    String(subPath || '')
+      .split(/[\\/]/)
+      .includes('.archives')
+  )
+    return null;
   if (useS3()) {
     const clean = path.posix
       .normalize(String(subPath || '').replace(/\\/g, '/'))

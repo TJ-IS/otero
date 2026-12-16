@@ -30,6 +30,20 @@ type FullTextRow struct {
 	Title          *string `json:"title,omitempty"`
 }
 
+// FullTextStatus returns only the fields required to decide how to read a document.
+func (s *Store) FullTextStatus(ctx context.Context, key string) (*FullTextRow, error) {
+	var row FullTextRow
+	err := s.pool.QueryRow(ctx, `SELECT f.state,f."markdownPath",f."assetDir"
+      FROM "itemFullText" f JOIN items i USING("itemID") WHERE i.key=$1`, key).Scan(&row.State, &row.MarkdownPath, &row.AssetDir)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	return &row, nil
+}
+
 // GetFullTextRowByKey ports getFullTextRowByKey(): it joins items so the
 // lookup is by the public item key rather than the internal ID.
 func (s *Store) GetFullTextRowByKey(ctx context.Context, key string) (*FullTextRow, error) {
@@ -181,21 +195,21 @@ func (s *Store) FindPDFAttachmentByItemID(ctx context.Context, parentItemID int)
 }
 
 // AttachmentPath returns the stored object path for an attachment key.
-func (s *Store) AttachmentPath(ctx context.Context, key string) (string, string, error) {
+func (s *Store) AttachmentPath(ctx context.Context, key string) (string, string, string, error) {
 	const q = `
-    SELECT a.path, COALESCE(a."contentType", '')
+    SELECT a.path, COALESCE(a."contentType", ''), COALESCE(a.md5,'')
     FROM "itemAttachments" a
     JOIN items i ON i."itemID" = a."itemID"
     WHERE i.key = $1 AND i.deleted = 0 AND a.path IS NOT NULL
     LIMIT 1`
 
-	var p, ct string
-	err := s.pool.QueryRow(ctx, q, key).Scan(&p, &ct)
+	var p, ct, version string
+	err := s.pool.QueryRow(ctx, q, key).Scan(&p, &ct, &version)
 	if errors.Is(err, pgx.ErrNoRows) {
-		return "", "", nil
+		return "", "", "", nil
 	}
 	if err != nil {
-		return "", "", err
+		return "", "", "", err
 	}
-	return p, ct, nil
+	return p, ct, version, nil
 }

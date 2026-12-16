@@ -5,6 +5,10 @@ const { Pool } = pg;
 
 let pool = null;
 
+export function isDbInitialized() {
+  return pool !== null;
+}
+
 /**
  * Build the pg connection options used by every application connection.
  *

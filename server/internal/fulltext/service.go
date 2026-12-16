@@ -26,9 +26,7 @@ const staleSubmissionAge = 45 * time.Minute
 
 // Options configures storage and MinerU behavior.
 type Options struct {
-	StorageRoot string
-	UseS3       bool
-	MinerU      config.MinerUConfig
+	MinerU config.MinerUConfig
 }
 
 // Summary is returned by batch enqueue and retry operations.
@@ -57,8 +55,6 @@ type Service struct {
 	client  *mineru.Client
 	opts    Options
 
-	root     string
-	useS3    bool
 	startCtx context.Context
 
 	startOnce sync.Once
@@ -78,19 +74,8 @@ type submitJob struct {
 
 // New builds a full-text service.
 func New(st *store.Store, objects storage.Store, log *slog.Logger, opts Options) (*Service, error) {
-	root := opts.StorageRoot
-	if !opts.UseS3 {
-		absolute, err := filepath.Abs(root)
-		if err != nil {
-			return nil, err
-		}
-		if err := os.MkdirAll(absolute, 0o755); err != nil {
-			return nil, err
-		}
-		root = absolute
-	}
 	service := &Service{
-		store: st, objects: objects, log: log, opts: opts, root: root, useS3: opts.UseS3,
+		store: st, objects: objects, log: log, opts: opts,
 		client: mineru.New(mineru.Config{
 			Endpoint:      opts.MinerU.Endpoint,
 			Tokens:        opts.MinerU.Tokens,
@@ -228,10 +213,6 @@ func (s *Service) EnqueueBatch(ctx context.Context, keys []string) (Summary, err
 					noPDF.Add(1)
 					continue
 				}
-				if err := s.cleanupAssets(ctx, key); err != nil {
-					fail(err)
-					continue
-				}
 				if err := s.store.UpsertFullTextSubmission(
 					ctx, item.ID, "submitting", nil, s.opts.MinerU.ModelVersion, nowString(),
 				); err != nil {
@@ -312,9 +293,6 @@ func (s *Service) ParseItem(ctx context.Context, key string, force bool) (*Parse
 		FilePath: tempPath, FileName: key + ".pdf", Size: size,
 	})
 	if err != nil {
-		return nil, err
-	}
-	if err := s.cleanupAssets(ctx, key); err != nil {
 		return nil, err
 	}
 	if err := s.store.UpsertFullTextSubmission(
@@ -404,7 +382,7 @@ func (s *Service) failSubmission(ctx context.Context, itemID int, key string, er
 		}
 	}
 	message := err.Error()
-	if updateErr := s.store.MarkFullTextFailed(ctx, itemID, &code, &message); updateErr != nil {
+	if updateErr := s.store.MarkFullTextFailed(ctx, itemID, nil, &code, &message); updateErr != nil {
 		s.log.Error("mark fulltext failed", "key", key, "err", updateErr)
 	}
 	s.log.Error("fulltext submit failed", "key", key, "err", err)
@@ -496,10 +474,13 @@ func (s *Service) pollBatch(ctx context.Context, batchID string, rows []store.Fu
 			if message == "" {
 				message = "parse failed"
 			}
-			if err := s.store.MarkFullTextFailed(ctx, row.ItemID, nil, &message); err != nil {
+			if err := s.store.MarkFullTextFailed(ctx, row.ItemID, row.MineruBatchID, nil, &message); err != nil {
 				s.log.Error("mark fulltext parse failed", "key", *row.ItemKey, "err", err)
 			}
 			failed.Add(1)
+		case item.State == "done":
+			// Wait for MinerU to expose the result URL before committing.
+			continue
 		default:
 			var extracted, total *int
 			if item.ExtractProgress != nil {
@@ -507,7 +488,7 @@ func (s *Service) pollBatch(ctx context.Context, batchID string, rows []store.Fu
 				total = item.ExtractProgress.TotalPages
 			}
 			if err := s.store.MarkFullTextProgress(
-				ctx, row.ItemID, mapMinerUState(item.State), extracted, total,
+				ctx, row.ItemID, batchID, mapMinerUState(item.State), extracted, total,
 			); err != nil {
 				s.log.Error("mark fulltext progress", "key", *row.ItemKey, "err", err)
 			}
@@ -545,7 +526,7 @@ func (s *Service) handlePollError(
 		}
 		message := err.Error()
 		code := apiErr.Code
-		if updateErr := s.store.MarkFullTextFailed(ctx, row.ItemID, &code, &message); updateErr != nil {
+		if updateErr := s.store.MarkFullTextFailed(ctx, row.ItemID, row.MineruBatchID, &code, &message); updateErr != nil {
 			s.log.Error("mark unreachable batch failed", "batch", batchID, "err", updateErr)
 			continue
 		}
@@ -554,17 +535,11 @@ func (s *Service) handlePollError(
 }
 
 func (s *Service) finalizeDone(ctx context.Context, row store.FullTextRow, zipURL string) error {
-	var localDir string
-	if s.useS3 {
-		dir, err := os.MkdirTemp("", "otero-fulltext-"+*row.ItemKey+"-")
-		if err != nil {
-			return err
-		}
-		localDir = dir
-		defer os.RemoveAll(localDir)
-	} else {
-		localDir = filepath.Join(s.root, filepath.FromSlash(storage.AssetDirForKey(*row.ItemKey)))
+	localDir, err := os.MkdirTemp("", "otero-fulltext-")
+	if err != nil {
+		return err
 	}
+	defer os.RemoveAll(localDir)
 	zipFile, err := os.CreateTemp("", "otero-mineru-*.zip")
 	if err != nil {
 		return err
@@ -593,42 +568,14 @@ func (s *Service) finalizeDone(ctx context.Context, row store.FullTextRow, zipUR
 	if err := os.WriteFile(fullMarkdownPath, []byte(rewritten), 0o644); err != nil {
 		return err
 	}
-	pruneUnusedMineruFiles(localDir)
-
-	var markdownPath, assetDir string
-	if s.useS3 {
-		prefix := storage.AssetDirForKey(*row.ItemKey)
-		if err := s.objects.DeletePrefix(ctx, prefix); err != nil {
-			return err
-		}
-		if err := s.uploadDirectory(ctx, localDir, prefix); err != nil {
-			return err
-		}
-		relative, err := filepath.Rel(localDir, fullMarkdownPath)
-		if err != nil {
-			return err
-		}
-		markdownPath = prefix + "/" + filepath.ToSlash(relative)
-		assetDir = prefix
-	} else {
-		relativeMarkdown, err := filepath.Rel(s.root, fullMarkdownPath)
-		if err != nil {
-			return err
-		}
-		relativeDir, err := filepath.Rel(s.root, localDir)
-		if err != nil {
-			return err
-		}
-		markdownPath = filepath.ToSlash(relativeMarkdown)
-		assetDir = filepath.ToSlash(relativeDir)
-	}
-	if err := s.store.MarkFullTextDone(ctx, row.ItemID, markdownPath, assetDir, nowString()); err != nil {
+	rel, err := filepath.Rel(localDir, fullMarkdownPath)
+	if err != nil {
 		return err
 	}
-	if err := s.indexFullText(ctx, row.ItemID, &rewritten, &markdownPath); err != nil {
-		s.log.Error("fulltext index failed", "itemID", row.ItemID, "err", err)
+	if row.MineruBatchID == nil {
+		return errors.New("missing MinerU batch")
 	}
-	return nil
+	return PublishDirectory(ctx, s.store, s.objects, *row.ItemKey, *row.MineruBatchID, localDir, filepath.ToSlash(rel))
 }
 
 func (s *Service) pollLoop(ctx context.Context) {
@@ -689,7 +636,7 @@ func (s *Service) recoverSubmitting(ctx context.Context) error {
 		}
 		if pdfRelPath == "" {
 			message := "no PDF attachment"
-			if err := s.store.MarkFullTextFailed(ctx, row.ItemID, nil, &message); err != nil {
+			if err := s.store.MarkFullTextFailed(ctx, row.ItemID, row.MineruBatchID, nil, &message); err != nil {
 				return err
 			}
 			continue

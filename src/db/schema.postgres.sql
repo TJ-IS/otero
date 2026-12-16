@@ -196,6 +196,26 @@ CREATE INDEX IF NOT EXISTS "itemFullText_state_idx" ON "itemFullText"(state);
 -- GIN(tsv) is created in migrate.js ADDITIVE_ALTERS so existing DBs get
 -- the column first via ALTER TABLE ... ADD COLUMN IF NOT EXISTS.
 
+-- Versioned MinerU content. A null archive path denotes a text-only warmup
+-- while the original loose files are still authoritative for binary assets.
+CREATE TABLE IF NOT EXISTS "itemFullTextContent" (
+  "itemID" INTEGER NOT NULL REFERENCES "itemFullText"("itemID") ON DELETE CASCADE,
+  version TEXT NOT NULL,
+  active BOOLEAN NOT NULL DEFAULT TRUE,
+  "archivePath" TEXT,
+  manifest JSONB NOT NULL,
+  "markdownGzip" BYTEA NOT NULL,
+  "v2Gzip" BYTEA,
+  "v1Gzip" BYTEA,
+  "legacyFiles" JSONB,
+  "activatedAt" TIMESTAMPTZ NOT NULL DEFAULT now(),
+  "retiredAt" TIMESTAMPTZ,
+  "purgedAt" TIMESTAMPTZ,
+  PRIMARY KEY ("itemID", version)
+);
+CREATE UNIQUE INDEX IF NOT EXISTS "itemFullTextContent_active_idx"
+  ON "itemFullTextContent" ("itemID") WHERE active;
+
 CREATE TABLE IF NOT EXISTS "schemaVersion" (
   version INTEGER PRIMARY KEY,
   "appliedAt" TEXT NOT NULL DEFAULT (to_char(NOW() AT TIME ZONE 'UTC', 'YYYY-MM-DD HH24:MI:SS'))
