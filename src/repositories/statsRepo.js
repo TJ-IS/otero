@@ -123,7 +123,7 @@ export async function getFullTextStatusCounts() {
   const params = [];
   const rows = await query(
     `SELECT state,count(*)::int AS n FROM "itemFullText" JOIN items i USING("itemID")
-    WHERE ${visibleCondition(params)} GROUP BY state`,
+    WHERE ${visibleCondition(params)} GROUP BY state ORDER BY state`,
     params,
   );
   return Object.fromEntries(rows.map(({ state, n }) => [state, n]));

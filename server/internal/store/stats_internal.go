@@ -148,10 +148,16 @@ func (s *Store) GetJournalBreakdown(ctx context.Context) ([]JournalYears, error)
 	return out, rows.Err()
 }
 
-// GetFullTextStatusCounts ports fulltextRepo.getFullTextCounts().
+// GetFullTextStatusCounts counts documents visible in the selected journal scope.
 func (s *Store) GetFullTextStatusCounts(ctx context.Context) (map[string]int, error) {
 	p := &queryParams{}
-	rows, err := s.pool.Query(ctx, `SELECT state, COUNT(*)::int FROM "itemFullText" JOIN items i USING("itemID") WHERE `+visiblePredicate(ctx, p)+` GROUP BY state`, p.values...)
+	return s.queryFullTextCounts(ctx, `
+		SELECT state, COUNT(*)::int FROM "itemFullText" JOIN items i USING("itemID")
+		WHERE `+visiblePredicate(ctx, p)+` GROUP BY state`, p.values...)
+}
+
+func (s *Store) queryFullTextCounts(ctx context.Context, query string, args ...any) (map[string]int, error) {
+	rows, err := s.pool.Query(ctx, query, args...)
 	if err != nil {
 		return nil, err
 	}

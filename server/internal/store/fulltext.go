@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"errors"
+	"slices"
 	"strings"
 
 	"github.com/jackc/pgx/v5"
@@ -98,7 +99,19 @@ func (s *Store) ListFullTextPaged(ctx context.Context, filter string, page, page
 	if pageSize > 200 {
 		pageSize = 200
 	}
+	// The task log spans all journals. Its status summary includes every
+	// task, while the page total follows the selected state filter.
+	counts, err := s.queryFullTextCounts(ctx, `SELECT state, COUNT(*)::int FROM "itemFullText" GROUP BY state`)
+	if err != nil {
+		return nil, err
+	}
 	states := fullTextStateGroups[filter]
+	total := 0
+	for state, count := range counts {
+		if len(states) == 0 || slices.Contains(states, state) {
+			total += count
+		}
+	}
 	p := &queryParams{}
 	where := ""
 	if len(states) > 0 {
@@ -107,11 +120,6 @@ func (s *Store) ListFullTextPaged(ctx context.Context, filter string, page, page
 			ph[i] = p.add(state)
 		}
 		where = "WHERE f.state IN (" + strings.Join(ph, ",") + ")"
-	}
-	var total int
-	if err := s.pool.QueryRow(ctx,
-		`SELECT COUNT(*)::int FROM "itemFullText" f `+where, p.values...).Scan(&total); err != nil {
-		return nil, err
 	}
 	limit := p.add(pageSize)
 	offset := p.add((page - 1) * pageSize)
@@ -147,10 +155,6 @@ func (s *Store) ListFullTextPaged(ctx context.Context, filter string, page, page
 		items = append(items, r)
 	}
 	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	counts, err := s.GetFullTextStatusCounts(ctx)
-	if err != nil {
 		return nil, err
 	}
 	totalPages := 1

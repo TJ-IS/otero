@@ -154,7 +154,9 @@ export async function listFullTextPaged({ filter = 'all', page = 1, pageSize = 5
 }
 
 export async function getFullTextCounts() {
-  const rows = await query('SELECT state, COUNT(*)::int AS n FROM "itemFullText" GROUP BY state');
+  const rows = await query(
+    'SELECT state, COUNT(*)::int AS n FROM "itemFullText" GROUP BY state ORDER BY state',
+  );
   const out = {};
   for (const r of rows) out[r.state] = r.n;
   return out;
