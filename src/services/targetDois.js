@@ -5,7 +5,7 @@ import { normalizeDoi } from '../utils/doi.js';
 
 const TARGET_PATH = join(dirname(fileURLToPath(import.meta.url)), '../../target_dois.txt');
 
-let cached = null;
+const cached = new Map();
 
 /** Case-insensitive key for set membership across target list and DB. */
 export function doiCompareKey(doi) {
@@ -13,25 +13,19 @@ export function doiCompareKey(doi) {
   return n ? n.toLowerCase() : null;
 }
 
-/**
- * Unique normalized DOI keys from target_dois.txt (AIS Basket inventory).
- * Loaded once and cached for process lifetime.
- * Missing file → empty set (coverage UI shows zeros; does not crash the server).
- * @returns {Set<string>}
- */
-export function getTargetDoiKeys() {
-  if (cached) return cached;
+/** A target list belongs to one scope. The bundled inventory covers AIS. */
+export function getTargetDoiKeys(scope = 'ais') {
+  const path =
+    process.env[`OTERO_TARGET_DOIS_PATH_${scope.toUpperCase()}`] ||
+    (scope === 'ais' && (process.env.OTERO_TARGET_DOIS_PATH || TARGET_PATH));
+  if (!path || !existsSync(path)) return new Set();
+  if (cached.has(path)) return cached.get(path);
   const keys = new Set();
-  if (!existsSync(TARGET_PATH)) {
-    console.warn(`[targetDois] ${TARGET_PATH} not found; DOI coverage target list is empty`);
-    cached = keys;
-    return cached;
-  }
-  const text = readFileSync(TARGET_PATH, 'utf8');
+  const text = readFileSync(path, 'utf8');
   for (const line of text.split(/\r?\n/)) {
     const key = doiCompareKey(line);
     if (key) keys.add(key);
   }
-  cached = keys;
-  return cached;
+  cached.set(path, keys);
+  return keys;
 }

@@ -8,7 +8,7 @@ import (
 
 func (s *Server) getArticles(w http.ResponseWriter, r *http.Request) {
 	q := queryMap(r)
-	f, err := store.ParseFilters(q)
+	f, err := store.CurrentScope(r.Context()).ParseFilters(q)
 	if err != nil {
 		if s.writeFilterError(w, err) {
 			return
@@ -18,9 +18,9 @@ func (s *Server) getArticles(w http.ResponseWriter, r *http.Request) {
 	}
 
 	page, err := s.store.ListOpenArticles(r.Context(), store.ListItemsOptions{
-		Filters:               f,
-		Search:                f.Q,
-		BasketOnly:            true,
+		Filters: f,
+		Search:  f.Q,
+
 		RequireDOIForArticles: true,
 		TopLevelOnly:          true,
 	})

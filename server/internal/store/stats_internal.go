@@ -10,7 +10,6 @@ import (
 	"sort"
 	"strconv"
 	"strings"
-	"sync"
 	"time"
 )
 
@@ -50,7 +49,7 @@ func extractYear(value string) *int {
 }
 
 // GetPublicationYearHistogram ports getPublicationYearHistogram().
-func (s *Store) GetPublicationYearHistogram(ctx context.Context, publicScope bool) ([]YearCount, error) {
+func (s *Store) GetPublicationYearHistogram(ctx context.Context) ([]YearCount, error) {
 	ids, err := s.LoadSchemaIDs(ctx)
 	if err != nil {
 		return nil, err
@@ -59,14 +58,9 @@ func (s *Store) GetPublicationYearHistogram(ctx context.Context, publicScope boo
 		return []YearCount{}, nil
 	}
 	p := &queryParams{}
-	where := []string{"i.deleted = 0", `i."parentItemID" IS NULL`}
+	var where []string
 	where = append(where, fmt.Sprintf(`d."fieldID" = %s`, p.add(ids.Date)))
-	if publicScope {
-		scope := s.basketScopeSQL(ids, p, "i")
-		if scope != "" {
-			where = append(where, scope)
-		}
-	}
+	where = append(where, visiblePredicate(ctx, p))
 	rows, err := s.pool.Query(ctx, fmt.Sprintf(`
       SELECT v.value
       FROM "itemData" d
@@ -108,98 +102,56 @@ func (s *Store) GetJournalBreakdown(ctx context.Context) ([]JournalYears, error)
 	if err != nil {
 		return nil, err
 	}
-	ids, err := s.LoadSchemaIDs(ctx)
+	p := &queryParams{}
+	rows, err := s.pool.Query(ctx, `SELECT coalesce(j.title,''),substring(v.value from '(1[5-9][0-9]{2}|20[0-9]{2})'),count(*)::int
+      FROM items i LEFT JOIN journals j USING(journal_id)
+      JOIN "itemData" d USING("itemID") JOIN fields f USING("fieldID") JOIN "itemDataValues" v USING("valueID")
+      WHERE f."fieldName"='date' AND `+visiblePredicate(ctx, p)+` GROUP BY 1,2 ORDER BY 2`, p.values...)
 	if err != nil {
 		return nil, err
 	}
-	out := make([]JournalYears, 0, len(journals))
-	if ids.PublicationTitle == 0 || ids.Date == 0 {
-		for _, j := range journals {
-			out = append(out, JournalYears{Name: j.Name, ItemCount: j.ItemCount, Years: []YearCount{}})
-		}
-		return out, nil
+	defer rows.Close()
+	out := make([]JournalYears, len(journals))
+	index := map[string]int{}
+	for i, j := range journals {
+		out[i] = JournalYears{Name: j.Name, ItemCount: j.ItemCount, Years: []YearCount{}}
+		index[j.Name] = i
 	}
-
-	for _, j := range journals {
-		var rows queryRows
-		var err error
-		if j.Name == Unfiled {
-			p := &queryParams{}
-			dp := p.add(ids.Date)
-			jp := p.add(ids.PublicationTitle)
-			ph := make([]string, len(BasketJournals))
-			for i, name := range BasketJournals {
-				ph[i] = p.add(name)
-			}
-			rows, err = s.pool.Query(ctx, fmt.Sprintf(`
-              SELECT v.value
-              FROM "itemData" d
-              JOIN "itemDataValues" v ON v."valueID"=d."valueID"
-              JOIN items i ON i."itemID"=d."itemID"
-              WHERE d."fieldID"=%s AND i.deleted=0 AND i."parentItemID" IS NULL
-                AND NOT EXISTS (
-                  SELECT 1 FROM "itemData" d2
-                  JOIN "itemDataValues" v2 ON v2."valueID"=d2."valueID"
-                  WHERE d2."itemID"=i."itemID" AND d2."fieldID"=%s
-                    AND v2.value IN (%s)
-                )`, dp, jp, strings.Join(ph, ",")), p.values...)
+	for rows.Next() {
+		var title string
+		var raw *string
+		var count int
+		if err := rows.Scan(&title, &raw, &count); err != nil {
+			return nil, err
+		}
+		if raw == nil {
+			continue
+		}
+		year := extractYear(*raw)
+		if year == nil {
+			continue
+		}
+		pos, ok := index[title]
+		if !ok {
+			pos, ok = index[Unfiled]
+		}
+		if !ok {
+			continue
+		}
+		years := out[pos].Years
+		if len(years) > 0 && years[len(years)-1].Year == *year {
+			years[len(years)-1].Count += count
 		} else {
-			rows, err = s.pool.Query(ctx, `
-              SELECT v2.value
-              FROM "itemData" d1
-              JOIN "itemDataValues" v1 ON v1."valueID"=d1."valueID"
-              JOIN items i ON i."itemID"=d1."itemID"
-              JOIN "itemData" d2 ON d2."itemID"=i."itemID" AND d2."fieldID"=$1
-              JOIN "itemDataValues" v2 ON v2."valueID"=d2."valueID"
-              WHERE d1."fieldID"=$2 AND v1.value=$3
-                AND i.deleted=0 AND i."parentItemID" IS NULL`,
-				ids.Date, ids.PublicationTitle, j.Name)
+			out[pos].Years = append(years, YearCount{Year: *year, Count: count})
 		}
-		if err != nil {
-			return nil, err
-		}
-		counts := map[int]int{}
-		for rows.Next() {
-			var value string
-			if err := rows.Scan(&value); err != nil {
-				rows.Close()
-				return nil, err
-			}
-			if year := extractYear(value); year != nil {
-				counts[*year]++
-			}
-		}
-		if err := rows.Err(); err != nil {
-			rows.Close()
-			return nil, err
-		}
-		rows.Close()
-		years := make([]int, 0, len(counts))
-		for year := range counts {
-			years = append(years, year)
-		}
-		sort.Ints(years)
-		points := make([]YearCount, 0, len(years))
-		for _, year := range years {
-			points = append(points, YearCount{Year: year, Count: counts[year]})
-		}
-		out = append(out, JournalYears{Name: j.Name, ItemCount: j.ItemCount, Years: points})
 	}
-	return out, nil
-}
-
-// queryRows is the small interface shared by pgx.Rows.
-type queryRows interface {
-	Close()
-	Err() error
-	Next() bool
-	Scan(...any) error
+	return out, rows.Err()
 }
 
 // GetFullTextStatusCounts ports fulltextRepo.getFullTextCounts().
 func (s *Store) GetFullTextStatusCounts(ctx context.Context) (map[string]int, error) {
-	rows, err := s.pool.Query(ctx,
-		`SELECT state, COUNT(*)::int FROM "itemFullText" GROUP BY state`)
+	p := &queryParams{}
+	rows, err := s.pool.Query(ctx, `SELECT state, COUNT(*)::int FROM "itemFullText" JOIN items i USING("itemID") WHERE `+visiblePredicate(ctx, p)+` GROUP BY state`, p.values...)
 	if err != nil {
 		return nil, err
 	}
@@ -250,11 +202,12 @@ func (s *Store) GetIngestionActivity(ctx context.Context) ([]IngestionActivity, 
 }
 
 func (s *Store) hourlyCounts(ctx context.Context, column string) (map[string]int, error) {
+	p := &queryParams{}
 	rows, err := s.pool.Query(ctx, fmt.Sprintf(`
       SELECT substring("%s" from 1 for 13) || ':00' AS hour, COUNT(*)::int
-      FROM "itemFullText"
-      WHERE "%s" IS NOT NULL AND length("%s") >= 13
-      GROUP BY hour`, column, column, column))
+      FROM "itemFullText" JOIN items i USING("itemID")
+      WHERE %s AND "%s" IS NOT NULL AND length("%s") >= 13
+      GROUP BY hour`, column, visiblePredicate(ctx, p), column, column), p.values...)
 	if err != nil {
 		return nil, err
 	}
@@ -271,11 +224,20 @@ func (s *Store) hourlyCounts(ctx context.Context, column string) (map[string]int
 	return out, rows.Err()
 }
 
-var (
-	targetDoiOnce sync.Once
-	targetDois    []string
-	targetDoiSet  map[string]bool
-)
+func (scope *Scope) targetPath() string {
+	if configured := os.Getenv("OTERO_TARGET_DOIS_PATH_" + strings.ToUpper(scope.Code)); configured != "" {
+		return configured
+	}
+	if scope.Code == "ais" {
+		return targetDoiPath()
+	}
+	return ""
+}
+
+func (scope *Scope) HasTargets() bool {
+	file, err := os.Stat(scope.targetPath())
+	return err == nil && file.Mode().IsRegular() && file.Size() > 0
+}
 
 func targetDoiPath() string {
 	if explicit := os.Getenv("OTERO_TARGET_DOIS_PATH"); explicit != "" {
@@ -296,11 +258,12 @@ func targetDoiPath() string {
 	return "target_dois.txt"
 }
 
-func loadTargetDois() {
-	raw, err := os.ReadFile(targetDoiPath())
+func targetDoiKeys(ctx context.Context) []string {
+	raw, err := os.ReadFile(CurrentScope(ctx).targetPath())
 	if err != nil {
-		return
+		return nil
 	}
+	var targetDois []string
 	seen := map[string]bool{}
 	for _, line := range strings.Split(string(raw), "\n") {
 		key := doiCompareKey(line)
@@ -310,11 +273,6 @@ func loadTargetDois() {
 		seen[key] = true
 		targetDois = append(targetDois, key)
 	}
-	targetDoiSet = seen
-}
-
-func targetDoiKeys() []string {
-	targetDoiOnce.Do(loadTargetDois)
 	return targetDois
 }
 
@@ -333,39 +291,22 @@ type DoiCoverage struct {
 }
 
 func (s *Store) collectedDoiKeys(ctx context.Context) (map[string]bool, error) {
-	ids, err := s.LoadSchemaIDs(ctx)
+	dois, err := s.AllItemDois(ctx)
 	if err != nil {
 		return nil, err
 	}
-	out := map[string]bool{}
-	if ids.DOI == 0 {
-		return out, nil
-	}
-	rows, err := s.pool.Query(ctx, `
-      SELECT v.value
-      FROM "itemData" d
-      JOIN "itemDataValues" v ON v."valueID"=d."valueID"
-      JOIN items i ON i."itemID"=d."itemID"
-      WHERE d."fieldID"=$1 AND i.deleted=0 AND i."parentItemID" IS NULL`, ids.DOI)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	for rows.Next() {
-		var value string
-		if err := rows.Scan(&value); err != nil {
-			return nil, err
-		}
-		if key := doiCompareKey(value); key != "" {
-			out[key] = true
+	keys := map[string]bool{}
+	for _, doi := range dois {
+		if key := doiCompareKey(doi); key != "" {
+			keys[key] = true
 		}
 	}
-	return out, rows.Err()
+	return keys, nil
 }
 
 // GetDoiCoverageStats ports getDoiCoverageStats().
 func (s *Store) GetDoiCoverageStats(ctx context.Context) (*DoiCoverage, error) {
-	targets := targetDoiKeys()
+	targets := targetDoiKeys(ctx)
 	collected, err := s.collectedDoiKeys(ctx)
 	if err != nil {
 		return nil, err
@@ -403,24 +344,13 @@ func (s *Store) libraryDoiMeta(ctx context.Context) (map[string]libraryDoiMeta, 
 	if ids.DOI == 0 {
 		return out, nil
 	}
-	pubID, dateID := ids.PublicationTitle, ids.Date
-	if pubID == 0 {
-		pubID = -1
-	}
-	if dateID == 0 {
-		dateID = -1
-	}
-	rows, err := s.pool.Query(ctx, `
-      SELECT v_doi.value, v_pub.value, v_date.value
-      FROM "itemData" d_doi
-      JOIN "itemDataValues" v_doi ON v_doi."valueID"=d_doi."valueID"
-      JOIN items i ON i."itemID"=d_doi."itemID"
-      LEFT JOIN "itemData" d_pub ON d_pub."itemID"=i."itemID" AND d_pub."fieldID"=$2
-      LEFT JOIN "itemDataValues" v_pub ON v_pub."valueID"=d_pub."valueID"
-      LEFT JOIN "itemData" d_date ON d_date."itemID"=i."itemID" AND d_date."fieldID"=$3
+	p := &queryParams{values: []any{ids.DOI, ids.Date}}
+	rows, err := s.pool.Query(ctx, `SELECT v_doi.value, j.title, v_date.value
+      FROM "itemData" d_doi JOIN "itemDataValues" v_doi ON v_doi."valueID"=d_doi."valueID"
+      JOIN items i ON i."itemID"=d_doi."itemID" LEFT JOIN journals j USING(journal_id)
+      LEFT JOIN "itemData" d_date ON d_date."itemID"=i."itemID" AND d_date."fieldID"=$2
       LEFT JOIN "itemDataValues" v_date ON v_date."valueID"=d_date."valueID"
-      WHERE d_doi."fieldID"=$1 AND i.deleted=0 AND i."parentItemID" IS NULL`,
-		ids.DOI, pubID, dateID)
+      WHERE d_doi."fieldID"=$1 AND `+visiblePredicate(ctx, p), p.values...)
 	if err != nil {
 		return nil, err
 	}
@@ -443,7 +373,7 @@ func (s *Store) libraryDoiMeta(ctx context.Context) (map[string]libraryDoiMeta, 
 			title = *pub
 		}
 		journal := Unfiled
-		if _, ok := whitelistSet[title]; ok {
+		if CurrentScope(ctx).Contains(title) {
 			journal = title
 		}
 		var year *int
@@ -558,10 +488,10 @@ func (s *Store) GetDoiCoverageBreakdown(ctx context.Context) (*DoiCoverageBreakd
 	if err != nil {
 		return nil, err
 	}
-	targets := targetDoiKeys()
+	targets := targetDoiKeys(ctx)
 	byJournal := map[string]*CoverageJournal{}
 	yearMaps := map[string]map[int]*CoverageYear{}
-	for _, name := range BasketJournals {
+	for _, name := range CurrentScope(ctx).Names() {
 		byJournal[name] = &CoverageJournal{Name: name, Years: []CoverageYear{}}
 		yearMaps[name] = map[int]*CoverageYear{}
 	}
@@ -636,7 +566,7 @@ func (s *Store) GetDoiCoverageBreakdown(ctx context.Context) (*DoiCoverageBreakd
 	}
 
 	out := &DoiCoverageBreakdown{TargetTotal: len(targets), CollectedTotal: collectedTotal}
-	for _, name := range BasketJournals {
+	for _, name := range CurrentScope(ctx).Names() {
 		out.Journals = append(out.Journals, *finalize(byJournal[name], yearMaps[name]))
 	}
 	finalize(unattributed, unattributedYears)
@@ -672,7 +602,7 @@ func (s *Store) GetMissingTargetDois(ctx context.Context, journal string, yearRa
 		out.Journal = &journal
 	}
 	out.Year = year
-	for _, key := range targetDoiKeys() {
+	for _, key := range targetDoiKeys(ctx) {
 		if library[key].Journal != "" {
 			continue
 		}

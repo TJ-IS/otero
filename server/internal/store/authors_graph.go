@@ -121,7 +121,7 @@ func (s *Store) GetCoauthorGraph(ctx context.Context, opts CoauthorGraphOptions)
 
 	p := &queryParams{}
 	where := []string{"i.deleted = 0", `i."parentItemID" IS NULL`}
-	where, ok := appendGraphScope(where, p, ids, opts)
+	where, ok := appendGraphScope(ctx, where, p, ids, opts)
 	if !ok {
 		return emptyCoauthorGraph(opts), nil
 	}
@@ -182,7 +182,7 @@ func (s *Store) GetCoauthorGraph(ctx context.Context, opts CoauthorGraphOptions)
 
 	edgeParams := &queryParams{}
 	edgeWhere := []string{"i.deleted = 0", `i."parentItemID" IS NULL`}
-	edgeWhere, ok = appendGraphScope(edgeWhere, edgeParams, ids, opts)
+	edgeWhere, ok = appendGraphScope(ctx, edgeWhere, edgeParams, ids, opts)
 	if !ok {
 		return emptyCoauthorGraph(opts), nil
 	}
@@ -252,28 +252,8 @@ func (s *Store) GetCoauthorGraph(ctx context.Context, opts CoauthorGraphOptions)
 	}, nil
 }
 
-func appendGraphScope(where []string, p *queryParams, ids *SchemaIDs, opts CoauthorGraphOptions) ([]string, bool) {
-	journalList := []string{}
-	if opts.Journal != "" {
-		journalList = []string{opts.Journal}
-	} else if opts.Journal == "" {
-		journalList = BasketJournals
-	}
-	if len(journalList) > 0 {
-		if ids.PublicationTitle == 0 {
-			return where, false
-		}
-		fieldParam := p.add(ids.PublicationTitle)
-		valueParams := make([]string, len(journalList))
-		for index, journal := range journalList {
-			valueParams[index] = p.add(journal)
-		}
-		where = append(where, fmt.Sprintf(`EXISTS (
-          SELECT 1 FROM "itemData" d
-          JOIN "itemDataValues" v ON v."valueID"=d."valueID"
-          WHERE d."itemID"=i."itemID" AND d."fieldID"=%s AND v.value IN (%s)
-        )`, fieldParam, strings.Join(valueParams, ",")))
-	}
+func appendGraphScope(ctx context.Context, where []string, p *queryParams, ids *SchemaIDs, opts CoauthorGraphOptions) ([]string, bool) {
+	where = append(where, journalPredicate(ctx, p, Filters{Journal: opts.Journal}))
 	if opts.YearFrom != nil || opts.YearTo != nil {
 		if ids.Date == 0 {
 			return where, false

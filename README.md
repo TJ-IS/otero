@@ -1,24 +1,12 @@
 # Otero
 
-面向 **AIS Senior Scholars' Basket of Journals**（信息系统协会资深学者推荐期刊，共 11 本）的文献收录与全文管理系统。数据模型仿 Zotero EAV；元数据存 **PostgreSQL**；PDF 与全文资产存 **本地磁盘** 或 **Cloudflare R2**（S3 兼容 API）；全文解析走 [MinerU](https://mineru.net)；Web 端支持浏览、检索、仪表盘、作者图谱与钱包编辑鉴权。
+Otero 使用 PostgreSQL 保存共享题录，在本地磁盘或 Cloudflare R2 保存 PDF 与全文。网页支持跨名单浏览、检索、仪表盘、作者图谱与钱包编辑鉴权。
 
-## 收录期刊
+## 期刊范围
 
-通过 `src/services/journalWhitelist.js` 对入库文献做**虚拟分类**：原始 `publicationTitle` 永不改写；不在白名单（或缺省）的条目在查询时归入「待归档」。
+顶栏可选择 AIS Basket（默认 11 刊）、UTD24、FT50 或全部期刊。当前三份名单的并集为 59 刊。选择适用于所有发表年份。多个名单中的同一篇文章共享题录、附件和全文。
 
-| #   | 期刊                                               |
-| --- | -------------------------------------------------- |
-| 1   | MIS Quarterly                                      |
-| 2   | Information Systems Research                       |
-| 3   | Journal of Management Information Systems          |
-| 4   | Journal of the Association for Information Systems |
-| 5   | Information Systems Journal                        |
-| 6   | European Journal of Information Systems            |
-| 7   | Information and Organization                       |
-| 8   | Decision Support Systems                           |
-| 9   | Journal of Information Technology                  |
-| 10  | The Journal of Strategic Information Systems       |
-| 11  | Information & Management                           |
+开放 API 使用 `GET /api/open/v1/scopes` 发现范围。可通过 `GET /api/open/v1/articles?scope=ft50&resources=1` 查看题录及资源状态。标准刊名、别名、ISSN 和名单版本见 `src/catalog/`。升级、扩展及回退步骤见[期刊目录运维说明](docs/journal-scopes.md)。
 
 ## 功能特性
 
@@ -160,7 +148,7 @@ docker compose up -d --build
 
 ### 生产部署（Docker 镜像）
 
-服务器只需 Docker Engine + Docker Compose，**不需要 Node.js、不需要 clone 源码或在本地构建**，但需要**自备一个可访问的 PostgreSQL 18**（schema v6，应用启动时自动迁移），连接方式由 `.env` 的 `DATABASE_URL` 提供。GitHub Actions 会把多架构镜像（`linux/amd64` + `linux/arm64`）推送到 Docker Hub 的 `sitdownkevin/otero`；服务器按自身架构自动拉取。
+服务器只需 Docker Engine + Docker Compose，**不需要 Node.js、不需要 clone 源码或在本地构建**，但需要**自备一个可访问的 PostgreSQL 18**（应用启动时自动迁移至 schema v11），连接方式由 `.env` 的 `DATABASE_URL` 提供。GitHub Actions 会把多架构镜像（`linux/amd64` + `linux/arm64`）推送到 Docker Hub 的 `sitdownkevin/otero`；服务器按自身架构自动拉取。
 
 ```bash
 mkdir -p /opt/otero && cd /opt/otero

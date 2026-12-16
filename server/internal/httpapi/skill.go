@@ -9,19 +9,19 @@ import "strings"
 // URL. Captured from buildSkillMarkdown({baseUrl:'__BASE_URL__'}).
 var skillMarkdownTemplate = "---\n" +
 	"name: otero-open-api\n" +
-	"description: Read-only access to the Otero AIS Senior Scholars' Basket literature library via HTTP APIs. Use when searching papers or authors, resolving DOI or item keys, fetching structured full text, exporting citations, or querying corpus statistics.\n" +
+	"description: Read-only access to the Otero literature library across AIS Basket, UTD24 and FT50 via HTTP APIs. Use when searching papers or authors, resolving DOI or item keys, fetching structured full text, exporting citations, or querying corpus statistics.\n" +
 	"---\n" +
 	"\n" +
 	"# Otero Open API\n" +
 	"\n" +
-	"Read-only HTTP API for the Otero literature corpus (AIS Senior Scholars' Basket of Journals).\n" +
+	"Read-only HTTP API for the Otero literature corpus.\n" +
 	"\n" +
 	"## When to use\n" +
 	"\n" +
 	"- Search papers by keyword (title, abstract, DOI, authors, full text)\n" +
 	"- Search authors by name\n" +
 	"- List an author's papers\n" +
-	"- List Basket journals and filter by journal / year range\n" +
+	"- Discover journal lists and filter by journal or year range\n" +
 	"- Resolve a DOI to metadata, MinerU markdown, or a PDF download URL\n" +
 	"- Follow an item key to metadata, structured full text, BibTeX, or RIS\n" +
 	"- Query facets, corpus coverage, and the publication timeline\n" +
@@ -34,7 +34,10 @@ var skillMarkdownTemplate = "---\n" +
 	"\n" +
 	"## Visibility\n" +
 	"\n" +
-	"- Only non-deleted top-level items in the 11 Basket journals\n" +
+	"- Call `/scopes` to discover active editions. Use the same `scope` on all data requests, including key, DOI, author, resource, export and statistics requests.\n" +
+	"- `scope=ais` is the default. Other choices include `utd24`, `ft50` and `all` (the deduplicated union of current lists). Membership applies to every publication year.\n" +
+	"- Only non-deleted top-level items in that scope are public. Journal articles require a non-blank DOI.\n" +
+	"- Use `resources=1` on metadata requests to include `item.resources` with canonical `journal`, `pdf` and `fullText` availability. Metadata and citations can be available without a PDF.\n" +
 	"- The internal \"待归档\" (unfiled) bucket is never exposed\n" +
 	"\n" +
 	"## Pagination\n" +
@@ -49,7 +52,7 @@ var skillMarkdownTemplate = "---\n" +
 	"\n" +
 	"| Param | Description |\n" +
 	"|-------|-------------|\n" +
-	"| `journal` | Exact Basket journal name |\n" +
+	"| `journal` | Exact journal name returned by /journals for this scope |\n" +
 	"| `journals` | Comma-separated journal names (mutually exclusive with `journal`) |\n" +
 	"| `year` | Exact publication year |\n" +
 	"| `yearFrom` / `yearTo` | Inclusive year range |\n" +
@@ -57,9 +60,15 @@ var skillMarkdownTemplate = "---\n" +
 	"\n" +
 	"## Endpoints\n" +
 	"\n" +
+	"### Journal lists\n" +
+	"\n" +
+	"`GET __BASE_URL__/api/open/v1/scopes`\n" +
+	"\n" +
+	"Returns `defaultScope` and `scopes` with code, name, version, journalCount and journals.\n" +
+	"\n" +
 	"### Journals\n" +
 	"\n" +
-	"`GET __BASE_URL__/api/open/v1/journals`\n" +
+	"`GET __BASE_URL__/api/open/v1/journals?scope=ais`\n" +
 	"\n" +
 	"### Search articles\n" +
 	"\n" +
@@ -134,7 +143,7 @@ var skillMarkdownTemplate = "---\n" +
 	"\n" +
 	"## Agent tips\n" +
 	"\n" +
-	"1. Call `/journals` first if you need exact journal names for filters.\n" +
+	"1. Call `/journals?scope=...` first if you need exact journal names for filters.\n" +
 	"2. Prefer `/search` when the user query could match either papers or people.\n" +
 	"3. When a search result already provides `key`, prefer key-based endpoints and avoid resolving the DOI again.\n" +
 	"4. Fetch `/items/{key}/structure` when only references, tables, figures, or the outline are needed.\n" +

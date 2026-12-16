@@ -19,11 +19,15 @@
   gap: 8px;
   color: var(--subtle);
 }
+.item-venue {
+  flex-wrap: wrap;
+  row-gap: 2px;
+}
 .item-venue a {
   font-weight: 550;
   color: inherit;
 }
-.item-venue time::before {
+.item-venue :is(time, span)::before {
   content: '·';
   margin-right: 8px;
 }
@@ -454,7 +458,7 @@ body:has(.chat-panel) .item-toc:has(.toc) {
     gap: 0;
   }
 }
-@media (max-width: 400px) {
+@media (max-width: 460px) {
   .workspace .command-bar .return {
     font-size: 0;
     gap: 0;

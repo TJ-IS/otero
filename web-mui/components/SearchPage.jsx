@@ -24,7 +24,7 @@ export const SearchPage = memo(function SearchPage() {
     title: t('seo.searchTitle'),
     description: t('seo.searchDescription'),
     canonicalPath: '/search',
-    robots: searchParams.size ? 'noindex, follow' : 'index, follow',
+    robots: submitted ? 'noindex, follow' : 'index, follow',
   });
 
   function submit(value) {
@@ -32,7 +32,9 @@ export const SearchPage = memo(function SearchPage() {
     if (next === submitted) return;
     setFocus(!next);
     const url = new URL(window.location.href);
-    url.search = next ? new URLSearchParams({ q: next }).toString() : '';
+    if (next) url.searchParams.set('q', next);
+    else url.searchParams.delete('q');
+    url.searchParams.delete('item');
     window.history.replaceState(null, '', url);
   }
 
@@ -48,9 +50,11 @@ function SearchResults({ submitted, onSubmit }) {
   const [input, setInput] = useState(submitted);
   const sentinelRef = useRef(null);
   const point = useBrowseReturn();
-  const shouldPreview = useRef(!point);
-  const [selectedKey, setSelectedKey] = useState(point?.key || null);
-  const [detailOpen, setDetailOpen] = useState(Boolean(point));
+  const [params] = useSearchParams();
+  const initialKey = point?.key || params.get('item');
+  const shouldPreview = useRef(!initialKey);
+  const [selectedKey, setSelectedKey] = useState(initialKey);
+  const [detailOpen, setDetailOpen] = useState(Boolean(initialKey));
   const [detailDirty, setDetailDirty] = useState(false);
 
   const filter = useMemo(() => ({ search: submitted }), [submitted]);
@@ -71,6 +75,15 @@ function SearchResults({ submitted, onSubmit }) {
     }
   }, [loading, items]);
 
+  const selectItem = useCallback((key) => {
+    setSelectedKey(key);
+    setDetailOpen(Boolean(key));
+    const url = new URL(window.location.href);
+    if (key) url.searchParams.set('item', key);
+    else url.searchParams.delete('item');
+    window.history.replaceState(null, '', url);
+  }, []);
+
   const onSelect = useCallback(
     (key) => {
       if (key === selectedKey) return;
@@ -80,28 +93,25 @@ function SearchResults({ submitted, onSubmit }) {
         });
         return;
       }
-      setSelectedKey(key);
-      setDetailOpen(true);
+      selectItem(key);
     },
-    [selectedKey, detailDirty, t],
+    [selectedKey, detailDirty, t, selectItem],
   );
 
   const onItemDeleted = useCallback(() => {
-    setSelectedKey(null);
+    selectItem(null);
     setDetailDirty(false);
-    setDetailOpen(false);
     refresh();
     toast.success(t('itemDeleted'));
-  }, [refresh, t]);
+  }, [refresh, t, selectItem]);
 
   const closeDetail = useCallback(() => {
     if (detailDirty) {
       toast.info(t('common:unsavedChangesToast'), { description: t('common:unsavedCloseDesc') });
       return;
     }
-    setDetailOpen(false);
-    setSelectedKey(null);
-  }, [detailDirty, t]);
+    selectItem(null);
+  }, [detailDirty, t, selectItem]);
 
   useEffect(() => {
     const node = sentinelRef.current;

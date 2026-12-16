@@ -275,6 +275,7 @@ func TestChatIntegrationVisibilityAndErrors(t *testing.T) {
 	st := integrationStore(t)
 	ctx := integrationContext(t)
 	server, _ := integrationServer(t, st)
+	chat := server.resolveScope(http.HandlerFunc(server.postItemChat))
 	item := createIntegrationItem(t, ctx, st, "journalArticle", map[string]string{
 		"title":            "Unfiled private paper",
 		"publicationTitle": "MIS Quarterly",
@@ -285,7 +286,7 @@ func TestChatIntegrationVisibilityAndErrors(t *testing.T) {
 			strings.NewReader(`{"messages":[{"role":"user","parts":[{"type":"text","text":"hi"}]}]}`)),
 		item.Key)
 	response := httptest.NewRecorder()
-	server.postItemChat(response, anonymous)
+	chat.ServeHTTP(response, anonymous)
 	if response.Code != http.StatusNotFound {
 		t.Fatalf("anonymous private chat status = %d: %s", response.Code, response.Body)
 	}
@@ -295,7 +296,7 @@ func TestChatIntegrationVisibilityAndErrors(t *testing.T) {
 			strings.NewReader(`{"messages":[]}`)),
 		item.Key)
 	response = httptest.NewRecorder()
-	server.postItemChat(response, editor)
+	chat.ServeHTTP(response, editor)
 	if response.Code != http.StatusBadRequest ||
 		response.Body.String() != `{"error":"messages required"}` {
 		t.Fatalf("empty messages = %d %s", response.Code, response.Body)
@@ -306,7 +307,7 @@ func TestChatIntegrationVisibilityAndErrors(t *testing.T) {
 			strings.NewReader(`{"messages":[{"role":"user","parts":[{"type":"text","text":"hi"}]}]}`)),
 		item.Key)
 	response = httptest.NewRecorder()
-	server.postItemChat(response, editor)
+	chat.ServeHTTP(response, editor)
 	if response.Code != http.StatusInternalServerError ||
 		response.Body.String() != `{"error":"internal error"}` {
 		t.Fatalf("unconfigured chat = %d %s", response.Code, response.Body)

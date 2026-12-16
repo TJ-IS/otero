@@ -15,7 +15,7 @@ import { GlassTabs } from '@/components/liquid-glass/glass-tabs';
 import { toast } from '@/components/liquid-glass/glass-toast';
 import { CitationExport } from './CitationExport';
 import { memo, Suspense, lazy, useEffect, useState, useId } from 'react';
-import { CollectionAdder } from '@/components/LibraryWorkbench';
+import { useScope } from './scope-provider';
 import { Link } from '@/lib/router';
 import { usePageActions } from './page-actions';
 import { useTranslation } from 'react-i18next';
@@ -38,13 +38,7 @@ import {
 import { api } from '@/api/client';
 import { useAsync } from '@/hooks/useAsync';
 import { useFulltext } from '@/hooks/useFulltext';
-import {
-  ITEM_TYPES,
-  ITEM_TYPE_LABELS,
-  itemTitle,
-  ALLOWED_PUBLICATION_TITLES,
-  UNFILED,
-} from '@/lib/items';
+import { ITEM_TYPES, ITEM_TYPE_LABELS, itemTitle, UNFILED } from '@/lib/items';
 import { CalibratePanel } from './CalibratePanel';
 import { CrossrefPanel } from './CrossrefPanel';
 import { ItemPublicCard } from './ItemPublicCard';
@@ -214,6 +208,7 @@ export const ItemDetail = memo(function ItemDetail({
 }) {
   const { t } = useTranslation(['item', 'common']);
   const { canEdit, ready, isAuthenticated } = useAuth();
+  const { journals } = useScope();
   const {
     data: item,
     error,
@@ -249,15 +244,7 @@ export const ItemDetail = memo(function ItemDetail({
 
   useEffect(() => {
     if (!item) return;
-    // AIS Basket: journalArticle without DOI can only sit under UNFILED.
-    // Normalize in the draft on load so the UI is correct, but do NOT mark
-    // dirty — otherwise opening many unfiled items traps the panel behind
-    // "未保存的修改" and blocks switching/closing.
-    const fields = { ...item.fields };
-    if (item.itemType === 'journalArticle' && !fields.DOI && fields.publicationTitle !== UNFILED) {
-      fields.publicationTitle = UNFILED;
-    }
-    setDraft({ fields, itemType: item.itemType });
+    setDraft({ fields: { ...item.fields }, itemType: item.itemType });
     setCreatorsDraft(item.creators || []);
     setDirty(false);
     setTab('detail');
@@ -329,30 +316,12 @@ export const ItemDetail = memo(function ItemDetail({
 
   const setField = (name, value) => {
     if (!canEdit) return;
-    setDraft((d) => {
-      const fields = { ...d.fields, [name]: value };
-      // Clearing DOI on a journalArticle must drop it back to UNFILED.
-      if (
-        d.itemType === 'journalArticle' &&
-        name === 'DOI' &&
-        !value &&
-        fields.publicationTitle !== UNFILED
-      ) {
-        fields.publicationTitle = UNFILED;
-      }
-      return { ...d, fields };
-    });
+    setDraft((d) => ({ ...d, fields: { ...d.fields, [name]: value } }));
     setDirty(true);
   };
   const setItemType = (value) => {
     if (!canEdit) return;
-    setDraft((d) => {
-      const fields = { ...d.fields };
-      if (value === 'journalArticle' && !fields.DOI && fields.publicationTitle !== UNFILED) {
-        fields.publicationTitle = UNFILED;
-      }
-      return { ...d, itemType: value, fields };
-    });
+    setDraft((d) => ({ ...d, itemType: value }));
     setDirty(true);
   };
   const setCreator = (idx, patch) => {
@@ -424,8 +393,11 @@ export const ItemDetail = memo(function ItemDetail({
   };
 
   const fields = FIELDS_BY_TYPE[draft.itemType] || FIELDS_BY_TYPE.document;
-  // journalArticle without a DOI is locked to UNFILED ("待归档") (see the effect above).
-  const doiMissing = draft.itemType === 'journalArticle' && !draft.fields?.DOI;
+  const doiMissing = draft.itemType === 'journalArticle' && !draft.fields?.DOI?.trim();
+  const journalTitles = new Set(journals.map((j) => j.name));
+  // Preserve imported aliases until the editor explicitly selects a different title.
+  if (draft.fields.publicationTitle) journalTitles.add(draft.fields.publicationTitle);
+  journalTitles.add(UNFILED);
 
   const openPreview = (attKey) => {
     setActivePdfKey(attKey);
@@ -535,13 +507,7 @@ export const ItemDetail = memo(function ItemDetail({
       newFields[k] = v === '' ? null : v;
       fieldCount++;
     }
-    // AIS Basket: if CrossRef filled a real journal but DOI is present, keep it.
-    // If somehow DOI missing after apply, force UNFILED.
-    if (!newFields.DOI && draft.itemType === 'journalArticle') {
-      newFields.publicationTitle = UNFILED;
-    }
-    const nextType = itemType || draft.itemType;
-    setDraft({ fields: newFields, itemType: nextType });
+    setDraft({ fields: newFields, itemType: itemType || draft.itemType });
     if (creators) {
       setCreatorsDraft(creators);
     }
@@ -613,7 +579,7 @@ export const ItemDetail = memo(function ItemDetail({
               </GlassButtonGroupItem>
             )}
           </ToolbarGroup>
-          <CollectionAdder key={itemKey} itemKey={itemKey} />
+
           <OptionsMenu
             label={t('common:moreActions')}
             icon={<Ellipsis size={17} />}
@@ -725,20 +691,18 @@ export const ItemDetail = memo(function ItemDetail({
                             <GlassSelect
                               className="picker"
                               label={t('detail.journal')}
-                              options={ALLOWED_PUBLICATION_TITLES.map((journal) => ({
+                              options={[...journalTitles].map((journal) => ({
                                 value: journal,
                                 label: journal === UNFILED ? t('common:unfiled') : journal,
                               }))}
                               value={draft.fields.publicationTitle || ''}
                               onValueChange={(v) => setField('publicationTitle', v)}
-                              disabled={doiMissing || !canEdit}
-                              placeholder={
-                                doiMissing ? t('common:unfiled') : t('detail.selectJournal')
-                              }
+                              disabled={!canEdit}
+                              placeholder={t('detail.selectJournal')}
                             />
                             {doiMissing && (
                               <p className="field-note field-note--warning">
-                                {t('detail.doiMissingUnfiled')}
+                                {t('detail.doiMissing')}
                               </p>
                             )}
                           </div>

@@ -14,6 +14,7 @@ import { usePageActions } from './page-actions';
 import { rememberReader, useBrowseHistory } from './browse-history';
 import { Action } from './glass/actions';
 import { TintLayer } from './glass/data';
+import { ScopeMenu } from './scope-provider';
 import { InlineAction } from '@/components/glass/toolbar';
 import { GlassLayer } from './liquid-glass/glass-layer';
 import {
@@ -262,6 +263,10 @@ export function AppShell({ children }) {
             </>
           )}
           <div ref={setToolbar} className="page-tools" />
+          {pathname.startsWith('/admin') && (
+            <span className="scope-global">{t('scope.global')}</span>
+          )}
+          <ScopeMenu />
           {!reader && !['/search', '/library'].includes(pathname) && (
             <Action compact asChild className="quick-search">
               <Link aria-label={t('nav.search')} to="/search">

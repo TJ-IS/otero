@@ -13,6 +13,7 @@ import { toast } from '@/components/liquid-glass/glass-toast';
 import { useState, useCallback, useRef, useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useSearchParams } from '@/lib/router';
+import { api } from '@/api/client';
 import { usePageMeta } from '@/hooks/usePageMeta';
 import { websiteJsonLd } from '@/lib/seo';
 import { ItemTable } from '@/components/ItemTable';
@@ -24,6 +25,7 @@ import { ArticleInspector } from '@/components/ArticleInspector';
 import { ITEM_TYPE_LABELS } from '@/lib/items';
 import { useAuth } from '@/contexts/AuthContext';
 import { useBrowseReturn } from './browse-history';
+import { useScope } from './scope-provider';
 import { useIsMobile } from '@/hooks/useMediaQuery';
 
 function parseYearParam(value) {
@@ -37,6 +39,7 @@ function parseYearParam(value) {
 export function LibraryView() {
   const { t } = useTranslation(['library', 'common']);
   const { canEdit } = useAuth();
+  const { scope } = useScope();
   const isMobile = useIsMobile();
   const [searchParams, setSearchParams] = useSearchParams();
   const point = useBrowseReturn();
@@ -50,7 +53,7 @@ export function LibraryView() {
   });
 
   const [filter, setFilter] = useState(() => ({
-    type: null,
+    type: searchParams.get('type') || null,
     journal: searchParams.get('journal') || null,
     collection: searchParams.get('collection') || null,
     search: searchParams.get('search') || null,
@@ -96,13 +99,15 @@ export function LibraryView() {
     const journal = searchParams.get('journal') || null;
     const search = searchParams.get('search') || null;
     const collection = searchParams.get('collection') || null;
+    const type = searchParams.get('type') || null;
     setFilter((previous) =>
       previous.year === urlYear &&
       previous.journal === journal &&
       previous.search === search &&
-      previous.collection === collection
+      previous.collection === collection &&
+      previous.type === type
         ? previous
-        : { ...previous, year: urlYear, journal, search, collection },
+        : { ...previous, year: urlYear, journal, search, collection, type },
     );
   }, [searchParams]);
 
@@ -118,7 +123,7 @@ export function LibraryView() {
       setFilter((previous) => ({ ...previous, ...next }));
       const nextParams = new URLSearchParams(searchParams);
       nextParams.delete('item');
-      for (const field of ['year', 'journal', 'search', 'collection']) {
+      for (const field of ['year', 'journal', 'search', 'collection', 'type']) {
         if (field in next) {
           if (next[field]) nextParams.set(field, next[field]);
           else nextParams.delete(field);
@@ -146,7 +151,7 @@ export function LibraryView() {
   }, []);
 
   const onImported = useCallback(
-    (result, toastId) => {
+    async (result, toastId) => {
       toast.success(
         t('import.success', { title: result.parent?.fields?.title || t('import.unrecognized') }),
         {
@@ -158,9 +163,21 @@ export function LibraryView() {
       );
       refreshItems();
       refreshSidebar();
-      if (result.parent?.key && !editingDraft.current) selectItem(result.parent.key);
+      const key = result.parent?.key;
+      if (!key || editingDraft.current) return;
+      if (scope.code !== 'maintenance') {
+        try {
+          await api.getItem(key);
+        } catch (error) {
+          if (error.status === 404) toast.info(t('common:scope.importedOutside'));
+          else if (error.name !== 'AbortError')
+            toast.error(t('common:loadFailed', { message: error.message }));
+          return;
+        }
+      }
+      if (!editingDraft.current) selectItem(key);
     },
-    [refreshItems, refreshSidebar, selectItem, t],
+    [refreshItems, refreshSidebar, selectItem, scope.code, t],
   );
 
   const onItemDeleted = useCallback(() => {
@@ -240,8 +257,6 @@ export function LibraryView() {
           canUseTable={canUseTable}
           tools={
             <LibraryWorkbench
-              filter={filter}
-              onFilterChange={onFilterChange}
               onImport={() => fileInputRef.current?.click()}
               onItemCreated={(item) => onImported({ parent: item })}
             />

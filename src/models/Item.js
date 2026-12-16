@@ -29,6 +29,7 @@ export class Item extends DataObject {
     this._itemTypeID = opts.itemTypeID ?? null;
     this._itemTypeName = opts.itemTypeName ?? null;
     this._parentItemID = opts.parentItemID ?? null;
+    this.journalId = opts.journalId;
     this._fieldValues = opts.fields ?? {};
     this._creators = opts.creators ?? [];
     this._changedFields = new Set();
@@ -182,6 +183,7 @@ export class Item extends DataObject {
       parentItemID: this._parentItemID,
       fields: { ...this._fieldValues },
       creators: this._creators,
+      ...(this.resources ? { resources: this.resources } : {}),
       ...(this.fulltextHit || this.fulltextSnippet
         ? {
             fulltextHit: this.fulltextHit,
@@ -210,6 +212,7 @@ async function _rowToItem(row) {
   const creators = await getItemCreators(row.itemID);
   return new Item({
     id: row.itemID,
+    journalId: row.journal_id,
     key: row.key,
     itemTypeID: row.itemTypeID,
     itemTypeName: await itemNameById(row.itemTypeID),
@@ -231,6 +234,7 @@ async function _rowToItem(row) {
 function _bulkRowToItem(row) {
   return new Item({
     id: row.itemID,
+    journalId: row.journal_id,
     key: row.key,
     itemTypeID: row.itemTypeID,
     itemTypeName: row.itemTypeName,

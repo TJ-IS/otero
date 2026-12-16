@@ -1,5 +1,5 @@
 import { Router } from 'express';
-import { merkleTree } from '../../services/merkleService.js';
+import { scopedTree } from '../../services/merkleService.js';
 import { asyncHandler } from '../../utils/asyncHandler.js';
 
 export const merkleRouter = Router();
@@ -8,8 +8,8 @@ merkleRouter.get(
   '/merkle/root',
   asyncHandler(async (_req, res) => {
     res.json({
-      root: await merkleTree.getRoot(),
-      leafCount: await merkleTree.getLeafCount(),
+      root: await scopedTree().getRoot(),
+      leafCount: await scopedTree().getLeafCount(),
     });
   }),
 );
@@ -22,12 +22,12 @@ merkleRouter.get(
       return res.status(400).json({ error: 'doi query parameter is required' });
     }
 
-    const proof = await merkleTree.getProof(doi);
+    const proof = await scopedTree().getProof(doi);
     res.json({
       doi,
       exists: proof !== null,
       proof,
-      root: await merkleTree.getRoot(),
+      root: await scopedTree().getRoot(),
     });
   }),
 );
@@ -38,7 +38,7 @@ merkleRouter.post('/merkle/verify', (req, res) => {
     return res.status(400).json({ error: 'doi and proof.siblings are required' });
   }
 
-  const valid = merkleTree.verify(doi, proof);
+  const valid = scopedTree().verify(doi, proof);
   res.json({ valid });
 });
 
@@ -50,7 +50,7 @@ merkleRouter.post(
         .status(req.auth ? 403 : 401)
         .json({ error: req.auth ? 'not an editor' : 'unauthorized' });
     }
-    await merkleTree.rebuild();
-    res.json({ root: await merkleTree.getRoot() });
+    await scopedTree().rebuild();
+    res.json({ root: await scopedTree().getRoot() });
   }),
 );

@@ -14,18 +14,17 @@ import {
   getOpenOverviewStats,
   getOpenTimeline,
 } from '../repositories/openApiRepo.js';
-import { JOURNAL_WHITELIST, UNFILED } from './journalWhitelist.js';
+import { journalNames, loadResources } from '../catalog/scope.js';
+import { UNFILED } from './journalWhitelist.js';
 import { isBasketVisibleItem } from './itemVisibility.js';
 import { normalizeDoi } from '../utils/doi.js';
 import { signPdfAccess } from './pdfAccess.js';
 
 export const OTERO_OPEN_API_SKILL_NAME = 'otero-open-api';
 export const OTERO_OPEN_API_SKILL_DESCRIPTION =
-  "Read-only access to the Otero AIS Senior Scholars' Basket literature library via HTTP APIs. Use when searching papers or authors, resolving DOI or item keys, fetching structured full text, exporting citations, or querying corpus statistics.";
+  'Read-only access to the Otero literature library across AIS Basket, UTD24 and FT50 via HTTP APIs. Use when searching papers or authors, resolving DOI or item keys, fetching structured full text, exporting citations, or querying corpus statistics.';
 export const AGENT_SKILLS_DISCOVERY_SCHEMA =
   'https://schemas.agentskills.io/discovery/0.2.0/schema.json';
-
-const WHITELIST_SET = new Set(JOURNAL_WHITELIST);
 
 export class OpenApiError extends Error {
   constructor(status, message, extra = null) {
@@ -60,22 +59,26 @@ export function parseOpenFilters(query = {}) {
     if (journal === UNFILED) {
       throw new OpenApiError(400, 'journal "待归档" is not available on the open API');
     }
-    if (!WHITELIST_SET.has(journal)) {
+    if (!journalNames().includes(journal)) {
       throw new OpenApiError(400, `unknown journal: ${journal}`);
     }
   } else if (hasJournals) {
-    journals = String(query.journals)
-      .split(',')
-      .map((s) => s.trim())
-      .filter(Boolean);
-    if (journals.length === 0) {
+    // Match exact titles before splitting on commas inside journal names.
+    const names = [...journalNames()].sort((a, b) => b.length - a.length);
+    let rest = String(query.journals)
+      .trim()
+      .replace(/^[,\s]+/, '');
+    journals = [];
+    while (rest) {
+      const match = names.find(
+        (name) => rest.startsWith(name) && /^\s*(,|$)/.test(rest.slice(name.length)),
+      );
+      if (!match) throw new OpenApiError(400, `unknown journal: ${rest.split(',')[0].trim()}`);
+      journals.push(match);
+      rest = rest.slice(match.length).replace(/^[,\s]+/, '');
+    }
+    if (!journals.length)
       throw new OpenApiError(400, 'journals must list at least one journal name');
-    }
-    for (const name of journals) {
-      if (!WHITELIST_SET.has(name)) {
-        throw new OpenApiError(400, `unknown journal: ${name}`);
-      }
-    }
   }
 
   const year = query.year != null && query.year !== '' ? parsePositiveInt(query.year) : null;
@@ -146,6 +149,7 @@ export async function searchOpenArticles({ q, ...filters }) {
     sortField: search ? 'dateModified' : 'date',
     sortDir: 'desc',
   });
+  await loadResources(result.items);
   return toArticlePage(result);
 }
 
@@ -180,8 +184,8 @@ export async function getOpenAuthorItems(creatorId, filters) {
     requireDoiForArticles: true,
   });
   if (!detail) throw new OpenApiError(404, 'author not found');
-
   const loaded = await Promise.all(detail.itemIds.map((id) => Item.loadById(id)));
+  await loadResources(loaded.filter(Boolean));
   const items = loaded.filter(Boolean).map((it) => it.toJSON());
 
   return {
@@ -211,7 +215,7 @@ async function loadItemByDoiOrThrow(doiRaw) {
   const row = await findItemByDoi(doi);
   if (!row) throw new OpenApiError(404, 'item not found for doi');
   const item = await Item.loadById(row.itemID);
-  if (!item) throw new OpenApiError(404, 'item not found for doi');
+  if (!isBasketVisibleItem(item)) throw new OpenApiError(404, 'item not found for doi');
   return { doi, item };
 }
 
@@ -227,6 +231,7 @@ async function loadItemByKeyOrThrow(keyRaw) {
 
 export async function getItemByDoi(doiRaw) {
   const { doi, item } = await loadItemByDoiOrThrow(doiRaw);
+  await loadResources([item]);
   return { doi, item: item.toJSON() };
 }
 
@@ -270,6 +275,7 @@ export async function getPdfUrlByDoi(doiRaw) {
 
 export async function getOpenItemByKey(key) {
   const item = await loadItemByKeyOrThrow(key);
+  await loadResources([item]);
   return { item: item.toJSON() };
 }
 
@@ -391,14 +397,14 @@ description: ${OTERO_OPEN_API_SKILL_DESCRIPTION}
 
 # Otero Open API
 
-Read-only HTTP API for the Otero literature corpus (AIS Senior Scholars' Basket of Journals).
+Read-only HTTP API for the Otero literature corpus.
 
 ## When to use
 
 - Search papers by keyword (title, abstract, DOI, authors, full text)
 - Search authors by name
 - List an author's papers
-- List Basket journals and filter by journal / year range
+- Discover journal lists and filter by journal or year range
 - Resolve a DOI to metadata, MinerU markdown, or a PDF download URL
 - Follow an item key to metadata, structured full text, BibTeX, or RIS
 - Query facets, corpus coverage, and the publication timeline
@@ -411,7 +417,10 @@ All endpoints are **GET** and **read-only**. Do not attempt POST/PATCH/DELETE ag
 
 ## Visibility
 
-- Only non-deleted top-level items in the 11 Basket journals
+- Call \`/scopes\` to discover active editions. Use the same \`scope\` on all data requests, including key, DOI, author, resource, export and statistics requests.
+- \`scope=ais\` is the default. Other choices include \`utd24\`, \`ft50\` and \`all\` (the deduplicated union of current lists). Membership applies to every publication year.
+- Only non-deleted top-level items in that scope are public. Journal articles require a non-blank DOI.
+- Use \`resources=1\` on metadata requests to include \`item.resources\` with canonical \`journal\`, \`pdf\` and \`fullText\` availability. Metadata and citations can be available without a PDF.
 - The internal "待归档" (unfiled) bucket is never exposed
 
 ## Pagination
@@ -426,7 +435,7 @@ Use on \`/articles\`, \`/authors\`, \`/authors/:id/items\`, \`/search\`, \`/face
 
 | Param | Description |
 |-------|-------------|
-| \`journal\` | Exact Basket journal name |
+| \`journal\` | Exact journal name returned by /journals for this scope |
 | \`journals\` | Comma-separated journal names (mutually exclusive with \`journal\`) |
 | \`year\` | Exact publication year |
 | \`yearFrom\` / \`yearTo\` | Inclusive year range |
@@ -434,9 +443,15 @@ Use on \`/articles\`, \`/authors\`, \`/authors/:id/items\`, \`/search\`, \`/face
 
 ## Endpoints
 
+### Journal lists
+
+\`GET ${base}/api/open/v1/scopes\`
+
+Returns \`defaultScope\` and \`scopes\` with code, name, version, journalCount and journals.
+
 ### Journals
 
-\`GET ${base}/api/open/v1/journals\`
+\`GET ${base}/api/open/v1/journals?scope=ais\`
 
 ### Search articles
 
@@ -511,7 +526,7 @@ The structure response can include outline, figures, tables, equations, charts, 
 
 ## Agent tips
 
-1. Call \`/journals\` first if you need exact journal names for filters.
+1. Call \`/journals?scope=...\` first if you need exact journal names for filters.
 2. Prefer \`/search\` when the user query could match either papers or people.
 3. When a search result already provides \`key\`, prefer key-based endpoints and avoid resolving the DOI again.
 4. Fetch \`/items/{key}/structure\` when only references, tables, figures, or the outline are needed.

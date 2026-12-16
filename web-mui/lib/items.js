@@ -1,6 +1,7 @@
 // Shared helpers for displaying items.
 
 import i18n from '../i18n/index.js';
+import { JOURNAL_META } from './journal-meta.js';
 
 export const ITEM_TYPES = [
   'journalArticle',
@@ -30,32 +31,8 @@ export const ITEM_TYPE_LABELS = new Proxy(
   },
 );
 
-/**
- * AIS Senior Scholars' Basket of Journals — the 11 journals this system
- * curates, plus UNFILED ("待归档") for items that cannot be matched to a
- * basket journal. The publicationTitle field is constrained to these values
- * in the UI.
- *
- * This is the FRONTEND copy. The backend source of truth lives in
- * `src/services/journalWhitelist.js` and is imported by calibrateService.
- * The two lists MUST stay identical — a test (test/journalWhitelist.test.js)
- * asserts that they match.
- *
- * Canonical stored value stays Chinese "待归档"; display via common:unfiled.
- */
-export const AIS_BASKET_JOURNALS = [
-  'MIS Quarterly',
-  'Information Systems Research',
-  'Journal of Management Information Systems',
-  'Journal of the Association for Information Systems',
-  'European Journal of Information Systems',
-  'Information Systems Journal',
-  'Information and Organization',
-  'Decision Support Systems',
-  'Journal of Information Technology',
-  'The Journal of Strategic Information Systems',
-  'Information & Management',
-];
+// Compatibility exports for legacy AIS callers. Live journal pickers use useScope().
+export const AIS_BASKET_JOURNALS = JOURNAL_META.map(({ name }) => name);
 
 export const UNFILED = '待归档';
 

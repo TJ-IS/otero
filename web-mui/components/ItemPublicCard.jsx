@@ -130,6 +130,12 @@ export const ItemPublicCard = memo(function ItemPublicCard({
               </p>
             ) : null}
             {citation ? <p className="article-preview-citation">{citation}</p> : null}
+            {item.resources && (
+              <p className="resource-state">
+                {item.resources.pdf ? 'PDF' : t('common:scope.noPdf')} ·{' '}
+                {t(item.resources.fullText ? 'common:scope.text' : 'common:scope.noText')}
+              </p>
+            )}
           </header>
 
           {doi || showUrl || foldAbstract ? (

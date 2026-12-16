@@ -5,6 +5,7 @@ import (
 	"crypto/rand"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/jackc/pgx/v5"
@@ -399,19 +400,19 @@ func (s *Store) GetInternalItemByKey(ctx context.Context, key string) (*ItemJSON
 }
 
 // InternalItemVisible applies hideFromPublic().
-func InternalItemVisible(item *ItemJSON, isEditor bool) bool {
+func InternalItemVisible(ctx context.Context, item *ItemJSON, isEditor bool) bool {
 	if item == nil {
 		return false
 	}
-	if isEditor {
+	scope := CurrentScope(ctx)
+	if isEditor && scope.Maintenance() {
 		return true
 	}
-	if item.Deleted || item.ParentItemID != nil {
+	if item.Deleted || item.ParentItemID != nil || !slices.ContainsFunc(scope.Journals, func(j Journal) bool { return j.ID == item.JournalID }) {
 		return false
 	}
-	title, _ := item.Fields.Get("publicationTitle")
-	if _, ok := whitelistSet[title]; !ok {
-		return false
+	if isEditor && scope.Editor {
+		return true
 	}
 	if item.ItemType == "journalArticle" {
 		doi, _ := item.Fields.Get("DOI")
@@ -444,31 +445,7 @@ func (s *Store) ListInternalItemKeys(ctx context.Context, opts ListItemsOptions)
 		where = append(where, fmt.Sprintf(`i."itemTypeID" = %s`, p.add(typeID)))
 	}
 
-	journalList := []string{}
-	if f.Journal != "" && f.Journal != UnfiledName {
-		journalList = []string{f.Journal}
-	} else if f.Journal == "" && len(f.Journals) > 0 {
-		journalList = f.Journals
-	} else if f.Journal == "" && opts.BasketOnly {
-		journalList = BasketJournals
-	}
-	if f.Journal == UnfiledName && ids.PublicationTitle != 0 {
-		jp := p.add(ids.PublicationTitle)
-		ph := make([]string, len(BasketJournals))
-		for i, j := range BasketJournals {
-			ph[i] = p.add(j)
-		}
-		where = append(where, fmt.Sprintf(`NOT EXISTS (
-          SELECT 1 FROM "itemData" d JOIN "itemDataValues" v ON v."valueID"=d."valueID"
-          WHERE d."itemID"=i."itemID" AND d."fieldID"=%s AND v.value IN (%s)
-        )`, jp, strings.Join(ph, ",")))
-	} else if len(journalList) > 0 && ids.PublicationTitle != 0 {
-		jp := p.add(ids.PublicationTitle)
-		vp := p.add(journalList)
-		joins = append(joins,
-			fmt.Sprintf(`JOIN "itemData" scope_jd ON scope_jd."itemID"=i."itemID" AND scope_jd."fieldID"=%s`, jp),
-			fmt.Sprintf(`JOIN "itemDataValues" scope_jv ON scope_jv."valueID"=scope_jd."valueID" AND scope_jv.value=ANY(%s::text[])`, vp))
-	}
+	where = append(where, journalPredicate(ctx, p, f))
 	if (f.YearFrom != nil || f.YearTo != nil) && ids.Date != 0 {
 		dp := p.add(ids.Date)
 		conds := []string{}
@@ -481,9 +458,6 @@ func (s *Store) ListInternalItemKeys(ctx context.Context, opts ListItemsOptions)
 		joins = append(joins,
 			fmt.Sprintf(`JOIN "itemData" scope_yd ON scope_yd."itemID"=i."itemID" AND scope_yd."fieldID"=%s`, dp),
 			fmt.Sprintf(`JOIN "itemDataValues" scope_yv ON scope_yv."valueID"=scope_yd."valueID" AND %s`, strings.Join(conds, " AND ")))
-	}
-	if f.Journal != "" && f.Journal != UnfiledName && ids.PublicationTitle != 0 {
-		// handled by journalList
 	}
 	if opts.RequireDOIForArticles && ids.JournalArticle != 0 && ids.DOI != 0 {
 		tp, dp := p.add(ids.JournalArticle), p.add(ids.DOI)
@@ -499,10 +473,6 @@ func (s *Store) ListInternalItemKeys(ctx context.Context, opts ListItemsOptions)
           WHERE ci."itemID"=i."itemID" AND c.key=%s
         )`, p.add(opts.Collection)))
 	}
-	if len(opts.Filters.Journals) == 0 && f.Journal == UnfiledName && !opts.BasketOnly {
-		// explicit unfiled is already handled
-	}
-
 	search := strings.TrimSpace(opts.Search)
 	cte := ""
 	if search != "" {
@@ -727,12 +697,12 @@ func (s *Store) AddItemToCollection(ctx context.Context, collectionKey, itemKey 
 
 // ListCollectionItems returns item keys and types in collection order.
 func (s *Store) ListCollectionItems(ctx context.Context, collectionID int) ([]CollectionItem, error) {
+	p := &queryParams{values: []any{collectionID}}
 	rows, err := s.pool.Query(ctx, `
       SELECT i.key, i."itemTypeID"
       FROM "collectionItems" ci
       JOIN items i ON i."itemID"=ci."itemID"
-      WHERE ci."collectionID"=$1 AND i.deleted=0
-      ORDER BY ci."orderIndex"`, collectionID)
+      WHERE ci."collectionID"=$1 AND `+visiblePredicate(ctx, p)+` ORDER BY ci."orderIndex"`, p.values...)
 	if err != nil {
 		return nil, err
 	}
@@ -758,12 +728,13 @@ func (s *Store) AllItemDois(ctx context.Context) ([]string, error) {
 	if ids.DOI == 0 {
 		return []string{}, nil
 	}
+	p := &queryParams{values: []any{ids.DOI}}
 	rows, err := s.pool.Query(ctx, `
       SELECT v.value
       FROM "itemData" d
       JOIN "itemDataValues" v ON v."valueID"=d."valueID"
       JOIN items i ON i."itemID"=d."itemID"
-      WHERE d."fieldID"=$1 AND i.deleted=0 AND i."parentItemID" IS NULL`, ids.DOI)
+      WHERE d."fieldID"=$1 AND `+visiblePredicate(ctx, p), p.values...)
 	if err != nil {
 		return nil, err
 	}

@@ -63,7 +63,7 @@
     "type": "类型",
     "journal": "期刊",
     "selectJournal": "选择期刊",
-    "doiMissingUnfiled": "DOI 缺失，仅可归入「待归档」",
+    "doiMissing": "补全 DOI 后，期刊论文才会公开显示。",
     "tabDetail": "详情",
     "tabFulltext": "全文",
     "tabPdf": "PDF",

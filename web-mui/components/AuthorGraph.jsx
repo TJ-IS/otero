@@ -11,11 +11,11 @@ import {
 import { GlassSelect } from '@/components/liquid-glass/glass-select';
 import { RangeSlider } from '@/components/liquid-glass/controls/RangeSlider';
 import { useCallback, useEffect, useId, useMemo, useState } from 'react';
-import { Link, useNavigate } from '@/lib/router';
+import { Link, useNavigate, useSearchParams } from '@/lib/router';
 import { useTranslation } from 'react-i18next';
 import { Network, BarChart3, Scan, SlidersHorizontal } from 'lucide-react';
 import { api } from '@/api/client';
-import { AIS_BASKET_JOURNALS } from '@/lib/items';
+import { useScope } from './scope-provider';
 import { AuthorGraphCanvas } from '@/components/AuthorGraphCanvas';
 
 const DEFAULT_FILTERS = {
@@ -42,6 +42,16 @@ function parseYear(value) {
   if (!/^\d{4}$/.test(String(value))) return undefined;
   const year = Number(value);
   return year >= 1500 && year <= 2099 ? year : undefined;
+}
+
+function graphFilters(params, journals) {
+  const journal = params.get('journal');
+  return {
+    ...DEFAULT_FILTERS,
+    journal: journals.some((entry) => entry.name === journal) ? journal : '',
+    yearFrom: params.get('yearFrom') || '',
+    yearTo: params.get('yearTo') || '',
+  };
 }
 
 function CompactField({ label, children, className = '' }) {
@@ -83,8 +93,10 @@ function GraphFilters({ children }) {
 
 export function AuthorGraph() {
   const navigate = useNavigate();
+  const { journals } = useScope();
   const { t, i18n } = useTranslation(['dashboard', 'common']);
-  const [filters, setFilters] = useState(DEFAULT_FILTERS);
+  const [params] = useSearchParams();
+  const [filters, setFilters] = useState(() => graphFilters(params, journals));
   const debouncedFilters = useDebouncedValue(filters, 280);
   const [sizeMetric, setSizeMetric] = useState('paperCount');
   const [graph, setGraph] = useState(null);
@@ -106,6 +118,16 @@ export function AuthorGraph() {
       : yearFrom != null && yearTo != null && yearFrom > yearTo
         ? t('authors.yearOrder')
         : null;
+
+  useEffect(() => {
+    const url = new URL(window.location.href);
+    for (const field of ['journal', 'yearFrom', 'yearTo']) {
+      const value = filters[field];
+      if (value && (field === 'journal' || parseYear(value))) url.searchParams.set(field, value);
+      else url.searchParams.delete(field);
+    }
+    if (url.href !== window.location.href) window.history.replaceState(null, '', url);
+  }, [filters]);
 
   useEffect(() => {
     if (yearError) {
@@ -308,7 +330,7 @@ export function AuthorGraph() {
                 label={t('authors.allBasketJournals')}
                 options={[
                   { value: 'all', label: t('authors.allBasketJournals') },
-                  ...AIS_BASKET_JOURNALS.map((journal) => ({ value: journal, label: journal })),
+                  ...journals.map(({ name: journal }) => ({ value: journal, label: journal })),
                 ]}
                 value={filters.journal || 'all'}
                 onValueChange={(value) => updateFilter('journal', value === 'all' ? '' : value)}

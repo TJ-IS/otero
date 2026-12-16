@@ -29,6 +29,7 @@ import {
 import DOMPurify from 'dompurify';
 import { api } from '@/api/client';
 import { useAsync } from '@/hooks/useAsync';
+import { useMediaQuery } from '@/hooks/useMediaQuery';
 import { useFulltext } from '@/hooks/useFulltext';
 import { usePageMeta } from '@/hooks/usePageMeta';
 import { ITEM_TYPE_LABELS, itemTitle, UNFILED, creatorsList, yearOf } from '@/lib/items';
@@ -149,6 +150,7 @@ export const ItemPage = memo(function ItemPage() {
   const { t } = useTranslation(['item', 'common']);
   const { key } = useParams();
   const { isAuthenticated } = useAuth();
+  const narrowReader = useMediaQuery('(max-width: 400px)');
   const [showDetails, setShowDetails] = useState(false);
   const [exportFormat, setExportFormat] = useState(null);
   const [chatOpen, setChatOpen] = useState(false);
@@ -259,6 +261,7 @@ export const ItemPage = memo(function ItemPage() {
 
   const hasPdf =
     isAuthenticated && (attachments || []).some((a) => (a.contentType || '').includes('pdf'));
+  const citeInMenu = hasPdf && narrowReader;
 
   const openPdf = useCallback(async () => {
     if (!key || pdfOpening) return;
@@ -388,21 +391,32 @@ export const ItemPage = memo(function ItemPage() {
               PDF
             </GlassButtonGroupItem>
           )}
-          <GlassButtonGroupItem
-            className="reader-cite"
-            onClick={() => setExportFormat('bibtex')}
-            aria-label={t('common:cite')}
-            title={t('common:cite')}
-          >
-            <Quote />
-            <span>{t('common:cite')}</span>
-          </GlassButtonGroupItem>
+          {!citeInMenu && (
+            <GlassButtonGroupItem
+              className="reader-cite"
+              onClick={() => setExportFormat('bibtex')}
+              aria-label={t('common:cite')}
+              title={t('common:cite')}
+            >
+              <Quote />
+              <span>{t('common:cite')}</span>
+            </GlassButtonGroupItem>
+          )}
         </ToolbarGroup>
         <ChatPanel itemKey={key} open={chatOpen} setOpen={setChatOpen} />
         <OptionsMenu
           label={t('common:moreActions')}
           icon={<Ellipsis size={18} />}
           items={[
+            ...(citeInMenu
+              ? [
+                  {
+                    label: t('common:cite'),
+                    icon: <Quote />,
+                    onSelect: () => setExportFormat('bibtex'),
+                  },
+                ]
+              : []),
             ...(doi
               ? [
                   {
@@ -428,13 +442,18 @@ export const ItemPage = memo(function ItemPage() {
           <header className="item-header">
             <div className="item-venue">
               {f.publicationTitle && f.publicationTitle !== UNFILED ? (
-                <Link to={`/library?journal=${encodeURIComponent(f.publicationTitle)}`}>
+                <Link
+                  to={`/library?journal=${encodeURIComponent(item.resources?.journal || f.publicationTitle)}`}
+                >
                   {f.publicationTitle}
                 </Link>
               ) : (
                 typeLabel
               )}
               {yearOf(f.date) && <time>{yearOf(f.date)}</time>}
+              {item.resources && (
+                <span>{item.resources.pdf ? 'PDF' : t('common:scope.noPdf')}</span>
+              )}
             </div>
             <h1>{title}</h1>
             {authors.length > 0 && (

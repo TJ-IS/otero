@@ -1,4 +1,5 @@
 import fs from 'node:fs';
+import { catalogTransaction, migrateCatalog } from '../catalog/catalog.js';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { config, ensureDataDirs } from '../config.js';
@@ -124,17 +125,21 @@ export async function runMigrations() {
     await execute('DROP INDEX IF EXISTS "itemDataValues_short_trgm_idx"');
   }
 
-  const row = await queryOne('SELECT version FROM "schemaVersion" ORDER BY version DESC LIMIT 1');
-  const current = row?.version ?? 0;
-
-  if (current < TARGET_VERSION) {
-    await execute(
-      'INSERT INTO "schemaVersion"(version) VALUES ($1) ON CONFLICT (version) DO NOTHING',
-      [TARGET_VERSION],
-    );
-  }
+  const current = await catalogTransaction(async (client) => {
+    const row = await queryOne('SELECT max(version) AS version FROM "schemaVersion"', [], client);
+    const previous = row?.version ?? 0;
+    if (previous < 11) await migrateCatalog(client);
+    if (previous < TARGET_VERSION) {
+      await execute(
+        'INSERT INTO "schemaVersion"(version) VALUES ($1) ON CONFLICT DO NOTHING',
+        [TARGET_VERSION],
+        client,
+      );
+    }
+    return previous;
+  });
   await seedBootstrapAdmins();
-  return { applied: TARGET_VERSION, previous: current };
+  return { applied: Math.max(current, TARGET_VERSION), previous: current };
 }
 
 // CLI entry: `node src/db/migrate.js`

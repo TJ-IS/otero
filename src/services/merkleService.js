@@ -1,3 +1,4 @@
+import { requestScope, visibleCondition } from '../catalog/scope.js';
 import { createHash } from 'node:crypto';
 import { query } from '../db/connection.js';
 import { fieldIdByName } from '../repositories/itemRepo.js';
@@ -82,19 +83,16 @@ class MerkleTree {
       return this._tree;
     }
 
+    const params = [fieldId];
     const rows = await query(
       `
       SELECT v.value AS doi
       FROM "itemData" d
       JOIN "itemDataValues" v ON v."valueID" = d."valueID"
       JOIN items i ON i."itemID" = d."itemID"
-      WHERE d."fieldID" = $1
-        AND i.deleted = 0
-        AND i."parentItemID" IS NULL
-    `,
-      [fieldId],
+      WHERE d."fieldID"=$1 AND ${visibleCondition(params)}`,
+      params,
     );
-
     this._tree = buildTree(rows.map((r) => r.doi));
     return this._tree;
   }
@@ -218,3 +216,15 @@ class MerkleTree {
 
 /** Singleton instance used by the API. */
 export const merkleTree = new MerkleTree();
+
+const trees = new Map();
+export function clearScopedTrees() {
+  trees.clear();
+}
+export function scopedTree() {
+  const scope = requestScope();
+  if (!scope) return merkleTree;
+  const key = `${scope.code}:${scope.version}:${scope.editor}`;
+  if (!trees.has(key)) trees.set(key, new MerkleTree());
+  return trees.get(key);
+}

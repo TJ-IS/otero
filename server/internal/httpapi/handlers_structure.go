@@ -166,6 +166,9 @@ func (s *Server) fillStructure(r *http.Request, result *structure) error {
 			return nil
 		}
 		path := "/api/attachments/" + result.ItemKey + "/fulltext/" + clean
+		if code := store.CurrentScope(r.Context()).Code; code != "ais" {
+			path += "?scope=" + url.QueryEscape(code)
+		}
 		return &path
 	}
 	seen := make(map[string]bool)
@@ -246,7 +249,7 @@ func (s *Server) getFullTextAsset(w http.ResponseWriter, r *http.Request) {
 		s.writeItemError(w, err, "not found")
 		return
 	}
-	if !store.InternalItemVisible(item, s.isEditor(r)) {
+	if !store.InternalItemVisible(r.Context(), item, s.isEditor(r)) {
 		writeJSON(w, http.StatusNotFound, map[string]string{"error": "not found"})
 		return
 	}

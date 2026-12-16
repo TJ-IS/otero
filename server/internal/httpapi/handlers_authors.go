@@ -41,8 +41,8 @@ func (s *Server) getAuthorGraph(w http.ResponseWriter, r *http.Request) {
 	if hasJournal {
 		journal = strings.TrimSpace(journalValues[0])
 	}
-	if journal != "" && !isBasketJournal(journal) {
-		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "journal must be an AIS Basket journal"})
+	if journal != "" && !store.CurrentScope(r.Context()).Contains(journal) {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "journal must be in the selected scope"})
 		return
 	}
 	if hasYearFrom && hasYearTo && yearFrom > yearTo {
@@ -106,13 +106,4 @@ func allDigits(value string) bool {
 		}
 	}
 	return true
-}
-
-func isBasketJournal(name string) bool {
-	for _, journal := range store.BasketJournals {
-		if journal == name {
-			return true
-		}
-	}
-	return false
 }

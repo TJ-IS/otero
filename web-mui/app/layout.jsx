@@ -1,5 +1,6 @@
 import './glass.css';
 import 'katex/dist/katex.min.css';
+import { serverCatalog } from '@/lib/server-scope';
 import { headers } from 'next/headers';
 import { ThemeBootScript, ThemeProvider } from '@/components/theme-provider';
 import { AppProviders } from '@/components/app-providers';
@@ -9,8 +10,8 @@ import { siteOrigin } from '@/lib/page-metadata';
 
 export const metadata = {
   metadataBase: new URL(siteOrigin()),
-  title: { default: 'Otero | AIS Basket Research Library', template: '%s | Otero' },
-  description: 'Search articles and authors across the AIS Senior Scholars’ Basket of Journals.',
+  title: { default: 'Otero | Research Library', template: '%s | Otero' },
+  description: 'Search articles and authors across AIS Basket, UTD24 and FT50 journals.',
   applicationName: 'Otero',
   openGraph: { siteName: 'Otero', images: ['/og.png'] },
 };
@@ -26,7 +27,11 @@ export default async function RootLayout({ children }) {
       </head>
       <body>
         <ThemeProvider>
-          <AppProviders locale={locale}>
+          <AppProviders
+            locale={locale}
+            catalog={await serverCatalog()}
+            initialScope={requestHeaders.get('x-otero-preferred-scope') || 'ais'}
+          >
             <AppShell>{children}</AppShell>
           </AppProviders>
         </ThemeProvider>

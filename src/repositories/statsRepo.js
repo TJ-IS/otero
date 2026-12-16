@@ -1,13 +1,9 @@
 import { query, queryOne } from '../db/connection.js';
-import { appendDoiRequiredForArticles, fieldIdByName, listJournals } from './itemRepo.js';
-import { getFullTextCounts } from './fulltextRepo.js';
-import { JOURNAL_WHITELIST, UNFILED, classifyJournal } from '../services/journalWhitelist.js';
+import { fieldIdByName, listJournals } from './itemRepo.js';
+import { UNFILED } from '../services/journalWhitelist.js';
+import { journalNames, visibleCondition, requestScope } from '../catalog/scope.js';
 import { doiCompareKey, getTargetDoiKeys } from '../services/targetDois.js';
-import {
-  basketJournalOrder,
-  inferJournalFromDoi,
-  inferYearFromDoi,
-} from '../services/targetDoiMeta.js';
+import { inferJournalFromDoi, inferYearFromDoi } from '../services/targetDoiMeta.js';
 
 const YEAR_RE = /\b(1[5-9]|20)\d{2}\b/;
 const MIN_PLAUSIBLE_YEAR = 1990;
@@ -22,68 +18,28 @@ function extractYear(dateStr) {
   return year;
 }
 
-function emptyOverview() {
-  return {
-    totalItems: 0,
-    totalCreators: 0,
-    journalCount: JOURNAL_WHITELIST.length,
-    withDoi: 0,
-    withAttachment: 0,
-  };
-}
-
-async function basketScope(itemAlias = 'i') {
-  const jfid = await fieldIdByName('publicationTitle');
-  if (!jfid) return null;
-  const placeholders = JOURNAL_WHITELIST.map((_, i) => `$${i + 2}`).join(',');
-  const where = [
-    `EXISTS (
-      SELECT 1 FROM "itemData" scope_d
-      JOIN "itemDataValues" scope_v ON scope_v."valueID" = scope_d."valueID"
-      WHERE scope_d."itemID" = ${itemAlias}."itemID"
-        AND scope_d."fieldID" = $1
-        AND scope_v.value IN (${placeholders})
-    )`,
-  ];
-  const params = [jfid, ...JOURNAL_WHITELIST];
-  await appendDoiRequiredForArticles(where, params, params.length + 1, itemAlias);
-  return {
-    sql: where.join(' AND '),
-    params,
-  };
-}
-
-export async function getOverviewStats({ basketOnly = false } = {}) {
-  // Return all overview counters in one database round trip. This matters for
-  // hosted PostgreSQL where four serial COUNT queries are dominated by latency.
-  let extra = 'TRUE';
-  let params = [];
-  if (basketOnly) {
-    const scope = await basketScope('i');
-    if (!scope) return emptyOverview();
-    extra = scope.sql;
-    params = scope.params;
-  }
-
+export async function getOverviewStats() {
+  const params = [];
+  const extra = visibleCondition(params);
   const row = await queryOne(
     `
     SELECT
       (SELECT COUNT(*)::int
        FROM items i
-       WHERE i.deleted = 0 AND i."parentItemID" IS NULL AND ${extra}) AS "totalItems",
+       WHERE ${extra}) AS "totalItems",
       (SELECT COUNT(DISTINCT ic."creatorID")::int
        FROM "itemCreators" ic
        JOIN items i ON i."itemID" = ic."itemID"
-       WHERE i.deleted = 0 AND i."parentItemID" IS NULL AND ${extra}) AS "totalCreators",
+       WHERE ${extra}) AS "totalCreators",
       (SELECT COUNT(*)::int
        FROM "itemData" d
        JOIN fields f ON f."fieldID" = d."fieldID" AND f."fieldName" = 'DOI'
        JOIN items i ON i."itemID" = d."itemID"
-       WHERE i.deleted = 0 AND i."parentItemID" IS NULL AND ${extra}) AS "withDoi",
+       WHERE ${extra}) AS "withDoi",
       (SELECT COUNT(DISTINCT ia."parentItemID")::int
        FROM "itemAttachments" ia
        JOIN items i ON i."itemID" = ia."parentItemID"
-       WHERE i.deleted = 0 AND i."parentItemID" IS NULL AND ${extra}) AS "withAttachment"
+       WHERE ${extra}) AS "withAttachment"
   `,
     params,
   );
@@ -91,27 +47,21 @@ export async function getOverviewStats({ basketOnly = false } = {}) {
   return {
     totalItems: row?.totalItems ?? 0,
     totalCreators: row?.totalCreators ?? 0,
-    journalCount: JOURNAL_WHITELIST.length,
+    journalCount: journalNames().length,
     withDoi: row?.withDoi ?? 0,
     withAttachment: row?.withAttachment ?? 0,
   };
 }
 
-export async function getItemTypeDistribution({ basketOnly = false } = {}) {
-  let extra = 'TRUE';
-  let params = [];
-  if (basketOnly) {
-    const scope = await basketScope('i');
-    if (!scope) return [];
-    extra = scope.sql;
-    params = scope.params;
-  }
+export async function getItemTypeDistribution() {
+  const params = [];
+  const extra = visibleCondition(params);
   return query(
     `
     SELECT it."typeName" AS "itemType", COUNT(*)::int AS count
     FROM items i
     JOIN "itemTypes" it ON it."itemTypeID" = i."itemTypeID"
-    WHERE i.deleted = 0 AND i."parentItemID" IS NULL AND ${extra}
+    WHERE ${extra}
     GROUP BY it."typeName"
     ORDER BY count DESC
   `,
@@ -119,36 +69,16 @@ export async function getItemTypeDistribution({ basketOnly = false } = {}) {
   );
 }
 
-export async function getPublicationYearHistogram({ basketOnly = false } = {}) {
-  const dateFieldId = await fieldIdByName('date');
-  if (!dateFieldId) return [];
-
-  let extra = 'TRUE';
-  const params = [dateFieldId];
-  if (basketOnly) {
-    const jfid = await fieldIdByName('publicationTitle');
-    if (!jfid) return [];
-    const placeholders = JOURNAL_WHITELIST.map((_, i) => `$${i + 3}`).join(',');
-    extra = `EXISTS (
-      SELECT 1 FROM "itemData" scope_d
-      JOIN "itemDataValues" scope_v ON scope_v."valueID" = scope_d."valueID"
-      WHERE scope_d."itemID" = i."itemID"
-        AND scope_d."fieldID" = $2
-        AND scope_v.value IN (${placeholders})
-    )`;
-    params.push(jfid, ...JOURNAL_WHITELIST);
-    const doiWhere = [];
-    await appendDoiRequiredForArticles(doiWhere, params, params.length + 1);
-    if (doiWhere.length) extra = `${extra} AND ${doiWhere[0]}`;
-  }
-
+export async function getPublicationYearHistogram() {
+  const params = [await fieldIdByName('date')];
+  const extra = visibleCondition(params);
   const rows = await query(
     `
     SELECT v.value AS date
     FROM "itemData" d
     JOIN "itemDataValues" v ON v."valueID" = d."valueID"
     JOIN items i ON i."itemID" = d."itemID"
-    WHERE d."fieldID" = $1 AND i.deleted = 0 AND i."parentItemID" IS NULL AND ${extra}
+    WHERE d."fieldID" = $1 AND ${extra}
   `,
     params,
   );
@@ -167,78 +97,49 @@ export async function getPublicationYearHistogram({ basketOnly = false } = {}) {
 
 export async function getJournalBreakdown() {
   const journals = await listJournals();
-  const jfid = await fieldIdByName('publicationTitle');
-  const dateFieldId = await fieldIdByName('date');
-  if (!jfid || !dateFieldId) return journals.map((j) => ({ ...j, years: [] }));
-
-  const placeholders = JOURNAL_WHITELIST.map((_, i) => `$${i + 3}`).join(',');
-
-  return Promise.all(
-    journals.map(async (j) => {
-      let rows;
-      if (j.name === UNFILED) {
-        rows = await query(
-          `
-        SELECT v.value AS date
-        FROM "itemData" d
-        JOIN "itemDataValues" v ON v."valueID" = d."valueID"
-        JOIN items i ON i."itemID" = d."itemID"
-        WHERE d."fieldID" = $1 AND i.deleted = 0 AND i."parentItemID" IS NULL
-          AND NOT EXISTS (
-            SELECT 1 FROM "itemData" d2
-            JOIN "itemDataValues" v2 ON v2."valueID" = d2."valueID"
-            WHERE d2."itemID" = i."itemID" AND d2."fieldID" = $2 AND v2.value IN (${placeholders})
-          )
-      `,
-          [dateFieldId, jfid, ...JOURNAL_WHITELIST],
-        );
-      } else {
-        rows = await query(
-          `
-        SELECT v2.value AS date
-        FROM "itemData" d1
-        JOIN "itemDataValues" v1 ON v1."valueID" = d1."valueID"
-        JOIN items i ON i."itemID" = d1."itemID"
-        JOIN "itemData" d2 ON d2."itemID" = i."itemID" AND d2."fieldID" = $1
-        JOIN "itemDataValues" v2 ON v2."valueID" = d2."valueID"
-        WHERE d1."fieldID" = $2 AND v1.value = $3
-          AND i.deleted = 0 AND i."parentItemID" IS NULL
-      `,
-          [dateFieldId, jfid, j.name],
-        );
-      }
-      const counts = new Map();
-      for (const r of rows) {
-        const year = extractYear(r.date);
-        if (year == null) continue;
-        counts.set(year, (counts.get(year) || 0) + 1);
-      }
-      const years = [...counts.entries()]
-        .sort((a, b) => a[0] - b[0])
-        .map(([year, count]) => ({ year, count }));
-      return { ...j, years };
-    }),
+  const params = [];
+  const rows = await query(
+    `SELECT j.title,v.value AS date,count(*)::int AS n
+    FROM items i LEFT JOIN journals j USING(journal_id) JOIN "itemData" d USING("itemID")
+    JOIN fields f USING("fieldID") JOIN "itemDataValues" v USING("valueID")
+    WHERE f."fieldName"='date' AND ${visibleCondition(params)} GROUP BY 1,2`,
+    params,
   );
+  const counts = new Map(journals.map(({ name }) => [name, new Map()]));
+  for (const row of rows) {
+    const year = extractYear(row.date);
+    const group = counts.get(row.title) || counts.get(UNFILED);
+    if (year && group) group.set(year, (group.get(year) || 0) + row.n);
+  }
+  return journals.map((journal) => ({
+    ...journal,
+    years: [...counts.get(journal.name)]
+      .sort(([a], [b]) => a - b)
+      .map(([year, count]) => ({ year, count })),
+  }));
 }
 
 export async function getFullTextStatusCounts() {
-  return getFullTextCounts();
+  const params = [];
+  const rows = await query(
+    `SELECT state,count(*)::int AS n FROM "itemFullText" JOIN items i USING("itemID")
+    WHERE ${visibleCondition(params)} GROUP BY state`,
+    params,
+  );
+  return Object.fromEntries(rows.map(({ state, n }) => [state, n]));
 }
 
 export async function getIngestionActivity() {
-  // submittedAt/completedAt are TEXT timestamps; truncate to hour via substring.
-  const submitted = await query(`
-    SELECT substring("submittedAt" from 1 for 13) || ':00' AS hour, COUNT(*)::int AS n
-    FROM "itemFullText"
-    WHERE "submittedAt" IS NOT NULL AND length("submittedAt") >= 13
-    GROUP BY hour
-  `);
-  const completed = await query(`
-    SELECT substring("completedAt" from 1 for 13) || ':00' AS hour, COUNT(*)::int AS n
-    FROM "itemFullText"
-    WHERE "completedAt" IS NOT NULL AND length("completedAt") >= 13
-    GROUP BY hour
-  `);
+  const params = [];
+  const condition = visibleCondition(params);
+  const hourly = (field) =>
+    query(
+      `SELECT substring("${field}" from 1 for 13) || ':00' AS hour, COUNT(*)::int AS n
+    FROM "itemFullText" JOIN items i USING("itemID") WHERE length("${field}")>=13 AND ${condition} GROUP BY hour`,
+      params,
+    );
+  const submitted = await hourly('submittedAt');
+  const completed = await hourly('completedAt');
 
   const byHour = new Map();
   for (const r of submitted) {
@@ -256,6 +157,7 @@ export async function getIngestionActivity() {
 /** Unique normalized DOI keys present in the library (non-deleted top-level items). */
 async function getCollectedDoiKeys() {
   const doiFieldId = await fieldIdByName('DOI');
+  const params = [doiFieldId];
   const collectedKeys = new Set();
   if (!doiFieldId) return collectedKeys;
 
@@ -266,10 +168,9 @@ async function getCollectedDoiKeys() {
     JOIN "itemDataValues" v ON v."valueID" = d."valueID"
     JOIN items i ON i."itemID" = d."itemID"
     WHERE d."fieldID" = $1
-      AND i.deleted = 0
-      AND i."parentItemID" IS NULL
+      AND ${visibleCondition(params)}
   `,
-    [doiFieldId],
+    params,
   );
   for (const r of rows) {
     const key = doiCompareKey(r.doi);
@@ -283,7 +184,8 @@ async function getCollectedDoiKeys() {
  * All counts are unique normalized DOI keys.
  */
 export async function getDoiCoverageStats() {
-  const targetKeys = getTargetDoiKeys();
+  const targetKeys = getTargetDoiKeys(requestScope()?.code);
+  if (!targetKeys.size) return { configured: false };
   const collectedKeys = await getCollectedDoiKeys();
 
   let intersection = 0;
@@ -312,8 +214,9 @@ export async function getDoiCoverageStats() {
  */
 async function getLibraryDoiMetaMap() {
   const doiFieldId = await fieldIdByName('DOI');
-  const pubFieldId = await fieldIdByName('publicationTitle');
+
   const dateFieldId = await fieldIdByName('date');
+  const params = [doiFieldId, dateFieldId || -1];
   const map = new Map();
   if (!doiFieldId) return map;
 
@@ -321,28 +224,25 @@ async function getLibraryDoiMetaMap() {
     `
     SELECT
       v_doi.value AS doi,
-      v_pub.value AS "publicationTitle",
+      j.title AS "publicationTitle",
       v_date.value AS date
     FROM "itemData" d_doi
     JOIN "itemDataValues" v_doi ON v_doi."valueID" = d_doi."valueID"
     JOIN items i ON i."itemID" = d_doi."itemID"
-    LEFT JOIN "itemData" d_pub
-      ON d_pub."itemID" = i."itemID" AND d_pub."fieldID" = $2
-    LEFT JOIN "itemDataValues" v_pub ON v_pub."valueID" = d_pub."valueID"
+    LEFT JOIN journals j USING(journal_id)
     LEFT JOIN "itemData" d_date
-      ON d_date."itemID" = i."itemID" AND d_date."fieldID" = $3
+      ON d_date."itemID" = i."itemID" AND d_date."fieldID" = $2
     LEFT JOIN "itemDataValues" v_date ON v_date."valueID" = d_date."valueID"
     WHERE d_doi."fieldID" = $1
-      AND i.deleted = 0
-      AND i."parentItemID" IS NULL
+      AND ${visibleCondition(params)}
   `,
-    [doiFieldId, pubFieldId || -1, dateFieldId || -1],
+    params,
   );
 
   for (const r of rows) {
     const key = doiCompareKey(r.doi);
     if (!key) continue;
-    const journal = classifyJournal(r.publicationTitle);
+    const journal = journalNames().includes(r.publicationTitle) ? r.publicationTitle : UNFILED;
     const year = extractYear(r.date) ?? inferYearFromDoi(key);
     // Prefer first occurrence; DOIs may duplicate across items
     if (!map.has(key)) map.set(key, { journal, year, inLibrary: true });
@@ -372,9 +272,10 @@ function emptyJournalBucket(name) {
  * the `unattributed` bucket.
  */
 export async function getDoiCoverageBreakdown() {
-  const targetKeys = getTargetDoiKeys();
+  const targetKeys = getTargetDoiKeys(requestScope()?.code);
+  if (!targetKeys.size) return { configured: false };
   const libraryMeta = await getLibraryDoiMetaMap();
-  const order = basketJournalOrder();
+  const order = journalNames();
   const byJournal = new Map(order.map((name) => [name, emptyJournalBucket(name)]));
   const unattributed = emptyJournalBucket('未识别');
   const yearMaps = new Map(order.map((name) => [name, new Map()]));
@@ -437,7 +338,8 @@ export async function getDoiCoverageBreakdown() {
  * @param {{ journal?: string|null, year?: number|null }} [filters]
  */
 export async function getMissingTargetDois({ journal = null, year = null } = {}) {
-  const targetKeys = getTargetDoiKeys();
+  const targetKeys = getTargetDoiKeys(requestScope()?.code);
+  if (!targetKeys.size) return { configured: false };
   const libraryMeta = await getLibraryDoiMetaMap();
   const yearNum = year == null || year === '' ? null : Number(year);
   const dois = [];

@@ -1,5 +1,5 @@
 {
-  "collection": "AIS Senior Scholars’ Basket · {{count}} journals",
+  "collection": "{{scope}} · {{count}} journals",
   "browse": "Browse Journals",
   "seeAll": "See All",
   "more": "More options for {{name}}",

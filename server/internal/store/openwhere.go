@@ -85,42 +85,12 @@ func (s *Store) LoadSchemaIDs(ctx context.Context) (*SchemaIDs, error) {
 // Returns the SQL fragment to put after `WHERE` and the accumulated params.
 // needle is the trimmed `q` value (may be empty); when non-empty the caller is
 // expected to prepend the search-hits CTE.
-func buildOpenWhere(f Filters, needle string, ids *SchemaIDs, p *queryParams) string {
+func buildOpenWhere(ctx context.Context, f Filters, needle string, ids *SchemaIDs, p *queryParams) string {
 	where := make([]string, 0, 8)
 
 	where = append(where, "i.deleted = 0", `i."parentItemID" IS NULL`)
 
-	// Basket scope: the item must carry a publicationTitle inside the whitelist.
-	placeholders := make([]string, len(BasketJournals))
-	for i, j := range BasketJournals {
-		placeholders[i] = p.add(j)
-	}
-	where = append(where, fmt.Sprintf(`EXISTS (
-      SELECT 1 FROM "itemData" scope_d
-      JOIN fields scope_f ON scope_f."fieldID" = scope_d."fieldID" AND scope_f."fieldName" = 'publicationTitle'
-      JOIN "itemDataValues" scope_v ON scope_v."valueID" = scope_d."valueID"
-      WHERE scope_d."itemID" = i."itemID" AND scope_v.value IN (%s)
-    )`, strings.Join(placeholders, ",")))
-
-	// Journal filter.
-	journalList := []string{}
-	if f.Journal != "" {
-		journalList = []string{f.Journal}
-	} else if len(f.Journals) > 0 {
-		journalList = f.Journals
-	}
-	if len(journalList) > 0 {
-		jp := make([]string, len(journalList))
-		for i, j := range journalList {
-			jp[i] = p.add(j)
-		}
-		where = append(where, fmt.Sprintf(`EXISTS (
-      SELECT 1 FROM "itemData" journal_d
-      JOIN fields journal_f ON journal_f."fieldID" = journal_d."fieldID" AND journal_f."fieldName" = 'publicationTitle'
-      JOIN "itemDataValues" journal_v ON journal_v."valueID" = journal_d."valueID"
-      WHERE journal_d."itemID" = i."itemID" AND journal_v.value IN (%s)
-    )`, strings.Join(jp, ",")))
-	}
+	where = append(where, journalPredicate(ctx, p, f))
 
 	// Type filter.
 	if f.Type != "" {

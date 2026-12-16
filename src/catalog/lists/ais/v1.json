@@ -1,0 +1,22 @@
+{
+  "code": "AIS",
+  "name": "AIS Senior Scholars' Basket",
+  "version": "v1",
+  "from": "2011-01-01",
+  "to": null,
+  "source": "https://aisnet.org/page/SeniorScholarListofPremierJournals",
+  "provenance": "Otero v10 catalogue",
+  "members": [
+    "MIS Quarterly",
+    "Information Systems Research",
+    "Journal of Management Information Systems",
+    "Journal of the Association for Information Systems",
+    "European Journal of Information Systems",
+    "Information Systems Journal",
+    "Information and Organization",
+    "Decision Support Systems",
+    "Journal of Information Technology",
+    "The Journal of Strategic Information Systems",
+    "Information & Management"
+  ]
+}

@@ -32,12 +32,12 @@ test('GET /api/authors/graph strictly validates integer filters', async () => {
     .expect((res) => assert.match(res.body.error, /yearFrom/));
 });
 
-test('GET /api/authors/graph validates Basket journals and single values', async () => {
+test('GET /api/authors/graph validates scoped journals and single values', async () => {
   await request(app)
     .get('/api/authors/graph')
     .query({ journal: 'Example Journal' })
     .expect(400)
-    .expect((res) => assert.match(res.body.error, /Basket/));
+    .expect((res) => assert.match(res.body.error, /selected scope/));
 
   await request(app)
     .get('/api/authors/graph')

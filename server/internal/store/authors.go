@@ -35,7 +35,7 @@ func creatorDisplayName(firstName, lastName string, fieldMode int) string {
 }
 
 // SearchAuthors ports searchAuthors() for the open API.
-func (s *Store) SearchAuthors(ctx context.Context, needle string, f Filters, basketOnly, requireDOI bool) (*AuthorPage, error) {
+func (s *Store) SearchAuthors(ctx context.Context, needle string, f Filters, requireDOI bool) (*AuthorPage, error) {
 	page := f.Page
 	if page < 1 {
 		page = 1
@@ -71,31 +71,7 @@ func (s *Store) SearchAuthors(ctx context.Context, needle string, f Filters, bas
 		where = append(where, fmt.Sprintf(`i."itemTypeID" = %s`, p.add(typeID)))
 	}
 
-	// appendItemScopeFilters with joinScope = false (correlated EXISTS form).
-	journalList := []string{}
-	if f.Journal != "" && f.Journal != UnfiledName {
-		journalList = []string{f.Journal}
-	} else if f.Journal == "" && len(f.Journals) > 0 {
-		journalList = f.Journals
-	} else if f.Journal == "" && basketOnly {
-		journalList = BasketJournals
-	}
-	if len(journalList) > 0 {
-		if ids.PublicationTitle == 0 {
-			return empty, nil
-		}
-		jParam := p.add(ids.PublicationTitle)
-		ph := make([]string, len(journalList))
-		for i, j := range journalList {
-			ph[i] = p.add(j)
-		}
-		where = append(where, fmt.Sprintf(`EXISTS (
-        SELECT 1 FROM "itemData" d
-        JOIN "itemDataValues" v ON v."valueID"=d."valueID"
-        WHERE d."itemID"=i."itemID" AND d."fieldID"=%s AND v.value IN (%s)
-      )`, jParam, strings.Join(ph, ",")))
-	}
-
+	where = append(where, journalPredicate(ctx, p, f))
 	if f.YearFrom != nil || f.YearTo != nil {
 		if ids.Date == 0 {
 			return empty, nil
@@ -224,7 +200,9 @@ type AuthorItemsPage struct {
 func (s *Store) ListAuthorItems(ctx context.Context, id int, filters Filters) (*AuthorItemsPage, error) {
 	var first, last string
 	var mode int
-	err := s.pool.QueryRow(ctx, `SELECT COALESCE("firstName", ''), COALESCE("lastName", ''), "fieldMode" FROM creators WHERE "creatorID" = $1`, id).Scan(&first, &last, &mode)
+	p := &queryParams{values: []any{id}}
+	err := s.pool.QueryRow(ctx, `SELECT COALESCE("firstName", ''), COALESCE("lastName", ''), "fieldMode" FROM creators WHERE "creatorID" = $1
+    AND EXISTS(SELECT FROM "itemCreators" ic JOIN items i USING("itemID") WHERE ic."creatorID" = $1 AND `+visiblePredicate(ctx, p)+`)`, p.values...).Scan(&first, &last, &mode)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, ErrNotFound
 	}

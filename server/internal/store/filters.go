@@ -9,15 +9,6 @@ import (
 // UnfiledName is the virtual bucket that the open API refuses to filter by.
 const UnfiledName = "待归档"
 
-// whitespace-normalised set for O(1) membership tests.
-var whitelistSet = func() map[string]struct{} {
-	m := make(map[string]struct{}, len(BasketJournals))
-	for _, j := range BasketJournals {
-		m[j] = struct{}{}
-	}
-	return m
-}()
-
 // FilterError is a 400-class problem detected while parsing query params.
 type FilterError struct {
 	Status  int
@@ -72,7 +63,7 @@ func parsePositiveInt(raw string) (int, bool) {
 // ParseFilters reproduces parseOpenFilters() from openApiService.js.
 //
 // query is the already-decoded query string map.
-func ParseFilters(query map[string]string) (Filters, error) {
+func (scope *Scope) ParseFilters(query map[string]string) (Filters, error) {
 	f := Filters{Page: 1, PageSize: 20}
 
 	journalRaw := strings.TrimSpace(query["journal"])
@@ -86,27 +77,32 @@ func ParseFilters(query map[string]string) (Filters, error) {
 		if journalRaw == UnfiledName {
 			return f, badRequest(`journal "待归档" is not available on the open API`)
 		}
-		if _, ok := whitelistSet[journalRaw]; !ok {
+		if !scope.Contains(journalRaw) {
 			return f, badRequest("unknown journal: %s", journalRaw)
 		}
 		f.Journal = journalRaw
 	} else if journalsRaw != "" {
-		parts := strings.Split(journalsRaw, ",")
-		list := make([]string, 0, len(parts))
-		for _, p := range parts {
-			if s := strings.TrimSpace(p); s != "" {
-				list = append(list, s)
+		// A canonical title may itself contain a comma. Consume the longest
+		// matching title before treating the next comma as a separator.
+		for rest := strings.Trim(journalsRaw, ", "); rest != ""; {
+			match := ""
+			for _, j := range scope.Journals {
+				suffix, ok := strings.CutPrefix(rest, j.Name)
+				suffix = strings.TrimSpace(suffix)
+				if ok && len(j.Name) > len(match) && (suffix == "" || strings.HasPrefix(suffix, ",")) {
+					match = j.Name
+				}
 			}
+			if match == "" {
+				name, _, _ := strings.Cut(rest, ",")
+				return f, badRequest("unknown journal: %s", strings.TrimSpace(name))
+			}
+			f.Journals = append(f.Journals, match)
+			rest = strings.Trim(rest[len(match):], ", \t\r\n")
 		}
-		if len(list) == 0 {
+		if len(f.Journals) == 0 {
 			return f, badRequest("journals must list at least one journal name")
 		}
-		for _, name := range list {
-			if _, ok := whitelistSet[name]; !ok {
-				return f, badRequest("unknown journal: %s", name)
-			}
-		}
-		f.Journals = list
 	}
 
 	// year / yearFrom / yearTo

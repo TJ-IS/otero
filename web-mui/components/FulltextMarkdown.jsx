@@ -2,6 +2,7 @@ import { InlineAction } from '@/components/glass/toolbar';
 import { Progress } from '@/components/glass/data';
 import { ArticleImage, ImageLightbox } from './ArticleImage';
 import { lazy, memo, Suspense, useMemo, useState } from 'react';
+import { useScope } from './scope-provider';
 import { useTranslation } from 'react-i18next';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
@@ -40,6 +41,7 @@ export const FulltextMarkdown = memo(function FulltextMarkdown({
   contentRef,
 }) {
   const { t } = useTranslation('item');
+  const { scope } = useScope();
   const [lightbox, setLightbox] = useState({ open: false, src: '', alt: '' });
 
   // MinerU output is imported content. Keep supported HTML (notably tables)
@@ -67,10 +69,16 @@ export const FulltextMarkdown = memo(function FulltextMarkdown({
       h5: MarkdownHeading,
       h6: MarkdownHeading,
       img: ({ src, alt }) => {
-        const fullSrc =
+        const source =
           src?.startsWith('http') || src?.startsWith('/')
             ? src
             : `${imagesBaseUrl || ''}/${String(src).replace(/^\.\//, '')}`;
+        let fullSrc = source;
+        if (source?.startsWith('/api/attachments/')) {
+          const url = new URL(source, 'https://otero.local');
+          url.searchParams.set('scope', scope.code);
+          fullSrc = url.pathname + url.search + url.hash;
+        }
         return (
           <span className="markdown-image">
             <InlineAction
@@ -110,7 +118,7 @@ export const FulltextMarkdown = memo(function FulltextMarkdown({
         </div>
       ),
     }),
-    [imagesBaseUrl, onCiteJump, refById],
+    [imagesBaseUrl, onCiteJump, refById, scope.code],
   );
 
   return (

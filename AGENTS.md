@@ -1,13 +1,14 @@
 # Otero Agent Guide
 
-Otero is a read-only literature API for the AIS Senior Scholars' Basket of Journals. Agents should use the stable `/api/open/v1` namespace instead of internal `/api` routes.
+Otero is a read-only literature API for AIS Basket, UTD24 and FT50 journals. Agents should use the stable `/api/open/v1` namespace instead of internal `/api` routes.
 
 ## Discovery
 
 - Install the live skill with `npx skills add https://ais-basket.xyz` (scheme required; a bare host is treated as a GitHub repo). Refresh with `npx skills update`.
 - Fetch `/api/open/v1/SKILL.md` or `/.well-known/agent-skills/otero-open-api/SKILL.md` for the complete live endpoint reference.
-- Call `/api/open/v1/journals` before applying journal filters; journal names are exact.
-- Only non-deleted, top-level items in the 11 Basket journals are visible. Never attempt to access the internal `待归档` bucket.
+- Discover current editions with `/api/open/v1/scopes`. Reuse one `scope` across all requests, including details, resources, exports and stats.
+- Call `/api/open/v1/journals?scope=ais` (substitute the selected scope) before applying journal filters; journal names are exact.
+- Only non-deleted, top-level items in the selected scope are visible. Journal articles require a non-empty DOI. Never attempt to access the internal `待归档` bucket.
 
 ## Recommended workflow
 
@@ -20,6 +21,8 @@ Otero is a read-only literature API for the AIS Senior Scholars' Basket of Journ
 ## Query contract
 
 - Pagination: `page` defaults to 1; `pageSize` defaults to 20 and is capped at 100.
+- `scope` defaults to `ais`. `utd24` and `ft50` select the current edition for all years. `all` deduplicates their union with AIS and any additional active lists.
+- `resources=1` adds `resources.journal`, `resources.pdf` and `resources.fullText` to article metadata.
 - Shared filters: `journal`, `journals`, `year`, `yearFrom`, `yearTo`, and `type`.
 - `journal` and `journals` are mutually exclusive.
 - Citation export formats are `bibtex` and `ris`.

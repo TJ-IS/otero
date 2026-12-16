@@ -315,7 +315,7 @@ func fallbackAuthors(markdown string) []extractCreator {
 	return out
 }
 
-func normalizeJournalName(raw string) string {
+func normalizeJournalName(raw string, journals []string) string {
 	if raw == "" {
 		return ""
 	}
@@ -326,7 +326,7 @@ func normalizeJournalName(raw string) string {
 		return strings.Join(strings.Fields(value), " ")
 	}
 	target := normalize(raw)
-	for _, canonical := range store.BasketJournals {
+	for _, canonical := range journals {
 		if normalize(canonical) == target {
 			return canonical
 		}
@@ -486,7 +486,7 @@ func (s *Server) extractItem(r *http.Request, key string) (*extractResult, error
 		if fields[i].Field != "publicationTitle" || fields[i].Value == "" {
 			continue
 		}
-		if canonical := normalizeJournalName(fields[i].Value); canonical != "" && canonical != fields[i].Value {
+		if canonical := normalizeJournalName(fields[i].Value, store.CurrentScope(r.Context()).Names()); canonical != "" && canonical != fields[i].Value {
 			fields[i].Value = canonical
 			if !strings.Contains(fields[i].Reason, "规范化") {
 				if fields[i].Reason != "" {
@@ -825,7 +825,7 @@ func (s *Server) writeLLMError(w http.ResponseWriter, err error) {
 
 func buildCalibrationPrompt(
 	itemType string, fields *store.OrderedObject, creators []store.Creator,
-	allowedFields []string, markdown string,
+	allowedFields []string, markdown string, journals []string,
 ) string {
 	type creatorShape struct {
 		Index       int    `json:"index"`
@@ -848,8 +848,8 @@ func buildCalibrationPrompt(
 	}{itemType, fields, currentCreators}
 	metaJSON, _ := json.MarshalIndent(meta, "", "  ")
 
-	allowedLines := make([]string, 0, len(store.BasketJournals)+1)
-	for _, journal := range store.BasketJournals {
+	allowedLines := make([]string, 0, len(journals)+1)
+	for _, journal := range journals {
 		allowedLines = append(allowedLines, "  - "+journal)
 	}
 	allowedLines = append(allowedLines, "  - "+store.Unfiled)
@@ -901,9 +901,9 @@ func buildCalibrationPrompt(
 - status 含义：correct=当前值正确；incorrect=当前值有误应改为 suggested；missing=当前为空应补 suggested；extra=当前值多余建议清空（suggested 留空）。
 - 只对允许字段列表里的字段输出；不要编造字段名。
 - 期刊字段名是 publicationTitle（不是 journal/publicationName）。日期字段是 date（通常只存年份）。DOI 字段名是 DOI（大写）。
-- publicationTitle 的 suggested 必须是下列 AIS Senior Scholars' Basket 期刊之一，或字符串"` + store.Unfiled + `"（当全文无法确认属于其中任何一本时使用"` + store.Unfiled + `"）。允许值列表：
+- publicationTitle 的 suggested 必须是当前范围内的期刊之一，或字符串"` + store.Unfiled + `"（当全文无法确认属于其中任何一本时使用"` + store.Unfiled + `"）。允许值列表：
 ` + strings.Join(allowedLines, "\n") + `
-- 若当前 DOI 字段为空（缺失），publicationTitle 的 suggested 必须为"` + store.Unfiled + `"，不得建议任何 basket 期刊。
+- 若当前 DOI 字段为空（缺失），publicationTitle 的 suggested 必须为"` + store.Unfiled + `"，不得建议任何期刊。
 - 作者：若全文未提及或无法判断，status=correct 且 suggested 与 current 相同。
 - 若全文内容不足以判断某字段，confidence 设低（<0.5）并在 reason 注明"全文未明确"。
 - suggested 必须是可直接写入数据库的最终值，不要含解释性文字。
@@ -932,7 +932,8 @@ func (s *Server) postItemCalibrate(w http.ResponseWriter, r *http.Request) {
 		s.writeInternal(w, err)
 		return
 	}
-	userPrompt := buildCalibrationPrompt(item.ItemType, item.Fields, item.Creators, allowedFields, markdown)
+	journals := store.CurrentScope(r.Context()).Names()
+	userPrompt := buildCalibrationPrompt(item.ItemType, item.Fields, item.Creators, allowedFields, markdown, journals)
 	content, err := s.llm.CompleteJSON(r.Context(),
 		"你是文献元数据校对助手，只输出 JSON，不输出任何其他内容。", userPrompt)
 	if err != nil {
@@ -952,7 +953,7 @@ func (s *Server) postItemCalibrate(w http.ResponseWriter, r *http.Request) {
 		allowed[name] = true
 	}
 	allowedTitles := map[string]bool{store.Unfiled: true}
-	for _, journal := range store.BasketJournals {
+	for _, journal := range journals {
 		allowedTitles[journal] = true
 	}
 	fieldsOut := constrainCalibrationFields(fieldValues, allowed, allowedTitles, doiMissing)
@@ -1016,7 +1017,7 @@ func constrainCalibrationFields(
 				} else {
 					field["status"] = "missing"
 				}
-				reason := "建议值「" + suggested + "」不在 AIS Basket 允许列表内，已忽略。"
+				reason := "建议值「" + suggested + "」不在当前期刊列表内，已忽略。"
 				if existing := anyString(field["reason"]); existing != "" {
 					reason += existing
 				}
@@ -1200,7 +1201,7 @@ func (s *Server) postItemChat(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	info := authFrom(r.Context())
-	if !store.InternalItemVisible(item, info != nil && info.CanEdit) {
+	if !store.InternalItemVisible(r.Context(), item, info != nil && info.CanEdit) {
 		writeJSON(w, http.StatusNotFound, map[string]string{"error": "not found"})
 		return
 	}

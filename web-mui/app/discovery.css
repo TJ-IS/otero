@@ -286,8 +286,12 @@
     display: none;
   }
   .page-tools .browse-library {
-    font-size: 13px;
-    padding-inline: 12px;
+    width: var(--compact-size);
+    padding: 0;
+    gap: 0;
+  }
+  .page-tools .browse-library > span {
+    display: none;
   }
   .journal-title {
     margin-top: 11px;

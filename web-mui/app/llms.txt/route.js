@@ -6,9 +6,9 @@ export function GET() {
   const origin = process.env.PUBLIC_BASE_URL || 'https://ais-basket.xyz';
   const body = `# Otero
 
-> Otero is a read-only literature library and Open API for the AIS Senior Scholars' Basket of Journals (11 information systems journals). Browse metadata, search articles and authors, view corpus stats, and fetch structured full text when available.
+> Otero is a read-only literature library and Open API for AIS Basket, UTD24 and FT50 journals. Browse metadata, search articles and authors, view corpus stats, and fetch structured full text when available.
 
-Otero does not modify the corpus through its public Open API. All open endpoints are GET-only. Only non-deleted, top-level items in the Basket whitelist are exposed.
+All public endpoints are GET-only. Pass the same \`scope\` with every request. The default is \`ais\`. Use \`utd24\`, \`ft50\` or \`all\` for the other lists or their deduplicated union. Only non-deleted top-level records in the selected scope are visible. Journal articles require a DOI. Include \`resources=1\` for PDF and full-text availability.
 
 ## Docs
 
@@ -19,8 +19,9 @@ Otero does not modify the corpus through its public Open API. All open endpoints
 
 ## Site
 
-- [AIS Basket journals](${origin}/en/journals): The 11 AIS Senior Scholars' Basket journals
-- [Library](${origin}/en/library): Browse Basket literature
+- [Journal lists and versions](${origin}/api/open/v1/scopes)
+- [Journals](${origin}/en/journals?scope=all)
+- [Library](${origin}/en/library): Browse literature
 - [Search](${origin}/en/search): Full-text and metadata search
 - [Dashboard](${origin}/en/dashboard): Corpus overview, journals, timeline, author graph
 

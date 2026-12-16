@@ -1,7 +1,23 @@
 // Thin fetch wrapper for the Otero REST API. All paths are relative to the
 // Next.js origin, which proxies API traffic to Go.
 
-const BASE = '';
+let currentScope = 'ais';
+let requestKey;
+let controller = new AbortController();
+
+export function setRequestScope(code, key) {
+  if (requestKey === key) return;
+  requestKey = key;
+  currentScope = code;
+  controller.abort();
+  controller = new AbortController();
+}
+
+function scopedRequest(path, scope) {
+  const url = new URL(path, location.origin);
+  url.searchParams.set('scope', scope);
+  return url.pathname + url.search;
+}
 
 let authToken = null;
 
@@ -18,10 +34,15 @@ async function req(path, opts = {}) {
   if (authToken) {
     headers.Authorization = `Bearer ${authToken}`;
   }
-  const res = await fetch(BASE + path, {
-    ...opts,
-    headers,
-  });
+  const { scope = currentScope, ...options } = opts;
+  if (/^\/api\/(items|journals|stats|authors|collections|merkle)(?:[/?]|$)/.test(path)) {
+    path = scopedRequest(path, scope);
+    if (!options.method)
+      options.signal = options.signal
+        ? AbortSignal.any([controller.signal, options.signal])
+        : controller.signal;
+  }
+  const res = await fetch(path, { ...options, headers });
   if (!res.ok) {
     let detail;
     try {
@@ -29,7 +50,7 @@ async function req(path, opts = {}) {
     } catch {
       detail = res.statusText;
     }
-    throw new Error(`${res.status} ${detail || ''}`.trim());
+    throw Object.assign(new Error(`${res.status} ${detail || ''}`.trim()), { status: res.status });
   }
   if (res.status === 204) return null;
   const ct = res.headers.get('content-type') || '';
@@ -69,7 +90,7 @@ export const api = {
     sortDir = 'desc',
     signal,
   } = {}) {
-    const qs = new URLSearchParams();
+    const qs = new URLSearchParams({ resources: '1' });
     if (type) qs.set('type', type);
     if (journal) qs.set('journal', journal);
     if (collection) qs.set('collection', collection);
@@ -95,7 +116,7 @@ export const api = {
     yearTo,
     includeDeleted = false,
   } = {}) {
-    const qs = new URLSearchParams();
+    const qs = new URLSearchParams({ resources: '1' });
     if (type) qs.set('type', type);
     if (journal) qs.set('journal', journal);
     if (collection) qs.set('collection', collection);
@@ -106,22 +127,11 @@ export const api = {
     if (includeDeleted) qs.set('includeDeleted', 'true');
     return req(`/api/items/keys?${qs.toString()}`).then((r) => r.keys);
   },
-  async fetchItemExport(key, format = 'bibtex') {
-    const headers = authToken ? { Authorization: `Bearer ${authToken}` } : {};
-    const res = await fetch(`/api/items/${key}/export?format=${format}`, { headers });
-    if (!res.ok) {
-      let detail;
-      try {
-        detail = (await res.json()).error;
-      } catch {
-        detail = res.statusText;
-      }
-      throw new Error(`${res.status} ${detail || ''}`.trim());
-    }
-    return res.text();
+  fetchItemExport(key, format = 'bibtex') {
+    return req(`/api/items/${key}/export?format=${format}`);
   },
   getItem(key, options) {
-    return req(`/api/items/${key}`, options);
+    return req(`/api/items/${encodeURIComponent(key)}?resources=1`, options);
   },
   getItemAttachments(key, options) {
     return req(`/api/items/${key}/attachments`, options).then((r) => r.attachments);

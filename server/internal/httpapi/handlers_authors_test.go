@@ -1,6 +1,10 @@
 package httpapi
 
-import "testing"
+import (
+	"testing"
+
+	"github.com/TJ-IS/otero-go/internal/store"
+)
 
 func TestGraphIntegerParamMatchesAPIContract(t *testing.T) {
 	for _, test := range []struct {
@@ -35,11 +39,12 @@ func TestGraphIntegerParamMatchesAPIContract(t *testing.T) {
 	}
 }
 
-func TestBasketJournalFilterIsExact(t *testing.T) {
-	if !isBasketJournal("MIS Quarterly") {
+func TestScopeJournalFilterIsExact(t *testing.T) {
+	scope := store.Scope{Journals: []store.Journal{{Name: "MIS Quarterly"}}}
+	if !scope.Contains("MIS Quarterly") {
 		t.Fatal("expected MIS Quarterly to be accepted")
 	}
-	if isBasketJournal("mis quarterly") || isBasketJournal("Other Journal") {
+	if scope.Contains("mis quarterly") || scope.Contains("Other Journal") {
 		t.Fatal("journal filter must be exact")
 	}
 }

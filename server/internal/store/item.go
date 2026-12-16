@@ -107,11 +107,7 @@ func (s *Store) loadNodeCompatibleItem(ctx context.Context, where string, arg an
 	return &item, nil
 }
 
-// GetItemByKey ports Item.loadByKey() + isBasketVisibleItem().
-//
-// An item is public when it is not deleted, is top-level, its publicationTitle
-// is one of the 11 basket journals, and (if it is a journalArticle) it carries
-// a non-empty DOI.
+// GetItemByKey checks publication rules even for authenticated API clients.
 func (s *Store) GetItemByKey(ctx context.Context, key string) (*ItemJSON, error) {
 	key = strings.TrimSpace(key)
 	if key == "" {
@@ -123,35 +119,11 @@ func (s *Store) GetItemByKey(ctx context.Context, key string) (*ItemJSON, error)
 		return nil, err
 	}
 
-	// deleted column: scanItemRow sets it from the raw value.
-	deleted := false
-	if v := itemDeletedFlag(*item); v {
-		deleted = true
-	}
-	if deleted || item.ParentItemID != nil {
+	if !InternalItemVisible(ctx, item, false) {
 		return nil, ErrNotFound
 	}
-
-	// Basket visibility: publicationTitle must be in the whitelist.
-	title, _ := item.Fields.Get("publicationTitle")
-	if _, ok := whitelistSet[title]; !ok {
-		return nil, ErrNotFound
-	}
-
-	// journalArticle rows must carry a DOI.
-	if item.ItemType == "journalArticle" {
-		doi, _ := item.Fields.Get("DOI")
-		if strings.TrimSpace(doi) == "" {
-			return nil, ErrNotFound
-		}
-	}
-
 	return item, nil
 }
-
-// itemDeletedFlag is a helper kept small because ItemJSON already stores the
-// boolean; this exists so the intent reads clearly at the call site.
-func itemDeletedFlag(it ItemJSON) bool { return it.Deleted }
 
 var doiPrefix = regexp.MustCompile(`(?i)^https?://(dx\.)?doi\.org/`)
 
@@ -170,19 +142,14 @@ func (s *Store) GetItemByDoi(ctx context.Context, doi string) (*ItemJSON, error)
 	if err != nil {
 		return nil, err
 	}
-	if ids.DOI == 0 || ids.PublicationTitle == 0 {
+	if ids.DOI == 0 {
 		return nil, ErrNotFound
 	}
 
 	p := &queryParams{}
 	doiParam := p.add(ids.DOI)
 	keyParam := p.add(strings.ToLower(doi))
-	jParam := p.add(ids.PublicationTitle)
-	wl := make([]string, len(BasketJournals))
-	for i, j := range BasketJournals {
-		wl[i] = p.add(j)
-	}
-
+	scope := journalPredicate(ctx, p, Filters{})
 	findSQL := fmt.Sprintf(`
     SELECT i."itemID"
     FROM items i
@@ -196,14 +163,8 @@ func (s *Store) GetItemByDoi(ctx context.Context, doi string) (*ItemJSON, error)
             '',
             'i'
           )) = %s
-      AND EXISTS (
-        SELECT 1 FROM "itemData" dj
-        JOIN "itemDataValues" vj ON vj."valueID" = dj."valueID"
-        WHERE dj."itemID" = i."itemID" AND dj."fieldID" = %s
-          AND vj.value IN (%s)
-      )
-    ORDER BY i."dateModified" DESC
-    LIMIT 1`, doiParam, keyParam, jParam, strings.Join(wl, ","))
+      AND %s
+    ORDER BY i."dateModified" DESC LIMIT 1`, doiParam, keyParam, scope)
 
 	var itemID int
 	if err := s.pool.QueryRow(ctx, findSQL, p.values...).Scan(&itemID); err != nil {
@@ -225,6 +186,9 @@ func (s *Store) GetItemByDoi(ctx context.Context, doi string) (*ItemJSON, error)
 	item, _, err := scanItemRow(rows)
 	if err != nil {
 		return nil, err
+	}
+	if !InternalItemVisible(ctx, &item, false) {
+		return nil, ErrNotFound
 	}
 	return &item, nil
 }

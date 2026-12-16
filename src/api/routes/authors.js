@@ -6,7 +6,7 @@ import {
 } from '../../repositories/authorRepo.js';
 import { Item } from '../../models/Item.js';
 import { asyncHandler } from '../../utils/asyncHandler.js';
-import { JOURNAL_WHITELIST } from '../../services/journalWhitelist.js';
+import { journalNames, requestScope } from '../../catalog/scope.js';
 import { hideFromPublic, publicItemScope } from '../../services/itemVisibility.js';
 
 export const authorsRouter = Router();
@@ -62,8 +62,8 @@ authorsRouter.get(
     if (req.query.journal != null && typeof req.query.journal !== 'string') {
       return res.status(400).json({ error: 'journal must be a single value' });
     }
-    if (journal && !JOURNAL_WHITELIST.includes(journal)) {
-      return res.status(400).json({ error: 'journal must be an AIS Basket journal' });
+    if (journal && !journalNames().includes(journal)) {
+      return res.status(400).json({ error: 'journal must be in the selected scope' });
     }
     if (
       yearFromResult.value != null &&
@@ -117,7 +117,7 @@ authorsRouter.get(
       .map((it) => it.toJSON())
       .sort((a, b) => (b.fields?.date || '').localeCompare(a.fields?.date || ''));
 
-    if (!req.auth?.canEdit && items.length === 0) {
+    if (requestScope()?.code !== 'maintenance' && items.length === 0) {
       return res.status(404).json({ error: 'author not found' });
     }
 

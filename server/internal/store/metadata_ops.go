@@ -1,12 +1,6 @@
 package store
 
-import (
-	"context"
-	"errors"
-	"strconv"
-
-	"github.com/jackc/pgx/v5"
-)
+import "context"
 
 // AllowedFieldsForType ports extractService.allowedFieldsForType().
 func (s *Store) AllowedFieldsForType(ctx context.Context, typeName string) ([]string, error) {
@@ -55,56 +49,29 @@ func (s *Store) ListUnfiledWithFulltextDone(ctx context.Context, page, pageSize 
 	if pageSize < 1 {
 		pageSize = 100
 	}
-	var publicationTitleID, titleID int
-	err := s.pool.QueryRow(ctx, `SELECT
-      (SELECT "fieldID" FROM fields WHERE "fieldName"='publicationTitle'),
-      (SELECT "fieldID" FROM fields WHERE "fieldName"='title')`).Scan(&publicationTitleID, &titleID)
-	if errors.Is(err, pgx.ErrNoRows) || publicationTitleID == 0 {
-		return []UnfiledFullTextItem{}, 0, nil
-	}
+	titleID, err := s.fieldIDByName(ctx, "title")
 	if err != nil {
 		return nil, 0, err
 	}
-
-	params := []any{publicationTitleID}
-	placeholders := ""
-	for i, journal := range BasketJournals {
-		params = append(params, journal)
-		if i > 0 {
-			placeholders += ","
-		}
-		placeholders += "$" + strconv.Itoa(i+2)
-	}
-	unfiled := `NOT EXISTS (
-    SELECT 1 FROM "itemData" d
-    JOIN "itemDataValues" v ON v."valueID" = d."valueID"
-    WHERE d."itemID" = i."itemID" AND d."fieldID" = $1 AND v.value IN (` + placeholders + `)
-  )`
-
+	const unfiled = `i.journal_id IS NULL`
 	var total int
 	if err := s.pool.QueryRow(ctx, `
     SELECT COUNT(*)::int
     FROM items i
     JOIN "itemFullText" ft ON ft."itemID" = i."itemID" AND ft.state = 'done'
-    WHERE i.deleted = 0 AND i."parentItemID" IS NULL AND `+unfiled,
-		params...).Scan(&total); err != nil {
+    WHERE i.deleted = 0 AND i."parentItemID" IS NULL AND `+unfiled).Scan(&total); err != nil {
 		return nil, 0, err
 	}
 
-	limitPos := len(params) + 1
-	offsetPos := len(params) + 2
-	titlePos := len(params) + 3
-	queryParams := append(append([]any{}, params...), pageSize, (page-1)*pageSize, titleID)
 	rows, err := s.pool.Query(ctx, `
     SELECT i."itemID", i.key, i."itemTypeID",
       (SELECT v.value FROM "itemData" d JOIN "itemDataValues" v ON v."valueID"=d."valueID"
-       WHERE d."itemID"=i."itemID" AND d."fieldID"=$`+strconv.Itoa(titlePos)+`) AS title
+       WHERE d."itemID"=i."itemID" AND d."fieldID"=$3) AS title
     FROM items i
     JOIN "itemFullText" ft ON ft."itemID" = i."itemID" AND ft.state = 'done'
     WHERE i.deleted = 0 AND i."parentItemID" IS NULL AND `+unfiled+`
     ORDER BY i."dateAdded" DESC
-    LIMIT $`+strconv.Itoa(limitPos)+` OFFSET $`+strconv.Itoa(offsetPos),
-		queryParams...)
+    LIMIT $1 OFFSET $2`, pageSize, (page-1)*pageSize, titleID)
 	if err != nil {
 		return nil, 0, err
 	}

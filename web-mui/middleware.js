@@ -1,3 +1,4 @@
+import { DEFAULT_SCOPE, SCOPE_COOKIE } from './lib/scope.js';
 import { NextResponse } from 'next/server';
 import {
   LOCALE_COOKIE,
@@ -49,6 +50,16 @@ export function middleware(request) {
 
   const requestHeaders = new Headers(request.headers);
   requestHeaders.set('x-otero-locale', locale);
+  const preferred = request.cookies.get(SCOPE_COOKIE)?.value || DEFAULT_SCOPE;
+  const requested = request.nextUrl.searchParams.get('scope') || preferred;
+  requestHeaders.set(
+    'x-otero-scope',
+    /^[a-z][a-z0-9_-]*$/.test(requested) ? requested : DEFAULT_SCOPE,
+  );
+  requestHeaders.set(
+    'x-otero-preferred-scope',
+    /^[a-z][a-z0-9_-]*$/.test(preferred) ? preferred : DEFAULT_SCOPE,
+  );
   const response = NextResponse.next({ request: { headers: requestHeaders } });
   response.cookies.set(LOCALE_COOKIE, locale, {
     path: '/',

@@ -1,3 +1,4 @@
+import { requestScope } from '../catalog/scope.js';
 import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
@@ -727,7 +728,8 @@ export async function getFullTextStructure(key) {
     if (!imgPath) return null;
     const joined = path.posix.join(listDirRel, imgPath.replace(/\\/g, '/'));
     const rel = path.posix.normalize(joined).replace(/^(\.\.\/)+/, '');
-    return `/api/attachments/${key}/fulltext/${rel}`;
+    const code = requestScope()?.code;
+    return `/api/attachments/${key}/fulltext/${rel}${code && code !== 'ais' ? '?scope=' + encodeURIComponent(code) : ''}`;
   };
 
   const seenStamp = new Set();

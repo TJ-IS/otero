@@ -63,7 +63,7 @@
     "type": "Type",
     "journal": "Journal",
     "selectJournal": "Select journal",
-    "doiMissingUnfiled": "DOI missing — can only be filed as \"Unfiled\"",
+    "doiMissing": "Add a DOI to make this journal article publicly visible.",
     "tabDetail": "Details",
     "tabFulltext": "Full text",
     "tabPdf": "PDF",

@@ -22,7 +22,7 @@ func (s *Server) getArticlesExport(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	f, err := store.ParseFilters(q)
+	f, err := store.CurrentScope(r.Context()).ParseFilters(q)
 	if err != nil {
 		if s.writeStoreError(w, err) {
 			return
@@ -43,8 +43,8 @@ func (s *Server) getArticlesExport(w http.ResponseWriter, r *http.Request) {
 			PageSize: exportPageSize,
 			Q:        f.Q,
 		},
-		Search:                f.Q,
-		BasketOnly:            true,
+		Search: f.Q,
+
 		RequireDOIForArticles: true,
 	}
 

@@ -244,9 +244,28 @@ const covers = {
   'I&M': [Contours, '#b8fff2', '#04bab4', '#033c50'],
 };
 
+function genericCover(abbr) {
+  const seed = [...abbr].reduce((value, letter) => (value * 31 + letter.codePointAt(0)) % 360, 0);
+  const Artwork = [
+    Rings,
+    Waves,
+    Planes,
+    Steps,
+    Structure,
+    Weave,
+    Network,
+    Slices,
+    Orbits,
+    Contours,
+  ][seed % 10];
+  return [Artwork, `hsl(${seed} 64% 27%)`, `hsl(${(seed + 55) % 360} 78% 49%)`];
+}
+
 export const JournalCover = memo(function JournalCover({ abbr }) {
   const id = useId();
-  const [Artwork, start, end, ink = 'white'] = covers[abbr];
+  const [Artwork, start, end, ink = 'white'] = Object.hasOwn(covers, abbr)
+    ? covers[abbr]
+    : genericCover(abbr);
   return (
     <span className="journal-cover" aria-hidden="true">
       <svg viewBox="0 0 240 320" focusable="false">
@@ -255,7 +274,14 @@ export const JournalCover = memo(function JournalCover({ abbr }) {
         </defs>
         <rect width="240" height="320" fill={`url(#${id}-paper)`} />
         <Artwork id={id} />
-        <text x="20" y="66" fill={ink} fontSize="58" fontWeight="750" letterSpacing="-3.2">
+        <text
+          x="20"
+          y="66"
+          fill={ink}
+          fontSize={Math.min(58, 245 / abbr.length)}
+          fontWeight="750"
+          letterSpacing="-.045em"
+        >
           {abbr}
         </text>
       </svg>

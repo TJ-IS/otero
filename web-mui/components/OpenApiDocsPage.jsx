@@ -12,11 +12,18 @@ import { PageHeader } from '@/components/PageHeader';
 
 const ENDPOINTS = [
   {
+    id: 'scopes',
+    endpointKey: 'scopes',
+    method: 'GET',
+    path: '/api/open/v1/scopes',
+    curl: 'curl "$BASE/api/open/v1/scopes"',
+  },
+  {
     id: 'journals',
     endpointKey: 'journals',
     method: 'GET',
     path: '/api/open/v1/journals',
-    curl: 'curl "$BASE/api/open/v1/journals"',
+    curl: 'curl "$BASE/api/open/v1/journals?scope=ft50"',
   },
   {
     id: 'articles',
@@ -24,7 +31,7 @@ const ENDPOINTS = [
     method: 'GET',
     path: '/api/open/v1/articles',
     query: 'q, page, pageSize, journal|journals, year, yearFrom, yearTo, type',
-    curl: 'curl "$BASE/api/open/v1/articles?q=blockchain&yearFrom=2018&yearTo=2022&page=1&pageSize=20"',
+    curl: 'curl "$BASE/api/open/v1/articles?scope=utd24&resources=1&q=blockchain&yearFrom=2018&yearTo=2022&page=1&pageSize=20"',
   },
   {
     id: 'articles-export',
@@ -220,6 +227,8 @@ export function OpenApiDocsPage() {
 
   const filterRows = useMemo(
     () => [
+      { param: 'scope', descKey: 'filterScope' },
+      { param: 'resources', descKey: 'filterResources' },
       { param: 'journal', descKey: 'filterJournal' },
       { param: 'journals', descKey: 'filterJournals' },
       { param: 'year', descKey: 'filterYear' },

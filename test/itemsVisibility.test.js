@@ -117,7 +117,7 @@ test('anonymous GET /api/items hides unfiled rows and rejects explicit 待归档
   assert.ok(!keysRes.body.keys.includes(hidden.key));
 });
 
-test('editor token can list and open unfiled items', async () => {
+test('editor maintenance mode can list and open items outside the active lists', async () => {
   const hidden = await makeItem({
     title: `${tag} editor-hidden`,
     journal: `Outside Editor ${tag}`,
@@ -126,12 +126,13 @@ test('editor token can list and open unfiled items', async () => {
   const list = await request(app)
     .get('/api/items')
     .set('Authorization', `Bearer ${editorToken}`)
-    .query({ search: `${tag} editor-hidden`, pageSize: 50 })
+    .query({ scope: 'maintenance', search: `${tag} editor-hidden`, pageSize: 50 })
     .expect(200);
   assert.ok(list.body.items.some((it) => it.key === hidden.key));
 
   const detail = await request(app)
     .get(`/api/items/${hidden.key}`)
+    .query({ scope: 'maintenance' })
     .set('Authorization', `Bearer ${editorToken}`)
     .expect(200);
   assert.equal(detail.body.key, hidden.key);
@@ -179,6 +180,7 @@ test('author page for mixed corpus drops unfiled papers for anonymous users', as
 
   const asEditor = await request(app)
     .get(`/api/authors/${authorId}`)
+    .query({ scope: 'maintenance' })
     .set('Authorization', `Bearer ${editorToken}`)
     .expect(200);
   assert.ok(asEditor.body.items.some((it) => it.fields?.publicationTitle === `Outside Mix ${tag}`));
@@ -214,6 +216,7 @@ test('anonymous overview stats ignore newly created unfiled items', async () => 
 
   const editorAfter = await request(app)
     .get('/api/stats/overview')
+    .query({ scope: 'maintenance' })
     .set('Authorization', `Bearer ${editorToken}`)
     .expect(200);
   assert.ok(editorAfter.body.totalItems >= before.body.totalItems + 1);

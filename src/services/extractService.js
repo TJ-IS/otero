@@ -3,20 +3,13 @@ import { query } from '../db/connection.js';
 import { getFullText, getContentListBlocks } from './fulltextService.js';
 import { config } from '../config.js';
 import { itemTypeIdByName } from '../repositories/itemRepo.js';
-import { JOURNAL_WHITELIST } from './journalWhitelist.js';
+import { journalNames } from '../catalog/scope.js';
 
 /**
  * LLM-based bibliographic metadata EXTRACTION from a parsed full text.
  *
- * Unlike calibrateService (which verifies *existing* metadata against the full
- * text and constrains publicationTitle to the AIS Basket), this service
- * *extracts* metadata from scratch — most unfiled items are sparse `document`
- * rows with no publicationTitle, so the goal is to pull the real journal name,
- * authors, DOI, year, volume/issue/pages, abstract etc. straight out of the
- * MinerU markdown. publicationTitle stores the REAL journal name; the virtual
- * classification in journalWhitelist naturally buckets non-Basket journals back
- * into "待归档" at query time, in line with the README's "original
- * publicationTitle is never rewritten" principle.
+ * Extract the journal name, authors and bibliographic fields from MinerU
+ * markdown. The database resolves journal_id from the title and ISSN.
  */
 
 // itemType names the LLM may suggest. Matches src/db/seed.js.
@@ -412,12 +405,7 @@ export async function extractItem(key) {
     }
   }
 
-  // Normalize publicationTitle to the canonical AIS Basket spelling when the
-  // extracted name is a close variant (e.g. "Information and Management" →
-  // "Information & Management", "Journal of Strategic Information Systems" →
-  // "The Journal of Strategic Information Systems"). Without this, a correct
-  // but non-canonical journal name would fail the whitelist exact-match and
-  // leave the item stuck in "待归档".
+  // Prefer the selected edition's canonical spelling for close title variants.
   const pubField = fields.find((f) => f.field === 'publicationTitle');
   if (pubField && pubField.value) {
     const canonical = normalizeJournalName(pubField.value);
@@ -474,8 +462,7 @@ function clamp01(n) {
 }
 
 /**
- * Map an extracted journal name to the canonical AIS Basket spelling, or null
- * if it doesn't match any whitelist journal. Comparison is tolerant of:
+ * Match an extracted journal to a canonical name within this scope, allowing
  *   - "The" prefix (The Journal of... vs Journal of...)
  *   - "&" vs "and"  (Information & Management vs Information and Management)
  *   - case differences
@@ -492,7 +479,7 @@ export function normalizeJournalName(raw) {
       .replace(/\s+/g, ' ')
       .trim();
   const target = norm(raw);
-  for (const canonical of JOURNAL_WHITELIST) {
+  for (const canonical of journalNames()) {
     if (norm(canonical) === target) return canonical;
   }
   return null;

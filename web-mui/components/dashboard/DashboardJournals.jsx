@@ -74,7 +74,12 @@ export function DashboardJournals() {
     <div className="page page-stack">
       <PageHeader eyebrow={t('common:nav.dashboard')} title={t('nav.journals')} />
       {(loading || coverage.loading) && <Progress />}
-      {!coverage.loading && <BasketCoveragePanel data={coverage.data} error={coverage.error} />}
+      {!coverage.loading &&
+        (coverage.data?.configured === false ? (
+          <p className="group-summary">{t('common:scope.noTargets')}</p>
+        ) : (
+          <BasketCoveragePanel data={coverage.data} error={coverage.error} />
+        ))}
       {error && <ErrorState message={t('loadFailed', { message: error.message })} />}
 
       {journals && !coverage.loading && (

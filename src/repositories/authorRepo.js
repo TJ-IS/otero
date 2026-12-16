@@ -5,7 +5,7 @@ import {
   appendItemScopeFilters,
   itemTypeIdByName,
 } from './itemRepo.js';
-import { JOURNAL_WHITELIST } from '../services/journalWhitelist.js';
+import { journalNames, requestScope, visibleCondition } from '../catalog/scope.js';
 import { analyzeUndirectedGraph } from '../services/graphAnalysis.js';
 
 function creatorDisplayName({ firstName, lastName, fieldMode }) {
@@ -346,9 +346,14 @@ export async function listAuthorItems({
   const validPage = Math.max(1, parseInt(page, 10) || 1);
   const validPageSize = Math.min(100, Math.max(1, parseInt(pageSize, 10) || 20));
 
+  const creatorParams = [creatorId];
+  const visible = requestScope()
+    ? `AND EXISTS (SELECT FROM "itemCreators" ic JOIN items i USING("itemID")
+    WHERE ic."creatorID"=$1 AND ${visibleCondition(creatorParams)})`
+    : '';
   const creator = await queryOne(
-    'SELECT "creatorID" AS id, "firstName", "lastName", "fieldMode" FROM creators WHERE "creatorID" = $1',
-    [creatorId],
+    `SELECT "creatorID" AS id, "firstName", "lastName", "fieldMode" FROM creators WHERE "creatorID" = $1 ${visible}`,
+    creatorParams,
   );
   if (!creator) return null;
 
@@ -476,7 +481,7 @@ export async function getAuthorAnalytics({
       creatorTypes: [],
       papersPerAuthor: PAPER_BUCKETS.map((b) => ({ id: b.id, label: b.label, count: 0 })),
       collabSize: COLLAB_BUCKETS.map((b) => ({ id: b.id, label: b.label, count: 0 })),
-      journalCores: JOURNAL_WHITELIST.map((journal) => ({ journal, authors: [] })),
+      journalCores: journalNames().map((journal) => ({ journal, authors: [] })),
     };
   }
   const itemSql = itemWhere.join(' AND ');
@@ -562,42 +567,21 @@ export async function getAuthorAnalytics({
     }));
   }
 
-  const pubFieldId = await fieldIdByName('publicationTitle');
-  let journalCores = [];
-  if (authorTypeId != null && pubFieldId) {
-    journalCores = await Promise.all(
-      JOURNAL_WHITELIST.map(async (journal) => {
-        const rows = await query(
-          `
-        SELECT c."creatorID" AS id, c."firstName" AS "firstName", c."lastName" AS "lastName",
-               c."fieldMode" AS "fieldMode", COUNT(*)::int AS "paperCount"
-        FROM "itemCreators" ic
-        JOIN creators c ON c."creatorID" = ic."creatorID"
-        JOIN items i ON i."itemID" = ic."itemID"
-        JOIN "itemData" d ON d."itemID" = i."itemID" AND d."fieldID" = $1
-        JOIN "itemDataValues" v ON v."valueID" = d."valueID"
-        WHERE ic."creatorTypeID" = $2
-          AND v.value = $3
-          AND i.deleted = 0
-          AND i."parentItemID" IS NULL
-        GROUP BY c."creatorID"
-        ORDER BY "paperCount" DESC, c."lastName" ASC
-        LIMIT $4
-      `,
-          [pubFieldId, authorTypeId, journal, coreN],
-        );
-
-        return {
-          journal,
-          authors: rows.map((r) => ({
-            id: r.id,
-            name: creatorDisplayName(r),
-            paperCount: r.paperCount,
-          })),
-        };
-      }),
-    );
-  }
+  const coreRows = await query(
+    `WITH ranked AS (
+    SELECT j.title AS journal,c."creatorID" AS id,c."firstName",c."lastName",c."fieldMode",count(*)::int AS "paperCount",
+      row_number() OVER(PARTITION BY j.journal_id ORDER BY count(*) DESC,c."lastName",c."creatorID") AS rank
+    FROM "itemCreators" ic JOIN creators c USING("creatorID") JOIN items i USING("itemID") JOIN journals j USING(journal_id)
+    WHERE ${itemSql} AND ic."creatorTypeID"=$${next} GROUP BY j.journal_id,c."creatorID"
+  ) SELECT * FROM ranked WHERE rank<=$${next + 1} ORDER BY rank`,
+    [...itemParams, authorTypeId, coreN],
+  );
+  const journalCores = journalNames().map((journal) => ({
+    journal,
+    authors: coreRows
+      .filter((row) => row.journal === journal)
+      .map((row) => ({ id: row.id, name: creatorDisplayName(row), paperCount: row.paperCount })),
+  }));
 
   return {
     authorTotal,

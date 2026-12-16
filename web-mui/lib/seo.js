@@ -1,12 +1,11 @@
 import { JOURNAL_META } from './journal-meta.js';
 
 const SITE_NAME = 'Otero';
-const DEFAULT_TITLE = 'Otero | AIS Basket Literature API';
+const DEFAULT_TITLE = 'Otero | Research Library';
 const DEFAULT_DESCRIPTION =
-  "Otero is a read-only literature library and Open API for the AIS Senior Scholars' Basket of Journals — search articles, authors, and corpus statistics.";
+  'Search articles, authors and statistics across AIS Basket, UTD24 and FT50.';
 const OG_IMAGE_PATH = '/og.png';
-const JOURNALS_DESCRIPTION =
-  "The 11 AIS Senior Scholars' Basket journals: official titles, abbreviations, publishers, and the AIS Basket literature indexed in Otero.";
+const JOURNALS_DESCRIPTION = 'Browse journals and their indexed literature in Otero.';
 
 export const SEO_DEFAULTS = {
   siteName: SITE_NAME,
@@ -101,7 +100,8 @@ export function applyPageMeta({
   ensureMeta('name', 'twitter:title', pageTitle);
   ensureMeta('name', 'twitter:description', pageDesc);
   ensureMeta('name', 'twitter:image', image);
-  ensureJsonLd(jsonLd);
+  const detail = ['ScholarlyArticle', 'Person', 'CollectionPage'].includes(jsonLd?.['@type']);
+  ensureJsonLd(detail ? { ...jsonLd, url: canonical } : jsonLd);
 }
 
 export function truncateMeta(text, max = 160) {
@@ -149,7 +149,7 @@ export function personJsonLd(author) {
     '@type': 'Person',
     name: author.name,
     url: absoluteUrl(`/authors/${author.id}`),
-    description: `${author.name} — ${(author.items || []).length} Basket paper(s) in Otero.`,
+    description: `${author.name} — ${(author.items || []).length} paper(s) in Otero.`,
   };
 }
 
@@ -159,7 +159,7 @@ export function webApiJsonLd() {
     '@type': 'WebAPI',
     name: 'Otero Open API',
     description:
-      "Read-only HTTP API for AIS Senior Scholars' Basket literature: search, metadata, structured full text, citation export, and corpus stats.",
+      'Read-only HTTP API for scholarly literature including search, metadata, structured full text, citation export, and corpus stats.',
     url: absoluteUrl('/docs/api'),
     documentation: absoluteUrl('/api/open/v1/SKILL.md'),
     provider: {
@@ -175,7 +175,7 @@ export function websiteJsonLd() {
     '@context': 'https://schema.org',
     '@type': 'WebSite',
     name: 'Otero',
-    alternateName: ['AIS Basket', "AIS Senior Scholars' Basket of Journals"],
+    keywords: ['AIS Basket', 'UTD24', 'FT50'],
     url: absoluteUrl('/'),
     description: SEO_DEFAULTS.description,
     publisher: {
@@ -194,12 +194,12 @@ export function websiteJsonLd() {
   };
 }
 
-export function journalsJsonLd() {
+export function journalsJsonLd(journals = JOURNAL_META, label = 'AIS Basket', scope = 'ais') {
   return {
     '@context': 'https://schema.org',
     '@type': 'CollectionPage',
-    name: "AIS Senior Scholars' Basket of Journals",
-    url: absoluteUrl('/journals'),
+    name: label,
+    url: absoluteUrl(`/journals?scope=${scope}`),
     description: JOURNALS_DESCRIPTION,
     isPartOf: {
       '@type': 'WebSite',
@@ -208,8 +208,8 @@ export function journalsJsonLd() {
     },
     mainEntity: {
       '@type': 'ItemList',
-      numberOfItems: JOURNAL_META.length,
-      itemListElement: JOURNAL_META.map((journal, index) => ({
+      numberOfItems: journals.length,
+      itemListElement: journals.map((journal, index) => ({
         '@type': 'ListItem',
         position: index + 1,
         item: {

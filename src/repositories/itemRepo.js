@@ -1,5 +1,11 @@
+import {
+  journalCondition,
+  journalNames,
+  requestScope,
+  visibleCondition,
+} from '../catalog/scope.js';
 import { query, queryOne, execute, withTransaction, nowUtc } from '../db/connection.js';
-import { JOURNAL_WHITELIST, UNFILED } from '../services/journalWhitelist.js';
+import { UNFILED } from '../services/journalWhitelist.js';
 import { normalizeDoi } from '../utils/doi.js';
 
 // ---------------------------------------------------------------------------
@@ -381,51 +387,9 @@ export async function appendItemScopeFilters(
   } = {},
   joins = [],
 ) {
-  const jfid = await fieldIdByName('publicationTitle');
-  const journalList = Array.isArray(journals) ? journals.filter(Boolean) : [];
-
-  const journalValues =
-    journal && journal !== UNFILED
-      ? [journal]
-      : !journal && journalList.length > 0
-        ? journalList
-        : !journal && basketOnly
-          ? JOURNAL_WHITELIST
-          : null;
-
-  if (journal === UNFILED) {
-    if (!jfid) return null;
-    const jParam = p++;
-    const wlParams = JOURNAL_WHITELIST.map(() => `$${p++}`).join(',');
-    where.push(`NOT EXISTS (
-      SELECT 1 FROM "itemData" d
-      JOIN "itemDataValues" v ON v."valueID"=d."valueID"
-      WHERE d."itemID"=i."itemID" AND d."fieldID"=$${jParam} AND v.value IN (${wlParams})
-    )`);
-    params.push(jfid, ...JOURNAL_WHITELIST);
-  } else if (journalValues) {
-    if (!jfid) return null;
-    if (joinScope) {
-      const jParam = p++;
-      const vParam = p++;
-      joins.push(
-        `JOIN "itemData" scope_jd ON scope_jd."itemID" = i."itemID" AND scope_jd."fieldID" = $${jParam}`,
-      );
-      joins.push(
-        `JOIN "itemDataValues" scope_jv ON scope_jv."valueID" = scope_jd."valueID" AND scope_jv.value = ANY($${vParam}::text[])`,
-      );
-      params.push(jfid, journalValues);
-    } else {
-      const jParam = p++;
-      const jlParams = journalValues.map(() => `$${p++}`).join(',');
-      where.push(`EXISTS (
-        SELECT 1 FROM "itemData" d
-        JOIN "itemDataValues" v ON v."valueID"=d."valueID"
-        WHERE d."itemID"=i."itemID" AND d."fieldID"=$${jParam} AND v.value IN (${jlParams})
-      )`);
-      params.push(jfid, ...journalValues);
-    }
-  }
+  const selection = journalCondition(params, { journal, journals, basketOnly });
+  if (selection !== 'TRUE') where.push(selection);
+  p = params.length + 1;
 
   const hasYearFrom = Number.isInteger(yearFrom);
   const hasYearTo = Number.isInteger(yearTo);
@@ -607,6 +571,7 @@ export async function listItems({
     searchJoin = hits.join;
     listP = hits.p;
   }
+  const searchParamCount = listParams.length;
   const slim = await appendSlimSortJoins(sortSpec, listParams, listP);
   listP = slim.p;
 
@@ -686,6 +651,14 @@ export async function listItems({
       ${hydrateSql('page_items')}`;
     rows = await query(sql, listParams);
     total = rows[0]?._total || 0;
+    if (offset && !rows.length) {
+      const count = await queryOne(
+        `WITH ${searchHitsCte} SELECT count(*)::int AS cnt FROM items i
+         ${searchJoin} ${scopeJoins} WHERE ${whereSql}`,
+        listParams.slice(0, searchParamCount),
+      );
+      total = count.cnt;
+    }
   } else {
     const pageCte = `page_items AS MATERIALIZED (
          SELECT i.*
@@ -765,7 +738,7 @@ export async function listItemKeys({
 }
 
 /**
- * Exact DOI lookup (case-insensitive, normalized). Basket-scoped, top-level only.
+ * Exact DOI lookup (case-insensitive, normalized). Scoped, top-level only.
  * When multiple items share a DOI, return the most recently modified.
  */
 export async function findItemByDoi(doi) {
@@ -773,12 +746,12 @@ export async function findItemByDoi(doi) {
   if (!normalized) return null;
 
   const doiFieldId = await fieldIdByName('DOI');
-  const jfid = await fieldIdByName('publicationTitle');
-  if (!doiFieldId || !jfid) return null;
+  if (!doiFieldId) return null;
 
   // Also match DOI values that still carry a doi.org URL prefix in storage.
   const key = normalized.toLowerCase();
-  const wlPlaceholders = JOURNAL_WHITELIST.map((_, i) => `$${i + 4}`).join(',');
+  const params = [doiFieldId, key];
+  const scope = journalCondition(params);
   return queryOne(
     `
     SELECT i.*
@@ -793,16 +766,11 @@ export async function findItemByDoi(doi) {
             '',
             'i'
           )) = $2
-      AND EXISTS (
-        SELECT 1 FROM "itemData" dj
-        JOIN "itemDataValues" vj ON vj."valueID" = dj."valueID"
-        WHERE dj."itemID" = i."itemID" AND dj."fieldID" = $3
-          AND vj.value IN (${wlPlaceholders})
-      )
+      AND ${scope}
     ORDER BY i."dateModified" DESC
     LIMIT 1
   `,
-    [doiFieldId, key, jfid, ...JOURNAL_WHITELIST],
+    params,
   );
 }
 
@@ -831,95 +799,50 @@ export async function findPdfAttachmentByItemId(parentItemId) {
 }
 
 export async function listJournals() {
-  const jfid = await fieldIdByName('publicationTitle');
-  if (!jfid) return [];
-
-  // Preserve whitelist order while calculating all journal buckets and the
-  // virtual UNFILED bucket in one statement. The previous implementation ran
-  // one COUNT per journal, which multiplied remote-database latency by 12.
-  return query(
-    `
-    WITH targets AS (
-      SELECT name, ord
-      FROM unnest($2::text[]) WITH ORDINALITY AS target(name, ord)
-    ), counts AS (
-      SELECT t.name, t.ord, COUNT(i."itemID")::int AS "itemCount"
-      FROM targets t
-      LEFT JOIN "itemDataValues" v ON v.value = t.name
-      LEFT JOIN "itemData" d
-        ON d."valueID" = v."valueID" AND d."fieldID" = $1
-      LEFT JOIN items i
-        ON i."itemID" = d."itemID"
-       AND i.deleted = 0
-       AND i."parentItemID" IS NULL
-      GROUP BY t.name, t.ord
-    ), unfiled AS (
-      SELECT COUNT(*)::int AS "itemCount"
-      FROM items i
-      WHERE i.deleted = 0
-        AND i."parentItemID" IS NULL
-        AND NOT EXISTS (
-          SELECT 1
-          FROM "itemData" d
-          JOIN "itemDataValues" v ON v."valueID" = d."valueID"
-          WHERE d."itemID" = i."itemID"
-            AND d."fieldID" = $1
-            AND v.value = ANY($2::text[])
-        )
-    )
-    SELECT name, "itemCount"
-    FROM (
-      SELECT name, "itemCount", ord FROM counts
-      UNION ALL
-      SELECT $3::text, "itemCount", 2147483647::bigint FROM unfiled
-    ) buckets
-    ORDER BY ord
-  `,
-    [jfid, JOURNAL_WHITELIST, UNFILED],
+  const params = [];
+  const rows = await query(
+    `SELECT j.title, count(*)::int AS count FROM items i LEFT JOIN journals j USING(journal_id)
+    WHERE ${visibleCondition(params)} GROUP BY j.title`,
+    params,
   );
+  const counts = new Map(rows.map((row) => [row.title, row.count]));
+  const result = journalNames().map((name) => ({ name, itemCount: counts.get(name) || 0 }));
+  if (!requestScope() || requestScope().code === 'maintenance')
+    result.push({
+      name: UNFILED,
+      itemCount: rows.reduce(
+        (total, row) => (journalNames().includes(row.title) ? total : total + row.count),
+        0,
+      ),
+    });
+  return result;
 }
 
 export async function listUnfiledWithFulltextDone({ page = 1, pageSize = 100 } = {}) {
-  const jfid = await fieldIdByName('publicationTitle');
-  if (!jfid) return { items: [], total: 0 };
-
-  const placeholders = JOURNAL_WHITELIST.map((_, i) => `$${i + 2}`).join(',');
-  const unfiledClause = `NOT EXISTS (
-    SELECT 1 FROM "itemData" d
-    JOIN "itemDataValues" v ON v."valueID" = d."valueID"
-    WHERE d."itemID" = i."itemID" AND d."fieldID" = $1 AND v.value IN (${placeholders})
-  )`;
-  const baseParams = [jfid, ...JOURNAL_WHITELIST];
-
   const totalRow = await queryOne(
     `
     SELECT COUNT(*)::int AS cnt
     FROM items i
     JOIN "itemFullText" ft ON ft."itemID" = i."itemID" AND ft.state = 'done'
-    WHERE i.deleted = 0 AND i."parentItemID" IS NULL AND ${unfiledClause}
+    WHERE i.deleted = 0 AND i."parentItemID" IS NULL AND i.journal_id IS NULL
   `,
-    baseParams,
   );
 
   const limit = Math.max(1, pageSize);
   const offset = Math.max(0, (Math.max(1, page) - 1) * limit);
   const tfid = await fieldIdByName('title');
-  const titleParam = baseParams.length + 1;
-  const limitParam = baseParams.length + 2;
-  const offsetParam = baseParams.length + 3;
-
   const rows = await query(
     `
     SELECT i."itemID", i.key, i."itemTypeID",
       (SELECT v.value FROM "itemData" d JOIN "itemDataValues" v ON v."valueID"=d."valueID"
-       WHERE d."itemID"=i."itemID" AND d."fieldID"=$${titleParam}) AS title
+       WHERE d."itemID"=i."itemID" AND d."fieldID"=$1) AS title
     FROM items i
     JOIN "itemFullText" ft ON ft."itemID" = i."itemID" AND ft.state = 'done'
-    WHERE i.deleted = 0 AND i."parentItemID" IS NULL AND ${unfiledClause}
+    WHERE i.deleted = 0 AND i."parentItemID" IS NULL AND i.journal_id IS NULL
     ORDER BY i."dateAdded" DESC
-    LIMIT $${limitParam} OFFSET $${offsetParam}
+    LIMIT $2 OFFSET $3
   `,
-    [...baseParams, tfid, limit, offset],
+    [tfid, limit, offset],
   );
 
   return { items: rows, total: totalRow.cnt };

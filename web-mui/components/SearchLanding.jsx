@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { BookOpen, ChevronRight, FileText, X } from 'lucide-react';
-import { JOURNAL_META } from '@/lib/journal-meta';
+import { useScope } from './scope-provider';
 import { Link, useNavigate } from '@/lib/router';
 import { GlassSearch } from './liquid-glass/glass-search';
 import { searchGlass } from './glass/materials';
@@ -11,15 +11,16 @@ import { Action } from './glass/actions';
 import { JournalCover } from './JournalCover';
 import { journalPath, JournalShelf } from './JournalShelf';
 
-const journalItems = JOURNAL_META.map((journal) => ({
-  value: journalPath(journal),
-  label: journal.name,
-  description: journal.abbr,
-  keywords: [journal.abbr],
-  icon: <JournalCover abbr={journal.abbr} />,
-}));
-
 function Spotlight({ onSubmit, onClear, focus }) {
+  const { journals } = useScope();
+  const journalItems = journals.map((journal) => ({
+    value: journalPath(journal),
+    label: journal.name,
+    description: journal.abbr,
+    keywords: [journal.abbr],
+    icon: <JournalCover abbr={journal.abbr} />,
+  }));
+
   const { t } = useTranslation(['library', 'common']);
   const navigate = useNavigate();
   const host = useRef(null);

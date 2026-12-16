@@ -137,6 +137,8 @@ export function DashboardOverview() {
         <div className="group-content">
           {coverageError ? (
             <ErrorState message={coverageError.message} />
+          ) : coverage?.configured === false ? (
+            <EmptyState title={t('common:scope.noTargets')} />
           ) : !coverage ? (
             <EmptyState className="h-64 py-0" title={t('noData')} />
           ) : (

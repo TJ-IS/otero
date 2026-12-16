@@ -36,7 +36,7 @@ func (s *Server) getAuthorItems(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid author id"})
 		return
 	}
-	filters, err := store.ParseFilters(queryMap(r))
+	filters, err := store.CurrentScope(r.Context()).ParseFilters(queryMap(r))
 	if err != nil {
 		if !s.writeStoreError(w, err) {
 			s.writeInternal(w, err)
@@ -62,7 +62,7 @@ func isBlank(s string) bool {
 
 func (s *Server) getAuthors(w http.ResponseWriter, r *http.Request) {
 	q := queryMap(r)
-	f, err := store.ParseFilters(q)
+	f, err := store.CurrentScope(r.Context()).ParseFilters(q)
 	if err != nil {
 		if s.writeStoreError(w, err) {
 			return
@@ -76,7 +76,7 @@ func (s *Server) getAuthors(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "q is required"})
 		return
 	}
-	res, err := s.store.SearchAuthors(r.Context(), f.Q, f, true, true)
+	res, err := s.store.SearchAuthors(r.Context(), f.Q, f, true)
 	if err != nil {
 		s.writeInternal(w, err)
 		return
@@ -92,7 +92,7 @@ func (s *Server) getSearch(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	f, err := store.ParseFilters(q)
+	f, err := store.CurrentScope(r.Context()).ParseFilters(q)
 	if err != nil {
 		if s.writeStoreError(w, err) {
 			return
@@ -102,16 +102,16 @@ func (s *Server) getSearch(w http.ResponseWriter, r *http.Request) {
 	}
 
 	articles, err := s.store.ListOpenArticles(r.Context(), store.ListItemsOptions{
-		Filters:               f,
-		Search:                needle,
-		BasketOnly:            true,
+		Filters: f,
+		Search:  needle,
+
 		RequireDOIForArticles: true,
 	})
 	if err != nil {
 		s.writeInternal(w, err)
 		return
 	}
-	authors, err := s.store.SearchAuthors(r.Context(), needle, f, true, true)
+	authors, err := s.store.SearchAuthors(r.Context(), needle, f, true)
 	if err != nil {
 		s.writeInternal(w, err)
 		return
@@ -154,7 +154,7 @@ const agentSkillsDiscoverySchema = "https://schemas.agentskills.io/discovery/0.2
 
 const (
 	oteroOpenAPISkillName        = "otero-open-api"
-	oteroOpenAPISkillDescription = "Read-only access to the Otero AIS Senior Scholars' Basket literature library via HTTP APIs. Use when searching papers or authors, resolving DOI or item keys, fetching structured full text, exporting citations, or querying corpus statistics."
+	oteroOpenAPISkillDescription = "Read-only access to the Otero literature library across AIS Basket, UTD24 and FT50 via HTTP APIs. Use when searching papers or authors, resolving DOI or item keys, fetching structured full text, exporting citations, or querying corpus statistics."
 )
 
 // getAgentSkillsIndex serves the skill discovery document.

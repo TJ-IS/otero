@@ -125,8 +125,12 @@ func (s *Server) getInternalItem(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	info := authFrom(r.Context())
-	if !store.InternalItemVisible(item, info != nil && info.CanEdit) {
+	if !store.InternalItemVisible(r.Context(), item, info != nil && info.CanEdit) {
 		writeJSON(w, http.StatusNotFound, map[string]string{"error": "not found"})
+		return
+	}
+	if err := s.store.LoadItemResources(r.Context(), item); err != nil {
+		s.writeInternal(w, err)
 		return
 	}
 	writeJSON(w, http.StatusOK, item)
@@ -147,6 +151,7 @@ func (s *Server) createInternalItem(w http.ResponseWriter, r *http.Request) {
 		s.writeInternal(w, err)
 		return
 	}
+	s.trees.Clear()
 	writeJSON(w, http.StatusCreated, item)
 }
 
@@ -173,6 +178,7 @@ func (s *Server) updateInternalItem(w http.ResponseWriter, r *http.Request) {
 		s.writeInternal(w, err)
 		return
 	}
+	s.trees.Clear()
 	writeJSON(w, http.StatusOK, item)
 }
 
@@ -191,6 +197,7 @@ func (s *Server) deleteInternalItem(w http.ResponseWriter, r *http.Request) {
 		s.writeInternal(w, err)
 		return
 	}
+	s.trees.Clear()
 	writeJSON(w, http.StatusOK, struct {
 		Deleted   bool `json:"deleted"`
 		Permanent bool `json:"permanent"`
@@ -204,7 +211,7 @@ func (s *Server) getInternalItemAttachments(w http.ResponseWriter, r *http.Reque
 		return
 	}
 	info := authFrom(r.Context())
-	if !store.InternalItemVisible(item, info != nil && info.CanEdit) {
+	if !store.InternalItemVisible(r.Context(), item, info != nil && info.CanEdit) {
 		writeJSON(w, http.StatusNotFound, map[string]string{"error": "not found"})
 		return
 	}
@@ -242,7 +249,7 @@ func (s *Server) getInternalItemPDFURL(w http.ResponseWriter, r *http.Request) {
 		s.writeItemError(w, err, "not found")
 		return
 	}
-	if !store.InternalItemVisible(item, info.CanEdit) {
+	if !store.InternalItemVisible(r.Context(), item, info.CanEdit) {
 		writeJSON(w, http.StatusNotFound, map[string]string{"error": "not found"})
 		return
 	}
@@ -295,7 +302,7 @@ func (s *Server) exportInternalItem(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	info := authFrom(r.Context())
-	if !store.InternalItemVisible(item, info != nil && info.CanEdit) {
+	if !store.InternalItemVisible(r.Context(), item, info != nil && info.CanEdit) {
 		writeJSON(w, http.StatusNotFound, map[string]string{"error": "not found"})
 		return
 	}
@@ -319,9 +326,9 @@ func (s *Server) getInternalItemKeys(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	keys, err := s.store.ListInternalItemKeys(r.Context(), store.ListItemsOptions{
-		Filters:               f,
-		Search:                f.Q,
-		BasketOnly:            !isEditor,
+		Filters: f,
+		Search:  f.Q,
+
 		RequireDOIForArticles: !isEditor,
 		IncludeDeleted:        isEditor && isTrueFlag(r.URL.Query().Get("includeDeleted")),
 		TopLevelOnly:          true,
@@ -358,7 +365,7 @@ func (s *Server) exportInternalItems(w http.ResponseWriter, r *http.Request) {
 			Q:        f.Q,
 		},
 		Search:                f.Q,
-		BasketOnly:            !isEditor,
+		Collection:            r.URL.Query().Get("collection"),
 		RequireDOIForArticles: !isEditor,
 		TopLevelOnly:          true,
 		SortField:             "dateModified",
@@ -473,6 +480,7 @@ func (s *Server) deleteCollection(w http.ResponseWriter, r *http.Request) {
 		s.writeInternal(w, err)
 		return
 	}
+	s.trees.Clear()
 	writeJSON(w, http.StatusOK, struct {
 		Deleted   bool `json:"deleted"`
 		Permanent bool `json:"permanent"`
@@ -546,7 +554,7 @@ func (s *Server) isEditor(r *http.Request) bool {
 }
 
 func (s *Server) getPublicationYears(w http.ResponseWriter, r *http.Request) {
-	years, err := s.store.GetPublicationYearHistogram(r.Context(), !s.isEditor(r))
+	years, err := s.store.GetPublicationYearHistogram(r.Context())
 	if err != nil {
 		s.writeInternal(w, err)
 		return
@@ -632,7 +640,7 @@ func (s *Server) getInternalAuthor(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid author id"})
 		return
 	}
-	detail, err := s.store.GetInternalAuthorDetail(r.Context(), id, !s.isEditor(r))
+	detail, err := s.store.GetInternalAuthorDetail(r.Context(), id)
 	if errors.Is(err, store.ErrNotFound) {
 		writeJSON(w, http.StatusNotFound, map[string]string{"error": "author not found"})
 		return
@@ -651,7 +659,7 @@ func (s *Server) getInternalAuthor(w http.ResponseWriter, r *http.Request) {
 			s.writeInternal(w, err)
 			return
 		}
-		if !store.InternalItemVisible(item, s.isEditor(r)) {
+		if !store.InternalItemVisible(r.Context(), item, s.isEditor(r)) {
 			continue
 		}
 		items = append(items, *item)
@@ -661,7 +669,7 @@ func (s *Server) getInternalAuthor(w http.ResponseWriter, r *http.Request) {
 		right, _ := items[j].Fields.Get("date")
 		return strings.Compare(right, left) < 0
 	})
-	if !s.isEditor(r) && len(items) == 0 {
+	if !store.CurrentScope(r.Context()).Maintenance() && len(items) == 0 {
 		writeJSON(w, http.StatusNotFound, map[string]string{"error": "author not found"})
 		return
 	}
@@ -689,7 +697,7 @@ func clampQueryInt(raw string, def, minValue, maxValue int) int {
 func (s *Server) getAuthorAnalytics(w http.ResponseWriter, r *http.Request) {
 	topN := clampQueryInt(r.URL.Query().Get("topN"), 25, 5, 100)
 	coreN := clampQueryInt(r.URL.Query().Get("coreN"), 5, 3, 20)
-	analytics, err := s.store.GetAuthorAnalytics(r.Context(), topN, coreN, !s.isEditor(r))
+	analytics, err := s.store.GetAuthorAnalytics(r.Context(), topN, coreN)
 	if err != nil {
 		s.writeInternal(w, err)
 		return
@@ -702,12 +710,12 @@ func (s *Server) merkleDois(ctx context.Context) ([]string, error) {
 }
 
 func (s *Server) getMerkleRoot(w http.ResponseWriter, r *http.Request) {
-	root, err := s.merkle.Root(r.Context(), s.merkleDois)
+	root, err := s.scopedTree(r).Root(r.Context(), s.merkleDois)
 	if err != nil {
 		s.writeInternal(w, err)
 		return
 	}
-	count, err := s.merkle.LeafCount(r.Context(), s.merkleDois)
+	count, err := s.scopedTree(r).LeafCount(r.Context(), s.merkleDois)
 	if err != nil {
 		s.writeInternal(w, err)
 		return
@@ -724,12 +732,12 @@ func (s *Server) getMerkleExists(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "doi query parameter is required"})
 		return
 	}
-	proof, err := s.merkle.Proof(r.Context(), doi, s.merkleDois)
+	proof, err := s.scopedTree(r).Proof(r.Context(), doi, s.merkleDois)
 	if err != nil {
 		s.writeInternal(w, err)
 		return
 	}
-	root, err := s.merkle.Root(r.Context(), s.merkleDois)
+	root, err := s.scopedTree(r).Root(r.Context(), s.merkleDois)
 	if err != nil {
 		s.writeInternal(w, err)
 		return
@@ -766,11 +774,11 @@ func (s *Server) rebuildMerkle(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusForbidden, map[string]string{"error": "not an editor"})
 		return
 	}
-	if err := s.merkle.Rebuild(r.Context(), s.merkleDois); err != nil {
+	if err := s.scopedTree(r).Rebuild(r.Context(), s.merkleDois); err != nil {
 		s.writeInternal(w, err)
 		return
 	}
-	root, err := s.merkle.Root(r.Context(), s.merkleDois)
+	root, err := s.scopedTree(r).Root(r.Context(), s.merkleDois)
 	if err != nil {
 		s.writeInternal(w, err)
 		return

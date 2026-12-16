@@ -24,6 +24,7 @@ type Creator struct {
 //
 // Field order matters: the contract test compares bodies byte-for-byte.
 type ItemJSON struct {
+	JournalID    int            `json:"-"`
 	ID           int            `json:"id"`
 	Key          string         `json:"key"`
 	DateAdded    string         `json:"dateAdded"`
@@ -35,6 +36,7 @@ type ItemJSON struct {
 	Fields       *OrderedObject `json:"fields"`
 	Creators     []Creator      `json:"creators"`
 	*SearchMatch
+	Resources *ItemResources `json:"resources,omitempty"`
 }
 
 // SearchMatch is included only when a full-text hit or snippet exists.
@@ -75,9 +77,9 @@ const hydrateJoins = `
 
 // ListItemsOptions mirrors the options Items.list() receives from the open API.
 type ListItemsOptions struct {
-	Filters               Filters
-	Search                string // trimmed free-text search, empty when absent
-	BasketOnly            bool
+	Filters Filters
+	Search  string // trimmed free-text search, empty when absent
+
 	RequireDOIForArticles bool
 	// IncludeDeleted and TopLevelOnly are internal-API knobs. The open API
 	// always leaves IncludeDeleted false and sets TopLevelOnly true.
@@ -136,7 +138,7 @@ func rankSearchHitsCte(search string, ids *SchemaIDs, p *queryParams) (cte, join
 
 // ListOpenArticles ports searchOpenArticles() -> Items.list() for the open API.
 func (s *Store) ListOpenArticles(ctx context.Context, opts ListItemsOptions) (*ArticlePage, error) {
-	opts.BasketOnly = true
+
 	opts.RequireDOIForArticles = true
 	opts.TopLevelOnly = true
 	// The open API always sorts by date desc (dateModified when searching).
@@ -206,40 +208,7 @@ func (s *Store) listItemsCore(ctx context.Context, opts ListItemsOptions) (*Arti
 		where = append(where, fmt.Sprintf(`i."itemTypeID" = %s`, p.add(typeID)))
 	}
 
-	// Journal scope (joinScope = true).
-	journalList := []string{}
-	if f.Journal != "" && f.Journal != UnfiledName {
-		journalList = []string{f.Journal}
-	} else if f.Journal == "" && len(f.Journals) > 0 {
-		journalList = f.Journals
-	} else if f.Journal == "" && opts.BasketOnly {
-		journalList = BasketJournals
-	}
-
-	if f.Journal == UnfiledName {
-		if ids.PublicationTitle == 0 {
-			return &ArticlePage{Items: []ItemJSON{}, Total: 0, Page: page, PageSize: pageSize, TotalPages: 0}, nil
-		}
-		jParam := p.add(ids.PublicationTitle)
-		wl := make([]string, len(BasketJournals))
-		for i, j := range BasketJournals {
-			wl[i] = p.add(j)
-		}
-		where = append(where, fmt.Sprintf(`NOT EXISTS (
-      SELECT 1 FROM "itemData" d
-      JOIN "itemDataValues" v ON v."valueID"=d."valueID"
-      WHERE d."itemID"=i."itemID" AND d."fieldID"=%s AND v.value IN (%s)
-    )`, jParam, strings.Join(wl, ",")))
-	} else if len(journalList) > 0 {
-		if ids.PublicationTitle == 0 {
-			return &ArticlePage{Items: []ItemJSON{}, Total: 0, Page: page, PageSize: pageSize, TotalPages: 0}, nil
-		}
-		jParam := p.add(ids.PublicationTitle)
-		vParam := p.add(journalList)
-		joins = append(joins,
-			fmt.Sprintf(`JOIN "itemData" scope_jd ON scope_jd."itemID" = i."itemID" AND scope_jd."fieldID" = %s`, jParam),
-			fmt.Sprintf(`JOIN "itemDataValues" scope_jv ON scope_jv."valueID" = scope_jd."valueID" AND scope_jv.value = ANY(%s::text[])`, vParam))
-	}
+	where = append(where, journalPredicate(ctx, p, f))
 
 	// Year window (joinScope = true).
 	if f.YearFrom != nil || f.YearTo != nil {
@@ -508,6 +477,9 @@ func (s *Store) listItemsCore(ctx context.Context, opts ListItemsOptions) (*Arti
 	if total > 0 {
 		totalPages = (total + pageSize - 1) / pageSize
 	}
+	if err := s.loadResources(ctx, out); err != nil {
+		return nil, err
+	}
 	return &ArticlePage{Items: out, Total: total, Page: page, PageSize: pageSize, TotalPages: totalPages}, nil
 }
 
@@ -574,6 +546,7 @@ func scanItemRow(rows pgx.Rows) (ItemJSON, int, error) {
 	}
 
 	it.ID = int(num("itemID"))
+	it.JournalID = int(num("journal_id"))
 	it.Key = str("key")
 	it.DateAdded = str("dateAdded")
 	it.DateModified = str("dateModified")
@@ -668,22 +641,8 @@ func (s *Store) countOpenArticles(ctx context.Context, opts ListItemsOptions, id
 		where = append(where, fmt.Sprintf(`i."itemTypeID" = %s`, p.add(typeID)))
 	}
 
-	journalList := []string{}
 	f := opts.Filters
-	if f.Journal != "" && f.Journal != UnfiledName {
-		journalList = []string{f.Journal}
-	} else if f.Journal == "" && len(f.Journals) > 0 {
-		journalList = f.Journals
-	} else if f.Journal == "" && opts.BasketOnly {
-		journalList = BasketJournals
-	}
-	if len(journalList) > 0 && ids.PublicationTitle != 0 {
-		jParam := p.add(ids.PublicationTitle)
-		vParam := p.add(journalList)
-		joins = append(joins,
-			fmt.Sprintf(`JOIN "itemData" scope_jd ON scope_jd."itemID" = i."itemID" AND scope_jd."fieldID" = %s`, jParam),
-			fmt.Sprintf(`JOIN "itemDataValues" scope_jv ON scope_jv."valueID" = scope_jd."valueID" AND scope_jv.value = ANY(%s::text[])`, vParam))
-	}
+	where = append(where, journalPredicate(ctx, p, f))
 	if f.YearFrom != nil || f.YearTo != nil {
 		if ids.Date == 0 {
 			return 0, nil

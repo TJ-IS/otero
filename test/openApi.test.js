@@ -176,3 +176,90 @@ test('filtered article export contains only matching Basket records', async () =
   assert.match(response.text, /bulk export/);
   assert.doesNotMatch(response.text, /bulk hidden/);
 });
+
+test('scope follows a record across lists, filtered authors, direct links and citations', async () => {
+  const base = '/api/open/v1';
+  const { body: catalog } = await request(app).get(`${base}/scopes`).expect(200);
+  assert.equal(catalog.defaultScope, 'ais');
+  const { body: ft50 } = await request(app).get(`${base}/journals?scope=ft50`).expect(200);
+  const journal = 'Accounting, Organizations and Society';
+  assert.ok(ft50.journals.some((j) => j.name === journal));
+  const doi = `10.1234/${tag}-ft50`;
+  const author = `Scholar-${tag}`;
+  const item = await makeItem({
+    title: `${tag} FT only`,
+    journal,
+    doi,
+    date: '2007',
+    creator: { firstName: 'Test', lastName: author },
+  });
+  const shared = await makeItem({
+    title: `${tag} shared`,
+    journal: 'MIS Quarterly: Management Information Systems',
+  });
+  const lookup = (scope) =>
+    request(app)
+      .get(`${base}/articles`)
+      .query({
+        scope,
+        q: `${tag} shared`,
+        resources: 1,
+      })
+      .expect(200);
+  const pages = await Promise.all(['ais', 'ft50', 'utd24', 'all'].map(lookup));
+  for (const { body } of pages) {
+    assert.equal(body.total, 1);
+    assert.equal(body.items[0].key, shared.key);
+    assert.deepEqual(body.items[0].resources, {
+      journal: 'MIS Quarterly',
+      pdf: false,
+      fullText: false,
+    });
+  }
+  const filtered = await request(app)
+    .get(`${base}/articles`)
+    .query({
+      scope: 'ft50',
+      q: tag,
+      journals: `${journal},MIS Quarterly`,
+      year: 2007,
+    })
+    .expect(200);
+  assert.deepEqual(
+    filtered.body.items.map((r) => r.key),
+    [item.key],
+  );
+  for (const q of [undefined, tag]) {
+    const page = await request(app)
+      .get(`${base}/articles`)
+      .query({ scope: 'ft50', journal, q, year: 2007, page: 99999, pageSize: 1 })
+      .expect(200);
+    assert.deepEqual(page.body.items, []);
+    assert.ok(page.body.total >= 1);
+  }
+  const byDoi = await request(app)
+    .get(`${base}/items/by-doi`)
+    .query({ scope: 'ft50', doi, resources: 1 })
+    .expect(200);
+  assert.equal(byDoi.body.item.key, item.key);
+  assert.equal(byDoi.body.item.resources.pdf, false);
+  await request(app).get(`${base}/items/by-doi`).query({ doi }).expect(404);
+  await request(app).get(`${base}/items/${item.key}/export?scope=ft50`).expect(200);
+  await request(app).get(`${base}/items/${item.key}/pdf-url?scope=ft50`).expect(404);
+  for (const suffix of ['', '/pdf-url', '/structure', '/export', '/markdown']) {
+    await request(app).get(`${base}/items/${item.key}${suffix}`).expect(404);
+  }
+  const { body: results } = await request(app)
+    .get(`${base}/search`)
+    .query({ scope: 'ft50', q: author })
+    .expect(200);
+  const id = results.authors.items[0].id;
+  await request(app).get(`${base}/authors/${id}/items?year=2007`).expect(404);
+  const empty = await request(app)
+    .get(`${base}/authors/${id}/items?scope=ft50&year=2008`)
+    .expect(200);
+  assert.equal(empty.body.total, 0);
+  await request(app).get(`${base}/articles?scope=unknown`).expect(400);
+  await request(app).get(`${base}/articles?scope=ais&scope=ft50`).expect(400);
+  await request(app).get(`${base}/articles?scope=maintenance`).expect(400);
+});

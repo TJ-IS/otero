@@ -17,7 +17,6 @@ import (
 	"github.com/TJ-IS/otero-go/internal/config"
 	"github.com/TJ-IS/otero-go/internal/fulltext"
 	"github.com/TJ-IS/otero-go/internal/llm"
-	"github.com/TJ-IS/otero-go/internal/merkle"
 	"github.com/TJ-IS/otero-go/internal/storage"
 	"github.com/TJ-IS/otero-go/internal/store"
 )
@@ -31,7 +30,7 @@ type Server struct {
 	nonces          *auth.NonceStore
 	pdfSigner       *auth.PDFSigner
 	editorWhitelist []string
-	merkle          *merkle.Tree
+	trees           sync.Map
 	fullText        *fulltext.Service
 	llm             *llm.Client
 	llmCfg          config.LLMConfig
@@ -78,7 +77,6 @@ func New(st *store.Store, log *slog.Logger, opts Options) http.Handler {
 		nonces:          auth.NewNonceStore(opts.NonceTTLSec),
 		pdfSigner:       auth.NewPDFSigner(pdfSecret, opts.PDFURLTTLSec),
 		editorWhitelist: opts.EditorWhitelist,
-		merkle:          merkle.New(),
 		fullText:        opts.FullText,
 		llm:             llm.New(opts.LLM.BaseURL, opts.LLM.APIKey, opts.LLM.Model, opts.LLM.Timeout),
 		llmCfg:          opts.LLM,
@@ -96,6 +94,7 @@ func New(st *store.Store, log *slog.Logger, opts Options) http.Handler {
 	r.Use(s.optionalAuth)
 	r.Use(s.editorWriteGate)
 	r.Use(s.activityLog)
+	r.Use(s.resolveScope)
 	r.Get("/health", func(w http.ResponseWriter, _ *http.Request) {
 		writeJSON(w, http.StatusOK, map[string]any{"ok": true, "version": "0.1.0"})
 	})
@@ -112,6 +111,7 @@ func New(st *store.Store, log *slog.Logger, opts Options) http.Handler {
 	s.registerAdminRoutes(r)
 
 	r.Route("/api/open/v1", func(r chi.Router) {
+		r.Get("/scopes", s.getScopes)
 		r.Get("/journals", s.getJournals)
 		r.Get("/articles", s.getArticles)
 		r.Get("/articles/export", s.getArticlesExport)
@@ -182,14 +182,5 @@ func (s *Server) getJournals(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "internal"})
 		return
 	}
-	// The Node response only includes the 11 basket journals; the UNFILED
-	// bucket is computed but filtered out of this endpoint's payload.
-	filtered := make([]store.JournalBucket, 0, len(buckets))
-	for _, b := range buckets {
-		if b.Name == store.Unfiled {
-			continue
-		}
-		filtered = append(filtered, b)
-	}
-	writeJSON(w, http.StatusOK, map[string]any{"journals": filtered})
+	writeJSON(w, http.StatusOK, map[string]any{"journals": buckets})
 }

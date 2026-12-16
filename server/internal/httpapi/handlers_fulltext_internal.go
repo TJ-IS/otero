@@ -37,7 +37,7 @@ func (s *Server) loadFullTextVisibleItem(w http.ResponseWriter, r *http.Request)
 		s.writeInternal(w, err)
 		return nil, false
 	}
-	if !store.InternalItemVisible(item, s.isEditor(r)) {
+	if !store.InternalItemVisible(r.Context(), item, s.isEditor(r)) {
 		writeJSON(w, http.StatusNotFound, map[string]string{"error": "not found"})
 		return nil, false
 	}

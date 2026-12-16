@@ -1,3 +1,5 @@
+import { clearScopedTrees } from '../../services/merkleService.js';
+import { loadResources } from '../../catalog/scope.js';
 import { Router } from 'express';
 import { Items, Item } from '../../models/Item.js';
 import { toBibtex, toRis, toBibtexBatch, toRisBatch } from '../../services/exportService.js';
@@ -70,13 +72,14 @@ itemsRouter.get(
       yearFrom,
       yearTo,
       includeDeleted: allowDeleted(req, includeDeleted),
-      topLevelOnly: topLevel,
+      topLevelOnly: !isEditorRequest(req) || topLevel,
       page: page ? parseInt(page, 10) : 1,
       pageSize: pageSize ? parseInt(pageSize, 10) : 100,
       sortField: sortField || 'dateModified',
       sortDir: sortDir || 'desc',
       ...publicItemScope(req),
     });
+    await loadResources(result.items);
     res.json({
       items: result.items.map((it) => it.toJSON()),
       total: result.total,
@@ -91,7 +94,7 @@ itemsRouter.get(
 itemsRouter.get(
   '/export',
   asyncHandler(async (req, res) => {
-    const { format, type, journal, search } = req.query;
+    const { format, type, journal, search, collection } = req.query;
     if (refuseUnfiledJournal(req, journal)) {
       return res.status(200).send('');
     }
@@ -100,6 +103,8 @@ itemsRouter.get(
         type,
         journal,
         search,
+        collection,
+        ...yearFilters(req.query),
         includeDeleted: false,
         topLevelOnly: true,
         ...publicItemScope(req),
@@ -164,6 +169,7 @@ itemsRouter.get(
   asyncHandler(async (req, res) => {
     const it = await Item.loadByKey(req.params.key);
     if (!it || hideFromPublic(req, it)) return res.status(404).json({ error: 'not found' });
+    await loadResources([it]);
     res.json(it.toJSON());
   }),
 );
@@ -179,6 +185,7 @@ itemsRouter.post(
     if (body.fields) for (const [k, v] of Object.entries(body.fields)) it.setField(k, v);
     if (body.creators) it.setCreators(body.creators);
     await it.save();
+    clearScopedTrees();
     res.status(201).json(it.toJSON());
   }),
 );
@@ -199,6 +206,8 @@ itemsRouter.patch(
     }
     if (body.creators) it.setCreators(body.creators);
     await it.save();
+    clearScopedTrees();
+    await loadResources([it]);
     res.json(it.toJSON());
   }),
 );
@@ -211,6 +220,7 @@ itemsRouter.delete(
     if (!it) return res.status(404).json({ error: 'not found' });
     const permanent = req.query.permanent === 'true' || req.query.permanent === '1';
     await it.delete(permanent);
+    clearScopedTrees();
     res.json({ deleted: true, permanent });
   }),
 );

@@ -18,7 +18,7 @@ type AuthorDetail struct {
 }
 
 // GetInternalAuthorDetail ports getAuthorDetail().
-func (s *Store) GetInternalAuthorDetail(ctx context.Context, creatorID int, publicScope bool) (*AuthorDetail, error) {
+func (s *Store) GetInternalAuthorDetail(ctx context.Context, creatorID int) (*AuthorDetail, error) {
 	var first, last string
 	var mode int
 	err := s.pool.QueryRow(ctx,
@@ -30,42 +30,8 @@ func (s *Store) GetInternalAuthorDetail(ctx context.Context, creatorID int, publ
 	if err != nil {
 		return nil, err
 	}
-	ids, err := s.LoadSchemaIDs(ctx)
-	if err != nil {
-		return nil, err
-	}
-	p := &queryParams{}
-	where := []string{"ic.\"creatorID\" = $1", "i.deleted = 0", `i."parentItemID" IS NULL`}
-	p.add(creatorID)
-	if publicScope {
-		if ids.PublicationTitle == 0 {
-			return &AuthorDetail{ID: creatorID, Name: creatorDisplayName(first, last, mode)}, nil
-		}
-		jp := p.add(ids.PublicationTitle)
-		ph := make([]string, len(BasketJournals))
-		for i, name := range BasketJournals {
-			ph[i] = p.add(name)
-		}
-		where = append(where, fmt.Sprintf(`EXISTS (
-          SELECT 1 FROM "itemData" d JOIN "itemDataValues" v ON v."valueID"=d."valueID"
-          WHERE d."itemID"=i."itemID" AND d."fieldID"=%s AND v.value IN (%s)
-        )`, jp, strings.Join(ph, ",")))
-		if ids.JournalArticle != 0 {
-			if ids.DOI == 0 {
-				where = append(where, fmt.Sprintf(`i."itemTypeID" <> %s`, p.add(ids.JournalArticle)))
-			} else {
-				tp, dp := p.add(ids.JournalArticle), p.add(ids.DOI)
-				where = append(where, fmt.Sprintf(`(
-                  i."itemTypeID" <> %s OR EXISTS (
-                    SELECT 1 FROM "itemData" doi_d
-                    JOIN "itemDataValues" doi_v ON doi_v."valueID"=doi_d."valueID"
-                    WHERE doi_d."itemID"=i."itemID" AND doi_d."fieldID"=%s
-                      AND BTRIM(doi_v.value) <> ''
-                  )
-                )`, tp, dp))
-			}
-		}
-	}
+	p := &queryParams{values: []any{creatorID}}
+	where := []string{`ic."creatorID"=$1`, visiblePredicate(ctx, p)}
 	rows, err := s.pool.Query(ctx, fmt.Sprintf(`
       SELECT DISTINCT i."itemID"
       FROM "itemCreators" ic
@@ -111,7 +77,7 @@ type CreatorTypeCount struct {
 	Count int    `json:"count"`
 }
 
-// JournalCore lists the most prolific authors in one Basket journal.
+// JournalCore lists the most prolific authors in one journal.
 type JournalCore struct {
 	Journal string      `json:"journal"`
 	Authors []AuthorTop `json:"authors"`
@@ -181,20 +147,9 @@ func bucketID(buckets []struct {
 }
 
 // GetAuthorAnalytics ports getAuthorAnalytics().
-func (s *Store) GetAuthorAnalytics(ctx context.Context, topN, coreN int, publicScope bool) (*AuthorAnalytics, error) {
-	ids, err := s.LoadSchemaIDs(ctx)
-	if err != nil {
-		return nil, err
-	}
+func (s *Store) GetAuthorAnalytics(ctx context.Context, topN, coreN int) (*AuthorAnalytics, error) {
 	p := &queryParams{}
-	where := []string{"i.deleted = 0", `i."parentItemID" IS NULL`}
-	if publicScope {
-		scope := s.basketScopeSQL(ids, p, "i")
-		if scope != "" {
-			where = append(where, scope)
-		}
-	}
-	itemSQL := strings.Join(where, " AND ")
+	itemSQL := visiblePredicate(ctx, p)
 	out := &AuthorAnalytics{
 		PapersPerAuthor: emptyBuckets(paperBuckets, func(id, label string) AuthorBucket {
 			return AuthorBucket{ID: id, Label: label}
@@ -323,44 +278,28 @@ func (s *Store) GetAuthorAnalytics(ctx context.Context, topN, coreN int, publicS
 		out.CollabSize[i].Count = collabCounts[out.CollabSize[i].ID]
 	}
 
-	if ids.PublicationTitle == 0 {
-		return out, nil
+	// Rank authors once for all journals, including empty journals in the response.
+	coreRows, err := s.pool.Query(ctx, fmt.Sprintf(`WITH ranked AS (
+      SELECT i.journal_id,c."creatorID",coalesce(c."firstName",''),coalesce(c."lastName",''),c."fieldMode",count(*)::int,
+        row_number() OVER (PARTITION BY i.journal_id ORDER BY count(*) DESC,c."lastName",c."creatorID") AS rank
+      FROM "itemCreators" ic JOIN creators c USING("creatorID") JOIN items i USING("itemID")
+      WHERE %s AND ic."creatorTypeID"=%s GROUP BY i.journal_id,c."creatorID"
+    ) SELECT * FROM ranked WHERE rank<=%s AND journal_id IS NOT NULL ORDER BY journal_id,rank`, itemSQL, p.add(authorTypeID), p.add(coreN)), p.values...)
+	if err != nil {
+		return nil, err
 	}
-	for _, journal := range BasketJournals {
-		core := JournalCore{Journal: journal, Authors: []AuthorTop{}}
-		rows, err := s.pool.Query(ctx, `
-          SELECT c."creatorID", COALESCE(c."firstName",''), COALESCE(c."lastName",''),
-                 c."fieldMode", COUNT(*)::int AS "paperCount"
-          FROM "itemCreators" ic
-          JOIN creators c ON c."creatorID"=ic."creatorID"
-          JOIN items i ON i."itemID"=ic."itemID"
-          JOIN "itemData" d ON d."itemID"=i."itemID" AND d."fieldID"=$1
-          JOIN "itemDataValues" v ON v."valueID"=d."valueID"
-          WHERE ic."creatorTypeID"=$2 AND v.value=$3
-            AND i.deleted=0 AND i."parentItemID" IS NULL
-          GROUP BY c."creatorID"
-          ORDER BY "paperCount" DESC, c."lastName" ASC
-          LIMIT $4`, ids.PublicationTitle, authorTypeID, journal, coreN)
-		if err != nil {
+	defer coreRows.Close()
+	cores := map[int][]AuthorTop{}
+	for coreRows.Next() {
+		var id, mode, papers, journal, rank int
+		var first, last string
+		if err := coreRows.Scan(&journal, &id, &first, &last, &mode, &papers, &rank); err != nil {
 			return nil, err
 		}
-		for rows.Next() {
-			var id, mode, papers int
-			var first, last string
-			if err := rows.Scan(&id, &first, &last, &mode, &papers); err != nil {
-				rows.Close()
-				return nil, err
-			}
-			core.Authors = append(core.Authors, AuthorTop{
-				ID: id, Name: creatorDisplayName(first, last, mode), PaperCount: papers,
-			})
-		}
-		if err := rows.Err(); err != nil {
-			rows.Close()
-			return nil, err
-		}
-		rows.Close()
-		out.JournalCores = append(out.JournalCores, core)
+		cores[journal] = append(cores[journal], AuthorTop{ID: id, Name: creatorDisplayName(first, last, mode), PaperCount: papers})
 	}
-	return out, nil
+	for _, j := range CurrentScope(ctx).Journals {
+		out.JournalCores = append(out.JournalCores, JournalCore{Journal: j.Name, Authors: append([]AuthorTop{}, cores[j.ID]...)})
+	}
+	return out, coreRows.Err()
 }

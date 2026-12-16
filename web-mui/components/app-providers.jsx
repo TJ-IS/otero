@@ -6,8 +6,7 @@ import { usePathname } from 'next/navigation';
 import '@/i18n';
 import { AuthProvider } from '@/contexts/AuthContext';
 import { LocaleProvider } from '@/components/locale-context';
-import { PageActionsProvider } from '@/components/page-actions';
-import { BrowseHistoryProvider } from './browse-history';
+import { ScopeProvider } from './scope-provider';
 import { api } from '@/api/client';
 import { normalizeLocale } from '@/lib/locales';
 
@@ -35,16 +34,16 @@ function ActivityBeacon() {
   return null;
 }
 
-export function AppProviders({ locale, children }) {
+export function AppProviders({ locale, children, catalog, initialScope }) {
   return (
     <LocaleProvider locale={normalizeLocale(locale)}>
       <AuthProvider>
-        <PageActionsProvider>
+        <ScopeProvider catalog={catalog} initialScope={initialScope}>
           <ScrollRestore />
           <ActivityBeacon />
-          <BrowseHistoryProvider>{children}</BrowseHistoryProvider>
-          <GlassToaster align="center" />
-        </PageActionsProvider>
+          {children}
+        </ScopeProvider>
+        <GlassToaster align="center" />
       </AuthProvider>
     </LocaleProvider>
   );

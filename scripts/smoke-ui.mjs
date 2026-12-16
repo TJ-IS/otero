@@ -430,6 +430,37 @@ async function runChecks(cdp, session) {
     const shot = await cdp.send('Page.captureScreenshot', { format: 'png' });
     writeFileSync(path.join(artifactDir, `${name}.png`), Buffer.from(shot.data, 'base64'));
   }
+  async function checkMobileToolbar() {
+    assert.deepEqual(
+      await inspect(`(() => {
+        const controls = Array.from(document.querySelectorAll('.command-bar :is(a,button,.current-section)'))
+          .filter(node => node.getClientRects().length)
+          .sort((a, b) => a.getBoundingClientRect().left - b.getBoundingClientRect().left);
+        return controls.filter((node, index) => {
+          const box = node.getBoundingClientRect();
+          const previous = controls[index - 1]?.getBoundingClientRect();
+          if (box.left < -1 || box.right > innerWidth + 1 || previous?.right > box.left + 1) return true;
+          if (node.matches('.current-section')) return node.scrollWidth > node.clientWidth + 1;
+          if (!node.matches('.browse-library')) return false;
+          const label = document.createRange();
+          label.selectNodeContents(node.querySelector('span'));
+          return Array.from(label.getClientRects()).some(rect => rect.left < box.left || rect.right > box.right);
+        }).map(node => node.getAttribute('aria-label') || node.textContent);
+      })()`),
+      [],
+      'mobile toolbar controls overlap or clip their labels',
+    );
+  }
+  async function switchShelf(code, count) {
+    await click('.scope-switch');
+    await click(`.scope-choice[data-scope="${code}"]`);
+    await until(
+      `new URLSearchParams(location.search).get('scope') === '${code}' &&
+        document.querySelectorAll('.journal-book').length === ${count}`,
+      `load ${code} shelf`,
+    );
+    await gone('.scope-menu');
+  }
   async function checkGlassOverflow() {
     assert.deepEqual(
       await inspect(`(() => {
@@ -499,7 +530,7 @@ async function runChecks(cdp, session) {
       `${name}: visible fields require glass and an accessible name`,
     );
     assert.deepEqual(
-      await inspect(`Array.from(document.querySelectorAll('.action, .tool-group, .options-trigger, .journal-menu, .navigation [aria-current], .toc-entry[aria-current], .docs-nav [aria-current], .dock, .dock-indicator, .record[data-selected], .state .glass-symbol, .message, .status, .filter-trigger, .collection-adder'))
+      await inspect(`Array.from(document.querySelectorAll('.action, .tool-group, .options-trigger, .journal-menu, .navigation [aria-current], .toc-entry[aria-current], .docs-nav [aria-current], .dock, .dock-indicator, .record[data-selected], .state .glass-symbol, .message, .status, .filter-trigger, .scope-switch'))
         .filter(host => host.getClientRects().length && !host.querySelector(':scope > canvas'))
         .map(host => host.className)`),
       [],
@@ -559,10 +590,13 @@ async function runChecks(cdp, session) {
     await waitFor('.search-body .record-title');
     await waitFor('.search-page .article-preview-body');
     await checkSearchField(40);
-    await until(`location.search === '?q=information'`, 'full-text search from Spotlight');
+    await until(
+      `new URLSearchParams(location.search).get('q') === 'information'`,
+      'full-text search from Spotlight',
+    );
     await click('.search-bar [data-glass-drop]');
     await waitFor(`${spotlight}:focus`);
-    await until(`!location.search`, 'clear search URL');
+    await until(`!new URLSearchParams(location.search).has('q')`, 'clear search URL');
     await cdp.send('Input.insertText', { text: 'I&M' });
     await waitFor(`${choices}:nth-child(2)`);
     await press('ArrowDown', 40);
@@ -717,7 +751,7 @@ async function runChecks(cdp, session) {
     await check('app-library-search-input');
     await press('Enter', 13);
     await until(
-      "location.pathname==='/en/search' && location.search==='?q=blockchain'",
+      "location.pathname==='/en/search' && new URLSearchParams(location.search).get('q')==='blockchain'",
       'search from library',
     );
     await visit('/en/library?search=blockchain', '.record-title');
@@ -774,7 +808,7 @@ async function runChecks(cdp, session) {
     await inspect(`${element(field)}.select()`);
     await cdp.send('Input.insertText', { text: 'Draft only' });
     await waitFor('.editor-dirty');
-    await click('.rail a[href="/en/journals"]');
+    await click('.rail a[href^="/en/journals?"]');
     await viewport(390, 844);
     await waitFor('.inspector-bar button[aria-label="Back"]');
     assert.equal(await inspect(`${element(field)}.value`), 'Draft only');
@@ -789,12 +823,12 @@ async function runChecks(cdp, session) {
     assert.equal(await inspect(`${element(field)}.value`), 'Draft only');
     await click('.editor-actions [title="Cancel"]');
     await gone('.editor-dirty');
-    await click('.collection-adder');
-    await waitFor('.collection-popup[data-glass-popup] .collection-form [role=combobox]');
-    await waitFor('.collection-form button[type=submit]:disabled');
-    await check('app-item-collections');
+    await click('.scope-switch');
+    await waitFor('.scope-menu [role=menuitemradio][aria-checked=true]');
+    assert.ok(await inspect("document.querySelectorAll('.scope-choice').length >= 5"));
+    await check('app-scope-menu');
     await press('Escape', 27);
-    await gone('.collection-form');
+    await gone('.scope-menu');
     await click('.inspector-bar button');
     await gone('.editor-form');
     const firstTab = '.segments [role=radio]:first-of-type';
@@ -833,6 +867,13 @@ async function runChecks(cdp, session) {
       2,
     );
     await check('app-mobile-bookshelf');
+    await viewport(360, 810);
+    await visit('/en/journals?scope=all', '.browse-library');
+    await checkMobileToolbar();
+    await switchShelf('utd24', 24);
+    await check('app-mobile-scope');
+    await switchShelf('ais', 11);
+    await viewport(390, 844);
     await visit('/en/search', 'html.dark .spotlight input');
     await inspect(`${element(spotlight)}.focus()`);
     await cdp.send('Input.insertText', { text: 'MISQ' });
@@ -1007,8 +1048,16 @@ async function runChecks(cdp, session) {
         await visit(`/en/authors/${creator.id}`, '.author-profile h1');
         await check('app-author');
       }
-      await viewport(390, 844);
+      await viewport(360, 810);
       await visit(`/en/items/${sample.key}`, '.toc-menu');
+      await checkMobileToolbar();
+      assert.ok(
+        await inspect(
+          `${element('.scope-switch .scope-folder')}.getBoundingClientRect().width > 0`,
+        ),
+        'mobile reader scope button needs a visible icon',
+      );
+      await viewport(390, 844);
       await click('.toc-menu');
       await waitFor('[role=menuitem]');
       assert.equal(await inspect(`document.querySelectorAll('[role=menuitem]').length`), 2);
@@ -1062,7 +1111,7 @@ async function runChecks(cdp, session) {
     );
     await inspect(`${element('.library-results')}.scrollTop = 0`);
     for (const section of ['journals', 'search', 'library']) {
-      const link = `.dock a[href="/en/${section}"]`;
+      const link = `.dock a[href^="/en/${section}?"]`;
       await click(link);
       await waitFor(`${link}[aria-current="page"]`);
       await until(

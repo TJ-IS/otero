@@ -77,12 +77,12 @@ func (s *Store) GetOpenFacets(ctx context.Context, f Filters) (*Facets, error) {
 	// hit-side CTE already constrains the candidate set.
 	base := f
 	base.Q = ""
-	sql := buildOpenWhere(base, "", ids, p)
+	sql := buildOpenWhere(ctx, base, "", ids, p)
 
 	query := fmt.Sprintf(`
     WITH %s
     matched AS MATERIALIZED (
-      SELECT i."itemID", i."itemTypeID"
+      SELECT i."itemID", i."itemTypeID", i.journal_id
       FROM %s
       WHERE %s
     ),
@@ -92,9 +92,10 @@ func (s *Store) GetOpenFacets(ctx context.Context, f Filters) (*Facets, error) {
         SELECT f."fieldName" AS field, v.value, COUNT(*)::int AS count
         FROM matched i
         JOIN "itemData" d ON d."itemID" = i."itemID"
-        JOIN fields f ON f."fieldID" = d."fieldID" AND f."fieldName" IN ('publicationTitle', 'date')
+        JOIN fields f ON f."fieldID" = d."fieldID" AND f."fieldName" = 'date'
         JOIN "itemDataValues" v ON v."valueID" = d."valueID"
         GROUP BY f."fieldName", v.value
+        UNION ALL SELECT 'publicationTitle', j.title, count(*)::int FROM matched i JOIN journals j USING(journal_id) GROUP BY j.title
       ) t
     ),
     type_rows AS (
@@ -166,7 +167,7 @@ func (s *Store) GetOpenFacets(ctx context.Context, f Filters) (*Facets, error) {
 	for _, r := range frows {
 		switch r.Field {
 		case "publicationTitle":
-			if _, ok := whitelistSet[r.Value]; ok {
+			if CurrentScope(ctx).Contains(r.Value) {
 				counts[r.Value] += r.Count
 			}
 		case "date":
@@ -182,8 +183,8 @@ func (s *Store) GetOpenFacets(ctx context.Context, f Filters) (*Facets, error) {
 		}
 	}
 
-	journals := make([]FacetValue, 0, len(BasketJournals))
-	for _, name := range BasketJournals {
+	journals := make([]FacetValue, 0, CurrentScope(ctx).JournalCount)
+	for _, name := range CurrentScope(ctx).Names() {
 		if c, ok := counts[name]; ok {
 			journals = append(journals, FacetValue{Value: name, Count: c})
 		}
@@ -207,7 +208,7 @@ func (s *Store) GetOpenOverviewStats(ctx context.Context) (*Overview, error) {
 		return nil, err
 	}
 	p := &queryParams{}
-	where := buildOpenWhere(Filters{}, "", ids, p)
+	where := buildOpenWhere(ctx, Filters{}, "", ids, p)
 
 	q := fmt.Sprintf(`
     WITH matched AS MATERIALIZED (
@@ -216,22 +217,16 @@ func (s *Store) GetOpenOverviewStats(ctx context.Context) (*Overview, error) {
       WHERE %s
     )
     SELECT
-      COUNT(DISTINCT m."itemID")::int AS "totalItems",
-      COUNT(DISTINCT ic."creatorID") FILTER (WHERE ct."creatorType" = 'author')::int AS "totalAuthors",
-      COUNT(DISTINCT m."itemID") FILTER (WHERE doi_d."itemID" IS NOT NULL)::int AS "withDoi",
-      COUNT(DISTINCT m."itemID") FILTER (WHERE pdf."parentItemID" IS NOT NULL)::int AS "withPdf",
-      COUNT(DISTINCT m."itemID") FILTER (WHERE ft."itemID" IS NOT NULL)::int AS "withMarkdown"
-    FROM matched m
-    LEFT JOIN "itemCreators" ic ON ic."itemID" = m."itemID"
-    LEFT JOIN "creatorTypes" ct ON ct."creatorTypeID" = ic."creatorTypeID"
-    LEFT JOIN "itemData" doi_d ON doi_d."itemID" = m."itemID"
-      AND doi_d."fieldID" = (SELECT "fieldID" FROM fields WHERE "fieldName" = 'DOI')
-    LEFT JOIN (SELECT DISTINCT "parentItemID" FROM "itemAttachments" WHERE path IS NOT NULL
-      AND (lower(COALESCE("contentType", '')) LIKE '%%pdf%%' OR lower(path) LIKE '%%.pdf')) pdf
-      ON pdf."parentItemID" = m."itemID"
-    LEFT JOIN "itemFullText" ft ON ft."itemID" = m."itemID" AND ft.state = 'done'`, where)
+      (SELECT count(*) FROM matched),
+      (SELECT count(DISTINCT ic."creatorID") FROM matched m JOIN "itemCreators" ic USING("itemID")
+        JOIN "creatorTypes" ct USING("creatorTypeID") WHERE ct."creatorType"='author'),
+      (SELECT count(*) FROM matched m JOIN "itemData" d USING("itemID") JOIN fields f USING("fieldID")
+        WHERE f."fieldName"='DOI'),
+      (SELECT count(DISTINCT m."itemID") FROM matched m JOIN "itemAttachments" a ON a."parentItemID"=m."itemID"
+        WHERE a.path IS NOT NULL AND (lower(a."contentType") LIKE '%%pdf%%' OR lower(a.path) LIKE '%%.pdf')),
+      (SELECT count(*) FROM matched m JOIN "itemFullText" ft USING("itemID") WHERE ft.state='done')`, where)
 
-	o := &Overview{JournalCount: len(BasketJournals)}
+	o := &Overview{JournalCount: CurrentScope(ctx).JournalCount}
 	err = s.pool.QueryRow(ctx, q, p.values...).Scan(
 		&o.TotalItems, &o.TotalAuthors, &o.WithDoi, &o.WithPdf, &o.WithMarkdown)
 	if err != nil {
@@ -247,7 +242,7 @@ func (s *Store) GetOpenTimeline(ctx context.Context, f Filters) ([]TimelinePoint
 		return nil, err
 	}
 	p := &queryParams{}
-	where := buildOpenWhere(f, "", ids, p)
+	where := buildOpenWhere(ctx, f, "", ids, p)
 
 	q := fmt.Sprintf(`
     SELECT substring(v.value from '(1[5-9][0-9]{2}|20[0-9]{2})') AS year,

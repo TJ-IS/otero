@@ -1,3 +1,4 @@
+import { requestScope, visibleCondition } from '../catalog/scope.js';
 import { query, queryOne, execute, nowUtc } from '../db/connection.js';
 import { generateKey } from '../utils/key.js';
 
@@ -61,13 +62,15 @@ export async function removeChildItem(collectionID, itemID) {
 }
 
 export async function getCollectionItems(collectionID) {
+  const params = [collectionID];
+  const predicate = requestScope() ? visibleCondition(params) : 'i.deleted=0';
   return query(
     `
     SELECT i.* FROM "collectionItems" ci
     JOIN items i ON i."itemID" = ci."itemID"
-    WHERE ci."collectionID" = $1 AND i.deleted = 0
+    WHERE ci."collectionID" = $1 AND ${predicate}
     ORDER BY ci."orderIndex"
   `,
-    [collectionID],
+    params,
   );
 }

@@ -15,6 +15,10 @@ func (s *Server) getItemByKey(w http.ResponseWriter, r *http.Request) {
 		s.writeItemError(w, err, "item not found")
 		return
 	}
+	if err := s.store.LoadItemResources(r.Context(), item); err != nil {
+		s.writeInternal(w, err)
+		return
+	}
 	writeJSON(w, http.StatusOK, struct {
 		Item *store.ItemJSON `json:"item"`
 	}{item})
@@ -29,6 +33,10 @@ func (s *Server) getItemByDoi(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		s.writeItemError(w, err, "item not found for doi")
+		return
+	}
+	if err := s.store.LoadItemResources(r.Context(), item); err != nil {
+		s.writeInternal(w, err)
 		return
 	}
 	writeJSON(w, http.StatusOK, struct {

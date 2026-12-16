@@ -28,7 +28,7 @@ func (s *Server) writeFilterError(w http.ResponseWriter, err error) bool {
 }
 
 func (s *Server) getFacets(w http.ResponseWriter, r *http.Request) {
-	f, err := store.ParseFilters(queryMap(r))
+	f, err := store.CurrentScope(r.Context()).ParseFilters(queryMap(r))
 	if err != nil {
 		if s.writeFilterError(w, err) {
 			return
@@ -54,7 +54,7 @@ func (s *Server) getOverviewStats(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) getTimeline(w http.ResponseWriter, r *http.Request) {
-	f, err := store.ParseFilters(queryMap(r))
+	f, err := store.CurrentScope(r.Context()).ParseFilters(queryMap(r))
 	if err != nil {
 		if s.writeFilterError(w, err) {
 			return

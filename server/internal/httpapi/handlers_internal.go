@@ -9,8 +9,7 @@ import (
 )
 
 // Internal (non-open) read-only API. These endpoints serve the web UI and are
-// scope-sensitive: editors see the full corpus including 待归档, everyone else
-// sees only basket journals whose articles carry a DOI.
+// scoped independently from editor permissions.
 
 // internalFilters parses the internal query parameters, which differ from the
 // open API: pageSize defaults to 100 and there is a topLevel switch.
@@ -86,20 +85,17 @@ func (s *Server) getInternalItems(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// publicItemScope: editors are unrestricted, others are basket-only with
-	// the DOI requirement.
-	basketOnly := !isEditor
 	requireDOI := !isEditor
 
 	page, err := s.store.ListInternalItems(r.Context(), store.ListItemsOptions{
-		Filters:               f,
-		Search:                f.Q,
-		BasketOnly:            basketOnly,
+		Filters: f,
+		Search:  f.Q,
+
 		RequireDOIForArticles: requireDOI,
 		// allowDeleted(): an explicit true/1 only, so the default excludes them.
 		IncludeDeleted: isEditor && isTrueFlag(r.URL.Query().Get("includeDeleted")),
 		// topLevel defaults to TRUE: only a literal false/0 turns it off.
-		TopLevelOnly: defaultTrue(r.URL.Query().Get("topLevel")),
+		TopLevelOnly: !isEditor || defaultTrue(r.URL.Query().Get("topLevel")),
 		Collection:   r.URL.Query().Get("collection"),
 		SortField:    defaultStr(r.URL.Query().Get("sortField"), "dateModified"),
 		SortDir:      defaultStr(r.URL.Query().Get("sortDir"), "desc"),
@@ -147,7 +143,7 @@ func isTrueFlag(v string) bool { return v == "true" || v == "1" }
 func defaultTrue(v string) bool { return v != "false" && v != "0" }
 
 func (s *Server) getInternalStatsOverview(w http.ResponseWriter, r *http.Request) {
-	res, err := s.store.GetInternalOverviewStats(r.Context(), authFrom(r.Context()) != nil && authFrom(r.Context()).CanEdit)
+	res, err := s.store.GetInternalOverviewStats(r.Context())
 	if err != nil {
 		s.writeInternal(w, err)
 		return
@@ -156,9 +152,7 @@ func (s *Server) getInternalStatsOverview(w http.ResponseWriter, r *http.Request
 }
 
 func (s *Server) getInternalStatsItemTypes(w http.ResponseWriter, r *http.Request) {
-	info := authFrom(r.Context())
-	isEditor := info != nil && info.CanEdit
-	res, err := s.store.GetItemTypeDistribution(r.Context(), !isEditor)
+	res, err := s.store.GetItemTypeDistribution(r.Context())
 	if err != nil {
 		s.writeInternal(w, err)
 		return

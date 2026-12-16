@@ -2,16 +2,8 @@ import { Item } from '../models/Item.js';
 import { query } from '../db/connection.js';
 import { getFullText } from './fulltextService.js';
 import { config } from '../config.js';
-import { JOURNAL_WHITELIST, UNFILED } from './journalWhitelist.js';
-
-/**
- * AIS Senior Scholars' Basket of Journals — the 11 journals this system
- * curates (single backend source of truth: src/services/journalWhitelist.js).
- * publicationTitle suggestions are constrained to this list plus UNFILED
- * ("待归档") when the source cannot be matched to any basket journal.
- */
-const AIS_BASKET_JOURNALS = JOURNAL_WHITELIST;
-const ALLOWED_PUBLICATION_TITLES = [...AIS_BASKET_JOURNALS, UNFILED];
+import { UNFILED } from './journalWhitelist.js';
+import { journalNames } from '../catalog/scope.js';
 
 /**
  * List the field names allowed for a given itemType name.
@@ -94,10 +86,12 @@ ${markdown}
 - status 含义：correct=当前值正确；incorrect=当前值有误应改为 suggested；missing=当前为空应补 suggested；extra=当前值多余建议清空（suggested 留空）。
 - 只对允许字段列表里的字段输出；不要编造字段名。
 - 期刊字段名是 publicationTitle（不是 journal/publicationName）。日期字段是 date（通常只存年份）。DOI 字段名是 DOI（大写）。
-- publicationTitle 的 suggested 必须是下列 AIS Senior Scholars' Basket 期刊之一，或字符串"${UNFILED}"（当全文无法确认属于其中任何一本时使用"${UNFILED}"）。允许值列表：
-${AIS_BASKET_JOURNALS.map((j) => `  - ${j}`).join('\n')}
+- publicationTitle 的 suggested 必须是当前范围内的期刊之一，或字符串"${UNFILED}"（当全文无法确认属于其中任何一本时使用"${UNFILED}"）。允许值列表：
+${journalNames()
+  .map((j) => `  - ${j}`)
+  .join('\n')}
   - ${UNFILED}
-- 若当前 DOI 字段为空（缺失），publicationTitle 的 suggested 必须为"${UNFILED}"，不得建议任何 basket 期刊。
+- 若当前 DOI 字段为空（缺失），publicationTitle 的 suggested 必须为"${UNFILED}"，不得建议任何期刊。
 - 作者：若全文未提及或无法判断，status=correct 且 suggested 与 current 相同。
 - 若全文内容不足以判断某字段，confidence 设低（<0.5）并在 reason 注明"全文未明确"。
 - suggested 必须是可直接写入数据库的最终值，不要含解释性文字。
@@ -215,13 +209,13 @@ export async function calibrateItem(key) {
  * Pure normalization of the LLM's per-field suggestions. Exported for testing.
  *
  * - Drops any field not in `allowedSet` (the itemType's allowed field names).
- * - Enforces the AIS Basket constraint on `publicationTitle`: a suggestion
- *   outside ALLOWED_PUBLICATION_TITLES is discarded (reverted to current).
+ * - Enforces the journal constraint on `publicationTitle`: a suggestion
+ *   outside the selected scope is discarded (reverted to current).
  * - Enforces the DOI rule: when `doiMissing` is true, `publicationTitle` may
  *   only be UNFILED ("待归档"); anything else is rewritten to UNFILED.
  */
 export function normalizeCalibrationFields(parsed, { allowedSet, doiMissing }) {
-  const allowedTitles = new Set(ALLOWED_PUBLICATION_TITLES);
+  const allowedTitles = new Set([...journalNames(), UNFILED]);
   return Array.isArray(parsed?.fields)
     ? parsed.fields
         .filter((f) => allowedSet.has(f.field))
@@ -232,7 +226,7 @@ export function normalizeCalibrationFields(parsed, { allowedSet, doiMissing }) {
               suggested: f.current || '',
               status: f.current ? 'correct' : 'missing',
               reason:
-                `建议值「${f.suggested}」不在 AIS Basket 允许列表内，已忽略。${f.reason || ''}`.trim(),
+                `建议值「${f.suggested}」不在当前期刊列表内，已忽略。${f.reason || ''}`.trim(),
             };
           }
           if (f.field === 'publicationTitle' && doiMissing && f.suggested !== UNFILED) {

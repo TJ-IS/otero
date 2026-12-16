@@ -1,40 +1,14 @@
 import { query, queryOne } from '../db/connection.js';
 import { appendDoiRequiredForArticles, fieldIdByName } from './itemRepo.js';
-import { JOURNAL_WHITELIST } from '../services/journalWhitelist.js';
-
-function placeholders(values, params) {
-  return values
-    .map((value) => {
-      params.push(value);
-      return `$${params.length}`;
-    })
-    .join(',');
-}
+import { journalNames, journalCondition } from '../catalog/scope.js';
 
 async function buildOpenWhere({ q, journal, journals, yearFrom, yearTo, type } = {}) {
   const params = [];
-  const basketParams = placeholders(JOURNAL_WHITELIST, params);
   const where = [
     'i.deleted = 0',
     'i."parentItemID" IS NULL',
-    `EXISTS (
-      SELECT 1 FROM "itemData" scope_d
-      JOIN fields scope_f ON scope_f."fieldID" = scope_d."fieldID" AND scope_f."fieldName" = 'publicationTitle'
-      JOIN "itemDataValues" scope_v ON scope_v."valueID" = scope_d."valueID"
-      WHERE scope_d."itemID" = i."itemID" AND scope_v.value IN (${basketParams})
-    )`,
+    journalCondition(params, { journal, journals }),
   ];
-
-  const journalList = journal ? [journal] : journals || [];
-  if (journalList.length) {
-    const journalParams = placeholders(journalList, params);
-    where.push(`EXISTS (
-      SELECT 1 FROM "itemData" journal_d
-      JOIN fields journal_f ON journal_f."fieldID" = journal_d."fieldID" AND journal_f."fieldName" = 'publicationTitle'
-      JOIN "itemDataValues" journal_v ON journal_v."valueID" = journal_d."valueID"
-      WHERE journal_d."itemID" = i."itemID" AND journal_v.value IN (${journalParams})
-    )`);
-  }
 
   if (type) {
     params.push(type);
@@ -159,7 +133,7 @@ export async function getOpenFacets(filters = {}) {
     `
     WITH ${withPrefix}
     matched AS MATERIALIZED (
-      SELECT i."itemID", i."itemTypeID"
+      SELECT i."itemID", i."itemTypeID",i.journal_id
       FROM ${matchedFrom}
       WHERE ${sql}
     ),
@@ -169,9 +143,10 @@ export async function getOpenFacets(filters = {}) {
         SELECT f."fieldName" AS field, v.value, COUNT(*)::int AS count
         FROM matched i
         JOIN "itemData" d ON d."itemID" = i."itemID"
-        JOIN fields f ON f."fieldID" = d."fieldID" AND f."fieldName" IN ('publicationTitle', 'date')
+        JOIN fields f ON f."fieldID" = d."fieldID" AND f."fieldName"='date'
         JOIN "itemDataValues" v ON v."valueID" = d."valueID"
         GROUP BY f."fieldName", v.value
+        UNION ALL SELECT 'publicationTitle', j.title, count(*)::int FROM matched i JOIN journals j USING(journal_id) GROUP BY j.title
       ) t
     ),
     type_rows AS (
@@ -215,8 +190,8 @@ export async function getOpenFacets(filters = {}) {
   const availability = bundled?.availability || { withDoi: 0, withPdf: 0, withMarkdown: 0 };
 
   const journals = fieldRows
-    .filter((row) => row.field === 'publicationTitle' && JOURNAL_WHITELIST.includes(row.value))
-    .sort((a, b) => JOURNAL_WHITELIST.indexOf(a.value) - JOURNAL_WHITELIST.indexOf(b.value))
+    .filter((row) => row.field === 'publicationTitle' && journalNames().includes(row.value))
+    .sort((a, b) => journalNames().indexOf(a.value) - journalNames().indexOf(b.value))
     .map(({ value, count }) => ({ value, count }));
   const yearCounts = new Map();
   for (const row of fieldRows) {
@@ -263,7 +238,7 @@ export async function getOpenOverviewStats() {
   `,
     params,
   );
-  return { ...row, journalCount: JOURNAL_WHITELIST.length };
+  return { ...row, journalCount: journalNames().length };
 }
 
 export async function getOpenTimeline(filters = {}) {

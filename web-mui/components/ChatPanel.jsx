@@ -13,6 +13,8 @@ import {
 import { GlassCard } from '@/components/liquid-glass/glass-card';
 import { memo, useCallback, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
+import { useScope } from './scope-provider';
+import { getAuthToken } from '@/api/client';
 import { useTranslation } from 'react-i18next';
 import { useChat } from '@ai-sdk/react';
 import { TextStreamChatTransport } from 'ai';
@@ -116,10 +118,14 @@ export const ChatPanel = memo(function ChatPanel({ itemKey, open, setOpen }) {
   const scrollRef = useRef(null);
   const presets = getChatPresets(t);
 
+  const { scope } = useScope();
   const transport = useRef(null);
   if (!transport.current || transport.current.itemKey !== itemKey) {
     transport.current = Object.assign(
-      new TextStreamChatTransport({ api: `/api/items/${itemKey}/chat` }),
+      new TextStreamChatTransport({
+        api: `/api/items/${itemKey}/chat?scope=${scope.code}`,
+        headers: () => (getAuthToken() ? { Authorization: `Bearer ${getAuthToken()}` } : {}),
+      }),
       { itemKey },
     );
   }
