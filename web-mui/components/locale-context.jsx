@@ -4,8 +4,14 @@ import { createContext, use, useContext, useEffect, useMemo } from 'react';
 import { I18nextProvider } from 'react-i18next';
 import { usePathname } from 'next/navigation';
 import { createTranslations } from '@/i18n';
-import { dictionary } from '@/i18n/resources';
-import { DEFAULT_LOCALE, LOCALE_COOKIE, localeFromPathname, normalizeLocale } from '@/lib/locales';
+import { dictionary, sectionName } from '@/i18n/resources';
+import {
+  DEFAULT_LOCALE,
+  LOCALE_COOKIE,
+  localeFromPathname,
+  normalizeLocale,
+  stripLocale,
+} from '@/lib/locales';
 
 const LocaleContext = createContext(DEFAULT_LOCALE);
 
@@ -13,7 +19,11 @@ export function LocaleProvider({ locale, messages, children }) {
   const pathname = usePathname();
   const effective = localeFromPathname(pathname) || normalizeLocale(locale);
 
-  const bundles = locale === effective ? messages : use(dictionary(effective));
+  const section = sectionName(stripLocale(pathname).split('/')[1]);
+  const { bundles } =
+    locale === effective && messages.section === section
+      ? messages
+      : use(dictionary(effective, section, locale === effective ? messages : null));
   const instance = useMemo(() => createTranslations(effective, bundles), [effective, bundles]);
 
   useEffect(() => {

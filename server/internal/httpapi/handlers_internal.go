@@ -85,23 +85,45 @@ func (s *Server) getInternalItems(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	requireDOI := !isEditor
+	sortField := defaultStr(r.URL.Query().Get("sortField"), "dateModified")
+	libraryRows := r.URL.Query().Get("view") == "library" && sortField == "dateModified"
 
 	page, err := s.store.ListInternalItems(r.Context(), store.ListItemsOptions{
 		Filters: f,
 		Search:  f.Q,
 
-		RequireDOIForArticles: requireDOI,
+		RequireDOIForArticles: !isEditor,
+		LibraryRows:           libraryRows,
 		// allowDeleted(): an explicit true/1 only, so the default excludes them.
 		IncludeDeleted: isEditor && isTrueFlag(r.URL.Query().Get("includeDeleted")),
 		// topLevel defaults to TRUE: only a literal false/0 turns it off.
 		TopLevelOnly: !isEditor || defaultTrue(r.URL.Query().Get("topLevel")),
 		Collection:   r.URL.Query().Get("collection"),
-		SortField:    defaultStr(r.URL.Query().Get("sortField"), "dateModified"),
+		SortField:    sortField,
 		SortDir:      defaultStr(r.URL.Query().Get("sortDir"), "desc"),
 	})
 	if err != nil {
 		s.writeInternal(w, err)
+		return
+	}
+	if libraryRows {
+		type row struct {
+			Key       string               `json:"key"`
+			Fields    *store.OrderedObject `json:"fields"`
+			Creators  []store.Creator      `json:"creators"`
+			Resources *store.ItemResources `json:"resources,omitempty"`
+		}
+		items := make([]row, len(page.Items))
+		for i, item := range page.Items {
+			items[i] = row{item.Key, item.Fields, item.Creators, item.Resources}
+		}
+		writeJSON(w, http.StatusOK, struct {
+			Items      []row `json:"items"`
+			Total      int   `json:"total"`
+			Page       int   `json:"page"`
+			PageSize   int   `json:"pageSize"`
+			TotalPages int   `json:"totalPages"`
+		}{items, page.Total, page.Page, page.PageSize, page.TotalPages})
 		return
 	}
 	writeJSON(w, http.StatusOK, page)

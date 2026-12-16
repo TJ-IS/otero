@@ -26,13 +26,14 @@ export const LibraryList = memo(function LibraryList({
       sortField: 'dateModified',
       sortDir: 'desc',
       pageSize: 100,
+      libraryRows: true,
       version,
       restore,
     });
   const query = filter?.search || '';
 
   useEffect(() => {
-    onStatusChange?.({ total: total || 0, loading, firstKey: items[0]?.key });
+    onStatusChange?.({ total: total || 0, loading, firstKey: items[0]?.key, firstItem: items[0] });
   }, [loading, onStatusChange, total, items]);
 
   if (error && !items.length) {

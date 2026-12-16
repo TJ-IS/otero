@@ -9,7 +9,7 @@ import { DEFAULT_SCOPE, SCOPE_COOKIE, EDITOR_HINT_COOKIE, scopeLabel } from '@/l
 import { stripLocale } from '@/lib/locales';
 import { BrowseHistoryProvider } from './browse-history';
 import { PageActionsProvider, usePageActions } from './page-actions';
-import { toast } from '@ui-sdk/react/toast';
+import { toast } from '@ui-sdk/core/toast';
 import { FolderOpen, ChevronDown, Check } from 'lucide-react';
 import {
   GlassMenu,

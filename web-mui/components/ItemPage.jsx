@@ -5,9 +5,9 @@ import { DataPanel, Status, Progress, EmptyState, ErrorState } from '@/component
 import { Action, OptionsMenu } from '@/components/glass/actions';
 import { ArticleImage, ImageLightbox } from './ArticleImage';
 import { GlassTabs } from '@/components/liquid-glass/glass-tabs';
-import { toast } from '@/components/liquid-glass/glass-toast';
+import { toast } from '@ui-sdk/core/toast';
 import { copyText } from '@/lib/clipboard';
-import { memo, useCallback, useEffect, useMemo, useState } from 'react';
+import { lazy, memo, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useParams, Link } from '@/lib/router';
 import { useTranslation } from 'react-i18next';
 import {
@@ -25,6 +25,7 @@ import {
   BarChart3,
   Quote,
   List,
+  Sparkles,
 } from 'lucide-react';
 import DOMPurify from 'dompurify';
 import { api } from '@/api/client';
@@ -39,12 +40,13 @@ import { ArticleBody } from './ArticleBody';
 import { headingId } from '@/lib/fulltext';
 import { cleanRichText } from './ItemPublicCard';
 import { CitationExport } from './CitationExport';
-import { ChatPanel } from './ChatPanel';
 import { PageActions } from '@/components/page-actions';
 import { useScope } from './scope-provider';
 import { useAuth } from '@/contexts/AuthContext';
 import { ReaderToc } from './ReaderToc';
 import { scrollToReference } from './CitationRef';
+
+const ChatPanel = lazy(() => import('./ChatPanel').then((m) => ({ default: m.ChatPanel })));
 
 /** Drop OCR noise from publisher stamp (single letters, JSTOR boilerplate fragments). */
 function cleanStampLines(lines = []) {
@@ -151,11 +153,12 @@ export const ItemPage = memo(function ItemPage({ initialItem, initialScope }) {
   const { scope } = useScope();
   const { t } = useTranslation(['item', 'common']);
   const { key } = useParams();
-  const { isAuthenticated } = useAuth();
+  const { isAuthenticated, ready } = useAuth();
   const narrowReader = useMediaQuery('(max-width: 400px)');
   const [showDetails, setShowDetails] = useState(false);
   const [exportFormat, setExportFormat] = useState(null);
   const [chatOpen, setChatOpen] = useState(false);
+  const [chatMounted, setChatMounted] = useState(false);
   const [copied, setCopied] = useState(false);
   const [pdfOpening, setPdfOpening] = useState(false);
   const [assetTab, setAssetTab] = useState('figures');
@@ -175,13 +178,28 @@ export const ItemPage = memo(function ItemPage({ initialItem, initialScope }) {
     [key],
     { enabled: isAuthenticated },
   );
-  const fulltext = useFulltext(key);
+  const fulltext = useFulltext(key, scope.code);
   const { data: row, active: isActive, state } = fulltext;
-  const { data: structure, loading: structureLoading } = useAsync(
-    (signal) => api.getFulltextStructure(key, { signal }),
-    [key, row?.completedAt],
-    { enabled: state === 'done' },
+  const prefetchStructure = ready && state === 'loading' && item?.resources?.fullText;
+  const {
+    data: structureData,
+    loading: fetchingStructure,
+    refresh: refreshStructure,
+  } = useAsync(
+    (signal) => api.getFulltextStructure(key, { signal, scope: scope.code }),
+    [key, scope.code],
+    { enabled: state === 'done' || Boolean(prefetchStructure) },
   );
+  // The first completed version belongs to the parallel request. A later
+  // replacement can go straight from done to done without a polling state.
+  const completed = useRef(null);
+  useEffect(() => {
+    const previous = completed.current;
+    completed.current = state === 'done' ? row?.completedAt : null;
+    if (previous && completed.current && previous !== completed.current) refreshStructure();
+  }, [state, row?.completedAt, refreshStructure]);
+  const structure = state === 'done' ? structureData : null;
+  const structureLoading = state === 'done' && fetchingStructure;
 
   const seoTitle = item
     ? t('common:seo.itemTitle', { title: itemTitle(item, t) })
@@ -409,7 +427,26 @@ export const ItemPage = memo(function ItemPage({ initialItem, initialScope }) {
             </GlassButtonGroupItem>
           )}
         </ToolbarGroup>
-        <ChatPanel itemKey={key} open={chatOpen} setOpen={setChatOpen} />
+        <Action
+          type="button"
+          compact
+          onClick={() => {
+            setChatMounted(true);
+            setChatOpen(!chatOpen);
+          }}
+          className="chat-launcher"
+          aria-label={t('chat.title')}
+          title={t('chat.title')}
+          aria-expanded={chatOpen}
+          aria-controls="item-assistant-panel"
+        >
+          <Sparkles className="size-4" />
+        </Action>
+        {chatMounted && (
+          <Suspense fallback={<Progress />}>
+            <ChatPanel itemKey={key} open={chatOpen} setOpen={setChatOpen} />
+          </Suspense>
+        )}
         <OptionsMenu
           label={t('common:moreActions')}
           icon={<Ellipsis size={18} />}

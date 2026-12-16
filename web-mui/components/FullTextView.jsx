@@ -9,7 +9,7 @@ import {
   GlassDialogFooter,
   GlassDialogClose,
 } from '@/components/liquid-glass/glass-dialog';
-import { toast } from '@/components/liquid-glass/glass-toast';
+import { toast } from '@ui-sdk/core/toast';
 import { memo, useCallback, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { FileText, RefreshCw, Trash2 } from 'lucide-react';
@@ -17,6 +17,8 @@ import { api } from '@/api/client';
 import { useAsync } from '@/hooks/useAsync';
 import { useAuth } from '@/contexts/AuthContext';
 import { ArticleBody } from './ArticleBody';
+
+const NO_REFERENCES = [];
 
 function ProgressInfo({ row }) {
   const { t } = useTranslation('item');
@@ -194,7 +196,7 @@ export const FullTextView = memo(function FullTextView({ itemKey, fulltext, scop
 
         {state === 'done' && (
           <div className="fulltext-scroll">
-            <ArticleBody fulltext={fulltext} references={structure?.references} />
+            <ArticleBody fulltext={fulltext} references={structure?.references ?? NO_REFERENCES} />
           </div>
         )}
       </div>

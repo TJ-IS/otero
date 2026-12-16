@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef } from 'react'
 
+import { prefersLightweightGlass } from '../../engine'
 import type { GlassViewHandle, GlassViewSpec, GlassViewStats } from './runtime'
 
 /**
@@ -16,7 +17,7 @@ export function useGlassCanvas(spec: GlassViewSpec) {
 
   useEffect(() => {
     const canvas = canvasRef.current
-    if (!canvas) return
+    if (!canvas || prefersLightweightGlass()) return
     let disposed = false
     // The renderer loads lazily: it is the control's own chunk, fetched when one is on the page.
     import('./runtime')

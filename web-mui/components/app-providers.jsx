@@ -1,7 +1,7 @@
 'use client';
 
 import dynamic from 'next/dynamic';
-import { toast } from '@ui-sdk/react/toast';
+import { toast } from '@ui-sdk/core/toast';
 import { useEffect, useState } from 'react';
 import { usePathname } from 'next/navigation';
 import { AuthProvider } from '@/contexts/AuthContext';

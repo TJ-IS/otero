@@ -1,7 +1,7 @@
 import { Progress } from '@/components/glass/data';
 import { Action, OptionsMenu } from '@/components/glass/actions';
 import { InlineAction, ToolbarGroup, GlassButtonGroupItem } from '@/components/glass/toolbar';
-import { memo, useCallback, useId, useState } from 'react';
+import { memo, useCallback, useEffect, useId, useState } from 'react';
 import { Link } from '@/lib/router';
 import { useTranslation } from 'react-i18next';
 import { ChevronDown, FileText, ListTree, Maximize2, SquarePen, Quote } from 'lucide-react';
@@ -86,6 +86,13 @@ export const ItemPublicCard = memo(function ItemPublicCard({
   const abstractId = useId();
   const [showAbstract, setShowAbstract] = useState(Boolean(initialAbstractOpen));
   const [sections, setSections] = useState([]);
+  const [settled, setSettled] = useState(false);
+  useEffect(() => {
+    // Let the selected row and header paint. If the user keeps navigating,
+    // unmounting cancels the expensive Markdown work before it starts.
+    const timer = setTimeout(() => setSettled(true), 90);
+    return () => clearTimeout(timer);
+  }, []);
   const collectSections = useCallback((article) => {
     const headings = article?.querySelectorAll('h1[id],h2[id],h3[id],h4[id],h5[id],h6[id]');
     setSections(
@@ -187,7 +194,11 @@ export const ItemPublicCard = memo(function ItemPublicCard({
                 <span>{t('fulltext.plainText')}</span>
               </div>
             )}
-            <ArticleBody fulltext={fulltext} contentRef={collectSections} />
+            {!settled && fulltext.format === 'markdown' ? (
+              <Progress />
+            ) : (
+              <ArticleBody fulltext={fulltext} contentRef={collectSections} />
+            )}
           </section>
           {abstract && !foldAbstract && (
             <section className="article-summary">

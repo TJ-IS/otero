@@ -193,60 +193,24 @@ function hasKatexClass(node) {
   return list.some((c) => String(c).startsWith('katex'));
 }
 
-/**
- * rehype plugin factory. Walks the hast tree and splits text nodes that
- * contain resolved author-year citations into a mix of text nodes and
- * anchor (`<a class="cite-ref" data-ref-ids="...">`) elements. The anchor path
- * is reused (rather than a custom tag) because react-markdown reliably maps it
- * to the overridable `a` component.
- *
- * `index` is the surname:year → [ref] map from buildReferenceIndex(). When it
- * is empty the plugin is a no-op, so callers can pass it unconditionally.
- */
-export function rehypeCitations(index) {
-  return (tree) => {
-    if (!index || index.size === 0) return;
+// Mark candidate text once, while building the syntax tree. The React component
+// resolves it against the reference index when the structure request settles.
+const possibleCitation = new RegExp(PAREN_RE.source);
 
-    const walk = (node, inSkip) => {
-      const children = node.children;
-      if (!children || children.length === 0) return;
-
-      let mutated = false;
-      const next = [];
-      for (const child of children) {
-        if (child.type === 'text' && !inSkip) {
-          const segs = tokenizeCitations(child.value, index);
-          if (segs.length === 1 && segs[0].type === 'text') {
-            next.push(child);
-            continue;
-          }
-          mutated = true;
-          for (const seg of segs) {
-            if (seg.type === 'text') {
-              next.push({ type: 'text', value: seg.value });
-            } else {
-              next.push({
-                type: 'element',
-                tagName: 'a',
-                properties: {
-                  className: ['cite-ref'],
-                  'data-ref-ids': seg.refIds.join(','),
-                },
-                children: [{ type: 'text', value: seg.value }],
-              });
-            }
-          }
-        } else {
-          if (child.type === 'element') {
-            const skipChild = inSkip || SKIP_TAGS.has(child.tagName) || hasKatexClass(child);
-            walk(child, skipChild);
-          }
-          next.push(child);
-        }
+export function rehypeCitations() {
+  function walk(node) {
+    if (SKIP_TAGS.has(node.tagName) || hasKatexClass(node)) return;
+    node.children?.forEach((child, index) => {
+      if (child.type === 'element') walk(child);
+      if (child.type === 'text' && possibleCitation.test(child.value)) {
+        node.children[index] = {
+          type: 'element',
+          tagName: 'otero-citation-text',
+          properties: {},
+          children: [child],
+        };
       }
-      if (mutated) node.children = next;
-    };
-
-    walk(tree, false);
-  };
+    });
+  }
+  return walk;
 }

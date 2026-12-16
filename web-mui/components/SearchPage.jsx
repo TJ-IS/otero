@@ -4,7 +4,7 @@ import { useBrowseReturn } from './browse-history';
 import { ArticleList } from './ArticleList';
 import { Progress, EmptyState, ErrorState } from '@/components/glass/data';
 import { Action, QueryField } from '@/components/glass/actions';
-import { toast } from '@/components/liquid-glass/glass-toast';
+import { toast } from '@ui-sdk/core/toast';
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from '@/lib/router';
 import { useTranslation } from 'react-i18next';
@@ -217,6 +217,7 @@ function SearchResults({ submitted, onSubmit }) {
         <ItemDetail
           key={selectedKey}
           itemKey={selectedKey}
+          previewItem={items.find((item) => item.key === selectedKey)}
           initialAbstractOpen={point?.key === selectedKey && point?.abstractOpen}
           onDeleted={onItemDeleted}
           onChanged={refresh}

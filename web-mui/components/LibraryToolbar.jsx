@@ -1,4 +1,3 @@
-import { overlayGlass } from '@/components/glass/materials';
 import {
   GlassPopover,
   GlassPopoverTrigger,
@@ -7,20 +6,9 @@ import {
 } from './liquid-glass/glass-popover';
 import { PageActions } from './page-actions';
 import { Action, GlassInput, QueryField, OptionsMenu } from '@/components/glass/actions';
-import { GlassSelect } from '@/components/liquid-glass/glass-select';
-import {
-  GlassDialog,
-  GlassDialogContent,
-  GlassDialogClose,
-  GlassDialogTitle,
-  GlassDialogDescription,
-  GlassDialogFooter,
-} from '@/components/liquid-glass/glass-dialog';
-import { GlassTabs } from '@/components/liquid-glass/glass-tabs';
-import { toast } from '@/components/liquid-glass/glass-toast';
-import { GlassSlideToConfirm } from '@/components/liquid-glass/glass-slide-to-confirm';
-import { memo, useCallback, useEffect, useRef, useState } from 'react';
-import { useIsMobile } from '@/hooks/useMediaQuery';
+import { Progress } from './glass/data';
+import { toast } from '@ui-sdk/core/toast';
+import { lazy, memo, Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import { useNavigate } from '@/lib/router';
 import { useTranslation } from 'react-i18next';
 import {
@@ -35,9 +23,16 @@ import {
 } from 'lucide-react';
 import { api } from '@/api/client';
 import { UNFILED, filterTitle } from '@/lib/items';
-import { MineruTaskLog } from './MineruTaskLog';
 import { useAuth } from '../contexts/AuthContext';
 import { useAsync } from '@/hooks/useAsync';
+
+const loadSelect = () => import('./liquid-glass/glass-select');
+const GlassSelect = lazy(loadSelect);
+const GlassTabs = lazy(() => import('./liquid-glass/glass-tabs'));
+const BatchParseDialog = lazy(() => import('./BatchParseDialog'));
+const MineruTaskLog = lazy(() =>
+  import('./MineruTaskLog').then((m) => ({ default: m.MineruTaskLog })),
+);
 
 function displayJournalName(name, t) {
   return name === UNFILED ? t('unfiled', { ns: 'common' }) : name;
@@ -101,6 +96,8 @@ function LibraryFilters({ filter, onFilterChange, locked, journalsVersion }) {
       <GlassPopoverTrigger
         disabled={locked}
         className="filter-trigger"
+        onPointerEnter={loadSelect}
+        onFocus={loadSelect}
         aria-label={t('common:filters')}
         title={t('common:filters')}
       >
@@ -108,81 +105,86 @@ function LibraryFilters({ filter, onFilterChange, locked, journalsVersion }) {
       </GlassPopoverTrigger>
       <GlassPopoverContent className="library-filters" over="edge" align="end" sideOffset={8}>
         <GlassPopoverTitle>{t('common:filters')}</GlassPopoverTitle>
-        <form
-          onSubmit={(event) => {
-            event.preventDefault();
-            if (valid) apply({ journal, year: year ? Number(year) : null, ...resources });
-          }}
-        >
-          <div className="form-field">
-            <span>{t('table.journal')}</span>
-            <JournalPicker
-              locked={locked}
-              filter={{ journal }}
-              onFilterChange={(next) => setJournal(next.journal)}
-              version={journalsVersion}
-            />
-          </div>
-          <div className="form-field">
-            <label htmlFor="library-year">{t('table.year')}</label>
-            <GlassInput
-              id="library-year"
-              size="lg"
-              inputMode="numeric"
-              placeholder="1500 – 2099"
-              maxLength={4}
-              value={year}
-              onValueChange={(value) => {
-                setYear(value);
-                if (value) setResources((r) => ({ ...r, yearStatus: null }));
-              }}
-              aria-invalid={!valid}
-            />
-          </div>
-          {['hasPdf', 'hasFullText', 'yearStatus'].map((field) => {
-            const label = t(`resources.${field}.label`);
-            const choices = field === 'yearStatus' ? ['missing', 'invalid'] : ['1', '0'];
-            return (
-              <div className="form-field" key={field}>
-                <span>{label}</span>
-                <GlassSelect
-                  className="picker"
-                  label={label}
-                  value={resources[field] || ''}
-                  options={[
-                    { value: '', label: t('resources.any') },
-                    ...choices.map((value) => ({ value, label: t(`resources.${field}.${value}`) })),
-                  ]}
-                  onValueChange={(value) => {
-                    setResources((previous) => ({ ...previous, [field]: value || null }));
-                    if (field === 'yearStatus' && value) setYear('');
-                  }}
-                />
-              </div>
-            );
-          })}
-          <div className="dialog-footer">
-            <Action
-              type="button"
-              size="sm"
-              onClick={() =>
-                apply({
-                  journal: null,
-                  year: null,
-                  collection: null,
-                  hasPdf: null,
-                  hasFullText: null,
-                  yearStatus: null,
-                })
-              }
-            >
-              {t('common:reset')}
-            </Action>
-            <Action primary size="sm" type="submit" disabled={!valid || locked}>
-              {t('common:apply')}
-            </Action>
-          </div>
-        </form>
+        <Suspense fallback={<Progress variant="message" />}>
+          <form
+            onSubmit={(event) => {
+              event.preventDefault();
+              if (valid) apply({ journal, year: year ? Number(year) : null, ...resources });
+            }}
+          >
+            <div className="form-field">
+              <span>{t('table.journal')}</span>
+              <JournalPicker
+                locked={locked}
+                filter={{ journal }}
+                onFilterChange={(next) => setJournal(next.journal)}
+                version={journalsVersion}
+              />
+            </div>
+            <div className="form-field">
+              <label htmlFor="library-year">{t('table.year')}</label>
+              <GlassInput
+                id="library-year"
+                size="lg"
+                inputMode="numeric"
+                placeholder="1500 – 2099"
+                maxLength={4}
+                value={year}
+                onValueChange={(value) => {
+                  setYear(value);
+                  if (value) setResources((r) => ({ ...r, yearStatus: null }));
+                }}
+                aria-invalid={!valid}
+              />
+            </div>
+            {['hasPdf', 'hasFullText', 'yearStatus'].map((field) => {
+              const label = t(`resources.${field}.label`);
+              const choices = field === 'yearStatus' ? ['missing', 'invalid'] : ['1', '0'];
+              return (
+                <div className="form-field" key={field}>
+                  <span>{label}</span>
+                  <GlassSelect
+                    className="picker"
+                    label={label}
+                    value={resources[field] || ''}
+                    options={[
+                      { value: '', label: t('resources.any') },
+                      ...choices.map((value) => ({
+                        value,
+                        label: t(`resources.${field}.${value}`),
+                      })),
+                    ]}
+                    onValueChange={(value) => {
+                      setResources((previous) => ({ ...previous, [field]: value || null }));
+                      if (field === 'yearStatus' && value) setYear('');
+                    }}
+                  />
+                </div>
+              );
+            })}
+            <div className="dialog-footer">
+              <Action
+                type="button"
+                size="sm"
+                onClick={() =>
+                  apply({
+                    journal: null,
+                    year: null,
+                    collection: null,
+                    hasPdf: null,
+                    hasFullText: null,
+                    yearStatus: null,
+                  })
+                }
+              >
+                {t('common:reset')}
+              </Action>
+              <Action primary size="sm" type="submit" disabled={!valid || locked}>
+                {t('common:apply')}
+              </Action>
+            </div>
+          </form>
+        </Suspense>
       </GlassPopoverContent>
     </GlassPopover>
   );
@@ -211,8 +213,6 @@ export const LibraryToolbar = memo(function LibraryToolbar({
   const [searchValue, setSearchValue] = useState(filter?.search || '');
   const [composing, setComposing] = useState(false);
   const [logOpen, setLogOpen] = useState(false);
-  const isMobile = useIsMobile();
-  const [submitted, setSubmitted] = useState(false);
   const [confirming, setConfirming] = useState(false);
   const [batchParsing, setBatchParsing] = useState(false);
   const navigate = useNavigate();
@@ -306,26 +306,28 @@ export const LibraryToolbar = memo(function LibraryToolbar({
         </span>
         <div className="library-heading-actions" inert={locked}>
           {canUseTable ? (
-            <GlassTabs
-              value={viewMode}
-              onValueChange={(value) => {
-                if (value) onViewModeChange?.(value);
-              }}
-              options={[
-                {
-                  value: 'list',
-                  'aria-label': t('view.list'),
-                  icon: <ListIcon size={15} aria-hidden />,
-                },
-                {
-                  value: 'table',
-                  'aria-label': t('view.table'),
-                  icon: <Table2 size={15} aria-hidden />,
-                },
-              ]}
-              size="sm"
-              aria-label={t('view.list')}
-            />
+            <Suspense fallback={null}>
+              <GlassTabs
+                value={viewMode}
+                onValueChange={(value) => {
+                  if (value) onViewModeChange?.(value);
+                }}
+                options={[
+                  {
+                    value: 'list',
+                    'aria-label': t('view.list'),
+                    icon: <ListIcon size={15} aria-hidden />,
+                  },
+                  {
+                    value: 'table',
+                    'aria-label': t('view.table'),
+                    icon: <Table2 size={15} aria-hidden />,
+                  },
+                ]}
+                size="sm"
+                aria-label={t('view.list')}
+              />
+            </Suspense>
           ) : null}
           {tools}
           <OptionsMenu
@@ -346,7 +348,6 @@ export const LibraryToolbar = memo(function LibraryToolbar({
                       icon: <Sparkles />,
                       disabled: batchParsing || !total || loading,
                       onSelect: () => {
-                        setSubmitted(false);
                         setConfirming(true);
                       },
                     },
@@ -415,60 +416,21 @@ export const LibraryToolbar = memo(function LibraryToolbar({
             </Action>
           ))}
       </div>
-      {canEdit && (
-        <GlassDialog
-          alert
-          open={confirming}
-          onOpenChange={(next) => {
-            if (!batchParsing) setConfirming(next);
-          }}
-        >
-          <GlassDialogContent {...overlayGlass} className="batch-confirm">
-            <GlassDialogTitle>{t('table.batchParse')}</GlassDialogTitle>
-            <GlassDialogDescription>
-              {t('table.itemCount', { count: total })} · {t('table.batchParseTitle')}
-            </GlassDialogDescription>
-            {isMobile ? (
-              <GlassSlideToConfirm
-                size="sm"
-                key={total}
-                onConfirm={async () => {
-                  await batchParseAll();
-                  setSubmitted(true);
-                }}
-                pendingLabel={t('table.batchPending')}
-                successLabel={t('table.batchDone')}
-                errorLabel={t('table.retrySlide', { count: total })}
-              >
-                {t('table.slide', { count: total })}
-              </GlassSlideToConfirm>
-            ) : null}
-            <GlassDialogFooter>
-              <GlassDialogClose disabled={batchParsing}>
-                {t(submitted ? 'common:close' : 'common:cancel')}
-              </GlassDialogClose>
-              {!isMobile && (
-                <GlassDialogClose
-                  variant="solid"
-                  disabled={batchParsing}
-                  onClick={async (event) => {
-                    event.preventDefault();
-                    try {
-                      await batchParseAll();
-                      setConfirming(false);
-                    } catch {}
-                  }}
-                >
-                  {t('common:confirm')}
-                </GlassDialogClose>
-              )}
-            </GlassDialogFooter>
-          </GlassDialogContent>
-        </GlassDialog>
+      {canEdit && confirming && (
+        <Suspense fallback={null}>
+          <BatchParseDialog
+            total={total}
+            onClose={() => setConfirming(false)}
+            batchParsing={batchParsing}
+            batchParseAll={batchParseAll}
+          />
+        </Suspense>
       )}
-      {canEdit ? (
-        <MineruTaskLog open={logOpen} onOpenChange={setLogOpen} onSelectItem={onSelectItem} />
-      ) : null}
+      {canEdit && logOpen && (
+        <Suspense fallback={null}>
+          <MineruTaskLog open={logOpen} onOpenChange={setLogOpen} onSelectItem={onSelectItem} />
+        </Suspense>
+      )}
     </header>
   );
 });

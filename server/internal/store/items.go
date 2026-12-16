@@ -55,15 +55,16 @@ type ArticlePage struct {
 }
 
 // ITEM_HYDRATE_JOINS from itemRepo.js.
-const hydrateJoins = `
+const hydrateFields = `
        JOIN "itemTypes" it ON it."itemTypeID" = i."itemTypeID"
        LEFT JOIN LATERAL (
          SELECT json_object_agg(f."fieldName", v.value ORDER BY d."fieldID") AS fields
          FROM "itemData" d
          JOIN fields f ON f."fieldID" = d."fieldID"
          JOIN "itemDataValues" v ON v."valueID" = d."valueID"
-         WHERE d."itemID" = i."itemID"
-       ) fields_agg ON true
+         WHERE d."itemID" = i."itemID"`
+
+const hydrateCreators = `
        LEFT JOIN LATERAL (
          SELECT json_agg(json_build_object(
            'id', c."creatorID", 'firstName', c."firstName", 'lastName', c."lastName",
@@ -75,6 +76,15 @@ const hydrateJoins = `
          WHERE ic."itemID" = i."itemID"
        ) creators_agg ON true`
 
+const hydrateJoins = hydrateFields + `
+       ) fields_agg ON true` + hydrateCreators
+
+// Library rows never display abstracts or full-text excerpts. Apply the
+// projection after ranking and pagination, keeping the search index intact.
+const libraryJoins = hydrateFields + `
+           AND f."fieldName" IN ('title', 'date', 'publicationTitle', 'proceedingsTitle')
+       ) fields_agg ON true` + hydrateCreators
+
 // ListItemsOptions mirrors the options Items.list() receives from the open API.
 type ListItemsOptions struct {
 	Filters Filters
@@ -85,6 +95,7 @@ type ListItemsOptions struct {
 	// always leaves IncludeDeleted false and sets TopLevelOnly true.
 	IncludeDeleted bool
 	TopLevelOnly   bool
+	LibraryRows    bool
 	CreatorID      *int
 	Collection     string
 	// SortField/SortDir default to dateModified/desc on the internal API; the
@@ -261,6 +272,7 @@ func (s *Store) listItemsCore(ctx context.Context, opts ListItemsOptions) (*Arti
 	if sortField == "" {
 		sortField = "dateModified"
 	}
+	libraryRows := opts.LibraryRows && sortField == "dateModified"
 
 	// addSlimJoin registers a LEFT JOIN LATERAL on a field value and returns
 	// the alias, so the prepage ORDER BY can reference it.
@@ -360,9 +372,9 @@ func (s *Store) listItemsCore(ctx context.Context, opts ListItemsOptions) (*Arti
 
 	// ts_headline CTE段：仅搜索时生效，参数在 CTE 之后追加。
 	var ftsSelect, headlineJoin string
-	if search != "" {
+	if search != "" && !libraryRows {
 		qIdx := p.add(search)
-		ftsSelect = `
+		ftsSelect = `,
        ft_hit."fulltextSnippet" AS "fulltextSnippet",
        COALESCE(ft_hit."fulltextHit", false) AS "fulltextHit"`
 		headlineJoin = fmt.Sprintf(`
@@ -396,7 +408,10 @@ func (s *Store) listItemsCore(ctx context.Context, opts ListItemsOptions) (*Arti
 		prefix += cte + ", "
 		rankColumns = ", sh.rank AS search_rank"
 		pageRank = ", p.search_rank"
-		ftsSelect = ", " + ftsSelect
+	}
+	hydration := hydrateJoins
+	if libraryRows {
+		hydration = libraryJoins
 	}
 	sql := fmt.Sprintf(`%s page_ids AS MATERIALIZED (
   SELECT i."itemID", COUNT(*) OVER()::int AS _total %s
@@ -408,7 +423,7 @@ func (s *Store) listItemsCore(ctx context.Context, opts ListItemsOptions) (*Arti
  SELECT i.*,it."typeName" AS "itemTypeName",
    COALESCE(fields_agg.fields,'{}'::json) AS fields,
    COALESCE(creators_agg.creators,'[]'::json) AS creators %s
- FROM page_items i %s %s ORDER BY %s`, prefix, rankColumns, searchJoin, scopeJoins, whereSQL, orderSQL, limitParam, offsetParam, pageRank, ftsSelect, hydrateJoins, headlineJoin, prepageOrderSQL)
+ FROM page_items i %s %s ORDER BY %s`, prefix, rankColumns, searchJoin, scopeJoins, whereSQL, orderSQL, limitParam, offsetParam, pageRank, ftsSelect, hydration, headlineJoin, prepageOrderSQL)
 
 	rows, err := s.pool.Query(ctx, sql, p.values...)
 	if err != nil {

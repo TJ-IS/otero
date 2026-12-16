@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useBrowseHistory } from '@/components/browse-history';
 import { useAuth } from '@/contexts/AuthContext';
-import { api } from '@/api/client';
+import { api, clearBrowseCache } from '@/api/client';
 
 /**
  * Infinite-scroll pagination over GET /api/items.
@@ -21,6 +21,7 @@ export function useInfiniteItems({
   sortField = 'dateModified',
   sortDir = 'desc',
   pageSize = 100,
+  libraryRows = false,
   version = 0,
   enabled = true,
   restore,
@@ -55,6 +56,7 @@ export function useInfiniteItems({
     sortField,
     sortDir,
     pageSize,
+    libraryRows,
   ]);
   const initial = enabled && restore?.signature === signature ? restore : null;
   const restoring = useRef(Boolean(initial));
@@ -116,6 +118,8 @@ export function useInfiniteItems({
           yearTo,
           page: pageNum,
           pageSize,
+          libraryRows,
+          reuse: libraryRows && !canEdit,
           sortField,
           sortDir,
           signal: controller.signal,
@@ -152,6 +156,8 @@ export function useInfiniteItems({
       yearFrom,
       yearTo,
       pageSize,
+      libraryRows,
+      canEdit,
       sortField,
       sortDir,
     ],
@@ -193,7 +199,10 @@ export function useInfiniteItems({
     fetchPage(page + 1, { append: true });
   }, [loading, loadingMore, hasMore, page, fetchPage]);
 
-  const refresh = useCallback(() => fetchPage(1, { append: false }), [fetchPage]);
+  const refresh = useCallback(() => {
+    if (libraryRows) clearBrowseCache();
+    return fetchPage(1, { append: false });
+  }, [fetchPage, libraryRows]);
   const retry = failure?.append ? loadMore : refresh;
   return { items, total, loading, loadingMore, error, hasMore, loadMore, refresh, retry };
 }

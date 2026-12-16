@@ -20,7 +20,10 @@ export default async function RootLayout({ children }) {
   const requestHeaders = await headers();
   const locale = normalizeLocale(requestHeaders.get('x-otero-locale'));
 
-  const [catalog, messages] = await Promise.all([serverCatalog(), dictionary(locale)]);
+  const [catalog, messages] = await Promise.all([
+    serverCatalog(),
+    dictionary(locale, requestHeaders.get('x-otero-section')),
+  ]);
   return (
     <html lang={locale} suppressHydrationWarning>
       <head>

@@ -4,7 +4,7 @@ import { useScope } from './scope-provider';
 import { workspaceScroller } from './browse-history';
 import { useAsync } from '@/hooks/useAsync';
 import { DataGrid, Status, TintLayer } from '@/components/glass/data';
-import { toast } from '@ui-sdk/react/toast';
+import { toast } from '@ui-sdk/core/toast';
 import { copyText } from '@/lib/clipboard';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';

@@ -336,6 +336,18 @@ async function browserFixtures(cdp, session) {
       const page = Number(url.searchParams.get('page'));
       result = { items: [records[page - 1]], total: 2, page, totalPages: 2 };
     }
+    if (pathname === '/api/items' && url.searchParams.get('view') === 'library') {
+      const items = result.items.map(({ key, fields, creators, resources }) => {
+        const { title, date, publicationTitle, proceedingsTitle } = fields;
+        return {
+          key,
+          fields: { title, date, publicationTitle, proceedingsTitle },
+          creators,
+          resources,
+        };
+      });
+      result = { ...result, items };
+    }
     if (pathname.endsWith('/export') && url.searchParams.get('format') === 'ris')
       result = 'TY  - JOUR';
     if (request.method === 'POST' && pathname === '/api/fulltext/parse-batch') {
@@ -378,6 +390,16 @@ async function runChecks(cdp, session) {
   });
   await cdp.send('Runtime.enable');
   await cdp.send('Page.enable');
+  await cdp.send('Page.addScriptToEvaluateOnNewDocument', {
+    source: `{
+      window.glContexts = 0;
+      const getContext = HTMLCanvasElement.prototype.getContext;
+      HTMLCanvasElement.prototype.getContext = function(type, ...args) {
+        if (type === 'webgl2') window.glContexts++;
+        return getContext.call(this, type, ...args);
+      };
+    }`,
+  });
   await cdp.send('Emulation.setEmulatedMedia', {
     features: [{ name: 'prefers-reduced-motion', value: 'reduce' }],
   });
@@ -487,8 +509,7 @@ async function runChecks(cdp, session) {
   }
   async function checkSearchField(height) {
     const field = '.browser .query';
-    await waitFor(`${field} > canvas`);
-    if (webgl) await waitFor(`${field}[data-glass-ready] > canvas[width]`);
+    await waitFor(`${field}[data-glass-host] input`);
     const dimensions = await inspect(`(() => {
       const host = ${element(field)};
       const bounds = host.getBoundingClientRect();
@@ -496,7 +517,8 @@ async function runChecks(cdp, session) {
       return {
         height: host.offsetHeight,
         capsule: parseFloat(getComputedStyle(host).borderTopLeftRadius) >= host.offsetHeight / 2,
-        ready: host.hasAttribute('data-glass-ready'),
+        shadow: getComputedStyle(host).boxShadow,
+        canvas: !!host.querySelector(':scope > canvas'),
         gap: filter && Math.round(filter.left - bounds.right),
         aligned: !filter || (filter.height === bounds.height && filter.top === bounds.top),
         font: parseFloat(getComputedStyle(host.querySelector('input')).fontSize)
@@ -504,7 +526,8 @@ async function runChecks(cdp, session) {
     })()`);
     assert.equal(dimensions.height, height);
     assert.ok(dimensions.capsule, 'search should be a capsule');
-    assert.equal(dimensions.ready, webgl);
+    assert.notEqual(dimensions.shadow, 'none');
+    assert.equal(dimensions.canvas, false, 'persistent search field should use CSS');
     if (dimensions.gap != null) assert.equal(dimensions.gap, 8);
     assert.ok(dimensions.aligned, 'align the filter with search');
     if (height === 48) assert.ok(dimensions.font >= 16);
@@ -531,7 +554,7 @@ async function runChecks(cdp, session) {
     assert.deepEqual(
       await inspect(`Array.from(document.querySelectorAll('input, textarea'))
         .filter(field => field.getClientRects().length && !field.closest('[aria-hidden=true]'))
-        .filter(field => !field.closest('[data-glass-host], [data-slot=slider-track]')?.querySelector(':scope > canvas')
+        .filter(field => !field.closest('[data-glass-host], [data-slot=slider-track]')
           || !(field.labels?.length || field.getAttribute('aria-label') || field.getAttribute('aria-labelledby')))
         .map(field => field.id || field.name || field.placeholder || field.type)`),
       [],
@@ -539,10 +562,10 @@ async function runChecks(cdp, session) {
     );
     assert.deepEqual(
       await inspect(`Array.from(document.querySelectorAll('.action, .tool-group, .options-trigger, .navigation [aria-current], .toc-entry[aria-current], .docs-nav [aria-current], .dock, .dock-indicator, .record[data-selected], .state .glass-symbol, .message, .filter-trigger, .scope-switch'))
-        .filter(host => host.getClientRects().length && !host.querySelector(':scope > canvas'))
+        .filter(host => host.getClientRects().length && !host.hasAttribute('data-glass-host'))
         .map(host => host.className)`),
       [],
-      `${name}: missing Liquid Glass layer`,
+      `${name}: missing glass host`,
     );
     await capture(name);
     console.log(`PASS ${name}`);
@@ -718,7 +741,8 @@ async function runChecks(cdp, session) {
     assert.equal(await inspect(`${element('.rail .identity')}.innerHTML.trim()`), 'Otero');
     await checkGlassOverflow();
     await checkSearchField(40);
-    if (webgl) await waitFor('.rail-toggle[data-glass-ready]');
+    assert.equal(await inspect('window.glContexts'), 0, 'library opened a WebGL context on load');
+    if (webgl) await cdp.send('Emulation.setEmulatedMedia', { features: [] });
     await click('.rail-toggle');
     await waitFor('.workspace[data-collapsed=true]');
     await click('.rail-toggle');
@@ -731,14 +755,28 @@ async function runChecks(cdp, session) {
         const style = getComputedStyle(document.activeElement);
         return style.outlineStyle !== 'none' || style.boxShadow !== 'none';
       })()`),
-      'keyboard focus must remain visible after the glass canvas loads',
+      'keyboard focus must remain visible on the filter trigger',
     );
+    if (webgl) await until('window.glContexts === 1', 'warm the popup renderer on focus');
     await click('.filter-trigger');
     await waitFor('.library-filters input');
+    // A morphing popover can draw its first frame directly on the panel.
+    if (webgl) await waitFor('.library-filters:not([data-glass-off]) > canvas[width]');
+    else await waitFor('.library-filters[data-glass-off]');
+    await until(
+      `Number(getComputedStyle(${element('.library-filters [data-glass-list]')}).opacity) > 0.9`,
+      'show filter controls',
+    );
     await inspect(`${element('.library-filters input')}.focus()`);
     await cdp.send('Input.insertText', { text: '2022' });
     await click('.library-filters button[type=submit]');
     await until("location.search.includes('year=2022')", 'filter by year');
+    await gone('.library-filters');
+    await gone('.filter-trigger:is([data-glass-anchor], [data-glass-ready])');
+    if (webgl)
+      await cdp.send('Emulation.setEmulatedMedia', {
+        features: [{ name: 'prefers-reduced-motion', value: 'reduce' }],
+      });
     await click('.active-filters button');
     await until("!location.search.includes('year=')", 'remove year filter');
     const input = '.library-search input';
@@ -860,6 +898,7 @@ async function runChecks(cdp, session) {
     await press('ArrowLeft', 37);
     await waitFor(`${firstTab}[aria-checked=true]`);
     const checkbox = '.tick [role=checkbox]';
+    if (webgl) await cdp.send('Emulation.setEmulatedMedia', { features: [] });
     await visit('/en/admin/reconcile', checkbox);
     await click(checkbox);
     await waitFor(`${checkbox}[aria-checked=true]`);
@@ -892,6 +931,7 @@ async function runChecks(cdp, session) {
     await switchShelf('ais', 11);
     await viewport(390, 844);
     await visit('/en/search', 'html.dark .spotlight input');
+    await waitFor('.preferences[data-editor]');
     await inspect(`${element(spotlight)}.focus()`);
     await cdp.send('Input.insertText', { text: 'MISQ' });
     await waitFor(`${choices}:nth-child(2)`);
@@ -903,7 +943,8 @@ async function runChecks(cdp, session) {
     await checkSearchField(48);
     await click('.filter-trigger');
     await waitFor('.library-filters input');
-    if (webgl) await waitFor('.filter-trigger[data-glass-morphing]');
+    await waitFor('.library-filters[data-glass-off]');
+    assert.equal(await inspect('window.glContexts'), 0, 'mobile filter attempted WebGL');
     for (const feature of [
       { name: 'prefers-contrast', value: 'more' },
       { name: 'prefers-reduced-transparency', value: 'reduce' },
@@ -923,11 +964,7 @@ async function runChecks(cdp, session) {
     }
     await cdp.send('Emulation.setEmulatedMedia', { features: darkFeatures });
     await click('.library-filters [role=combobox]');
-    await waitFor(
-      webgl
-        ? '[data-glass-popup] [role=option]'
-        : '[data-glass-popup][data-glass-off] [role=option]',
-    );
+    await waitFor('[data-glass-popup][data-glass-off] [role=option]');
     for (const selector of ['.library-filters h2', '[role=option]']) {
       assert.ok(
         await inspect(
@@ -981,14 +1018,12 @@ async function runChecks(cdp, session) {
     await inspect(`${element(range)}.focus()`);
     await press('ArrowRight', 39);
     await until(`${element(range)}.value === '11'`, 'keyboard slider change');
-    if (webgl) await waitFor('[data-slot=slider-track] > canvas[width]');
-    else
-      assert.ok(
-        await inspect(
-          `getComputedStyle(${element('[data-slot=slider-thumb]')},'::after').content !== 'none'`,
-        ),
-        'missing slider thumb without WebGL',
-      );
+    assert.ok(
+      await inspect(
+        `getComputedStyle(${element('[data-slot=slider-thumb]')},'::after').content !== 'none'`,
+      ),
+      'missing slider thumb on mobile',
+    );
     await check('app-mobile-graph-filters');
     await cdp.send('Emulation.setEmulatedMedia', {
       features: [{ name: 'prefers-reduced-motion', value: 'reduce' }],
@@ -1057,7 +1092,7 @@ async function runChecks(cdp, session) {
       assert.equal(await inspect(`${element('.item-header h1')}.textContent`), sample.fields.title);
       await check('app-item');
       await click('.chat-launcher');
-      await waitFor('.chat-message[data-role=user] > canvas');
+      await waitFor('.chat-message[data-role=user][data-glass-host] .chat-message-body');
       await waitFor('.chat-input[aria-label="Ask about this paper"]');
       await check('app-item-chat-history');
       const clear = '.chat-header-actions button[title="Clear conversation"]';
@@ -1121,15 +1156,14 @@ async function runChecks(cdp, session) {
       })()`),
       'floating navigation needs space around the glass and four touch targets',
     );
-    if (webgl) await waitFor('.dock[data-glass-ready]');
-    else
-      assert.ok(
-        await inspect(
-          `matchMedia('(prefers-reduced-transparency: reduce), (prefers-contrast: more)').matches ||
-          getComputedStyle(${element('.dock')}).backdropFilter.includes('blur(')`,
-        ),
-        'the navigation needs a CSS blur when WebGL is disabled',
-      );
+    assert.equal(await inspect('window.glContexts'), 0, 'mobile library attempted WebGL');
+    assert.ok(
+      await inspect(
+        `matchMedia('(prefers-reduced-transparency: reduce), (prefers-contrast: more)').matches ||
+        getComputedStyle(${element('.dock')}).backdropFilter.includes('blur(')`,
+      ),
+      'the navigation needs a CSS blur on mobile',
+    );
     await inspect(
       `${element('.library-results')}.scrollTop = ${element('.library-results')}.scrollHeight`,
     );

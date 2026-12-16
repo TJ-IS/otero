@@ -1,7 +1,9 @@
 'use client';
 
 import { useTranslation } from 'react-i18next';
-import { memo } from 'react';
+import { memo, useEffect, useRef } from 'react';
+import { api } from '@/api/client';
+import { useAuth } from '@/contexts/AuthContext';
 import { Link } from '@/lib/router';
 import { itemTitle, yearOf } from '@/lib/items';
 import { highlight, snippetAround } from '@/lib/highlight';
@@ -17,6 +19,15 @@ export const ArticleRow = memo(function ArticleRow({
   showSnippet,
 }) {
   const { t } = useTranslation('item');
+  const { canEdit, ready } = useAuth();
+  const intent = useRef(null);
+  const cancelPrefetch = () => clearTimeout(intent.current);
+  useEffect(() => () => clearTimeout(intent.current), [item.key, selected, canEdit, ready]);
+  function prefetch() {
+    if (!ready || selected || canEdit || navigator.connection?.saveData) return;
+    cancelPrefetch();
+    intent.current = setTimeout(() => api.prefetchItem(item.key), 150);
+  }
   const { fields = {}, creators } = item;
   const title = itemTitle(item, t);
   const journal = fields.publicationTitle || fields.proceedingsTitle;
@@ -36,7 +47,11 @@ export const ArticleRow = memo(function ArticleRow({
             className="record-title"
             aria-pressed={selected}
             title={title}
-            onClick={() => onSelect(item.key)}
+            onMouseEnter={prefetch}
+            onMouseLeave={cancelPrefetch}
+            onFocus={prefetch}
+            onBlur={cancelPrefetch}
+            onClick={() => onSelect(item.key, item)}
           >
             <span>{highlight(title, query)}</span>
           </InlineAction>

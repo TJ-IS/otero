@@ -24,7 +24,7 @@ import {
   GlassPopoverTitle,
   GlassPopoverTrigger,
 } from './liquid-glass/glass-popover';
-import { toast } from '@ui-sdk/react/toast';
+import { toast } from '@ui-sdk/core/toast';
 import { WalletButton } from './WalletButton';
 import { LanguageSwitcher } from './language-switcher';
 import { ThemeMenu } from './theme-menu';

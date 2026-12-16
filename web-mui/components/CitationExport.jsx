@@ -6,10 +6,12 @@ import { api } from '@/api/client';
 import { useAsync } from '@/hooks/useAsync';
 import { copyText } from '@/lib/clipboard';
 import { GlassDialog, GlassDialogTitle } from './liquid-glass/glass-dialog';
-import { GlassTabs } from './liquid-glass/glass-tabs';
-import { toast } from './liquid-glass/glass-toast';
+import { lazy, Suspense } from 'react';
+import { toast } from '@ui-sdk/core/toast';
 import { Action, PanelDialog } from './glass/actions';
 import { ErrorState, Progress } from './glass/data';
+
+const GlassTabs = lazy(() => import('./liquid-glass/glass-tabs'));
 
 function CitationText({ itemKey, format, scope }) {
   const { t } = useTranslation(['item', 'common']);
@@ -60,16 +62,18 @@ export function CitationExport({ itemKey, format, onChange, scope }) {
       <PanelDialog className="max-w-2xl">
         <header className="dialog-heading">
           <GlassDialogTitle>{t('cite')}</GlassDialogTitle>
-          <GlassTabs
-            aria-label={t('cite')}
-            size="sm"
-            value={format || 'bibtex'}
-            onValueChange={onChange}
-            options={[
-              { value: 'bibtex', label: 'BibTeX' },
-              { value: 'ris', label: 'RIS' },
-            ]}
-          />
+          <Suspense fallback={null}>
+            <GlassTabs
+              aria-label={t('cite')}
+              size="sm"
+              value={format || 'bibtex'}
+              onValueChange={onChange}
+              options={[
+                { value: 'bibtex', label: 'BibTeX' },
+                { value: 'ris', label: 'RIS' },
+              ]}
+            />
+          </Suspense>
         </header>
         {format && (
           <CitationText

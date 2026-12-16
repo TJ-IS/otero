@@ -2,7 +2,7 @@
 import { copyText } from '@/lib/clipboard';
 import { Wallet, LogOut, Copy } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
-import { toast } from '@ui-sdk/react/toast';
+import { toast } from '@ui-sdk/core/toast';
 import { Action, OptionsMenu } from './glass/buttons';
 import { useAuth } from '@/contexts/AuthContext';
 

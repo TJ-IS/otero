@@ -50,6 +50,7 @@ export function middleware(request) {
 
   const requestHeaders = new Headers(request.headers);
   requestHeaders.set('x-otero-locale', locale);
+  requestHeaders.set('x-otero-section', pathname.split('/')[2] || '');
   const preferred = request.cookies.get(SCOPE_COOKIE)?.value || DEFAULT_SCOPE;
   const requested = request.nextUrl.searchParams.get('scope') || preferred;
   requestHeaders.set(

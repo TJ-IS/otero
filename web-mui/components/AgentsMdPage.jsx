@@ -3,7 +3,7 @@ import dynamic from 'next/dynamic';
 import { GlassTabs } from './liquid-glass/glass-tabs';
 import { Action } from '@/components/glass/actions';
 import { Progress, ErrorState } from '@/components/glass/data';
-import { toast } from '@ui-sdk/react/toast';
+import { toast } from '@ui-sdk/core/toast';
 import { copyText } from '@/lib/clipboard';
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';

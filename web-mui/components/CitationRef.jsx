@@ -3,7 +3,6 @@ import { GlassCard } from '@/components/liquid-glass/glass-card';
 import { memo, useCallback, useId, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
-import { useMediaQuery } from '@/hooks/useMediaQuery';
 
 // An in-text author-year citation (e.g. "Samuelson 2001") that resolves to one
 // or more entries in the reference list. Hovering / focusing shows a floating
@@ -35,13 +34,16 @@ export function scrollToReference(refId, reduceMotion) {
   return true;
 }
 
-export const CitationRef = memo(function CitationRef({ refs, children, onNavigate }) {
+function CitationHint() {
   const { t } = useTranslation('item');
+  return <p className="citation-hint">{t('page.citeJump')}</p>;
+}
+
+export const CitationRef = memo(function CitationRef({ refs, children, onNavigate }) {
   const [open, setOpen] = useState(false);
   const [coords, setCoords] = useState({ top: 0, left: 0, placeAbove: false });
   const triggerRef = useRef(null);
   const closeTimer = useRef(null);
-  const reduceMotion = useMediaQuery('(prefers-reduced-motion: reduce)');
   const cardId = useId();
 
   const place = useCallback(() => {
@@ -91,9 +93,9 @@ export const CitationRef = memo(function CitationRef({ refs, children, onNavigat
         onNavigate(refs[0].id);
         return;
       }
-      scrollToReference(refs[0].id, reduceMotion);
+      scrollToReference(refs[0].id, window.matchMedia('(prefers-reduced-motion: reduce)').matches);
     },
-    [refs, reduceMotion, onNavigate],
+    [refs, onNavigate],
   );
 
   // Defensive: if nothing resolved, render the text untouched (no link/card).
@@ -117,6 +119,7 @@ export const CitationRef = memo(function CitationRef({ refs, children, onNavigat
       {open &&
         createPortal(
           <GlassCard
+            overlay
             {...overlayGlass}
             id={cardId}
             role="tooltip"
@@ -140,7 +143,7 @@ export const CitationRef = memo(function CitationRef({ refs, children, onNavigat
                 <p>{r.text}</p>
               </div>
             ))}
-            <p className="citation-hint">{t('page.citeJump')}</p>
+            <CitationHint />
           </GlassCard>,
           document.body,
         )}

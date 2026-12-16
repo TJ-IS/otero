@@ -5,10 +5,21 @@ let currentScope = 'ais';
 let requestKey;
 let controller = new AbortController();
 
+// A short-lived, in-memory cache for browsing. Replacing the map also isolates
+// requests still finishing under an old scope, account or collection version.
+let recentReads = new Map();
+let prefetch = null;
+
+export function clearBrowseCache() {
+  recentReads = new Map();
+  prefetch = null;
+}
+
 export function setRequestScope(code, key) {
   if (requestKey === key) return;
   requestKey = key;
   currentScope = code;
+  clearBrowseCache();
   controller.abort();
   controller = new AbortController();
 }
@@ -22,6 +33,7 @@ function scopedRequest(path, scope) {
 let authToken = null;
 
 export function setAuthToken(token) {
+  if (authToken !== token) clearBrowseCache();
   authToken = token;
 }
 
@@ -48,6 +60,9 @@ async function req(path, opts = {}) {
     request.signal = request.signal ? AbortSignal.any([request.signal, timeout]) : timeout;
   }
   const res = await fetch(path, { ...request, headers });
+  if (res.ok && request.method && /^\/api\/(items|collections|fulltext)(?:[/?]|$)/.test(path)) {
+    clearBrowseCache();
+  }
   if (captureTime) captureTime(res.headers.get('X-Stats-Generated-At'));
   if (!res.ok) {
     let detail;
@@ -62,6 +77,32 @@ async function req(path, opts = {}) {
   const ct = res.headers.get('content-type') || '';
   if (ct.includes('application/json')) return res.json();
   return res.text();
+}
+
+async function readForBrowsing(path, options) {
+  const cache = recentReads;
+  const key = scopedRequest(path, options.scope ?? currentScope);
+  const cached = cache.get(key);
+  if (cached?.expires > Date.now()) return cached.value;
+  if (prefetch?.key === key) {
+    try {
+      return await prefetch.promise;
+    } catch (error) {
+      // A failed speculative read should not prevent the explicit selection.
+      if (cache !== recentReads) throw error;
+      options.signal?.throwIfAborted();
+    }
+  }
+
+  const value = await req(path, options);
+  // Polling must see every transition, including a new extraction after a failure.
+  if (options.signal?.aborted || !value || typeof value !== 'object') return value;
+  if ('state' in value && (value.state !== 'done' || value.errMsg)) return value;
+  if ((value.markdown?.length || 0) + (value.plainText?.length || 0) > 1_000_000) return value;
+  cache.delete(key);
+  cache.set(key, { expires: Date.now() + 30_000, value });
+  if (cache.size > 16) cache.delete(cache.keys().next().value);
+  return value;
 }
 
 export const api = {
@@ -97,9 +138,12 @@ export const api = {
     pageSize = 100,
     sortField = 'dateModified',
     sortDir = 'desc',
+    libraryRows = false,
+    reuse = false,
     signal,
   } = {}) {
     const qs = new URLSearchParams({ resources: '1' });
+    if (libraryRows) qs.set('view', 'library');
     for (const [field, value] of Object.entries({ hasPdf, hasFullText, yearStatus }))
       if (value != null && value !== '') qs.set(field, String(value));
     if (type) qs.set('type', type);
@@ -115,7 +159,8 @@ export const api = {
     qs.set('pageSize', String(pageSize));
     qs.set('sortField', sortField);
     qs.set('sortDir', sortDir);
-    return req(`/api/items?${qs.toString()}`, { signal });
+    const read = reuse && page === 1 ? readForBrowsing : req;
+    return read(`/api/items?${qs.toString()}`, { signal });
   },
   listItemKeys({
     type,
@@ -146,8 +191,23 @@ export const api = {
   fetchItemExport(key, format = 'bibtex', options) {
     return req(`/api/items/${key}/export?format=${format}`, options);
   },
-  getItem(key, options) {
-    return req(`/api/items/${encodeURIComponent(key)}?resources=1`, options);
+  getItem(key, { reuse = false, ...options } = {}) {
+    const read = reuse ? readForBrowsing : req;
+    return read(`/api/items/${encodeURIComponent(key)}?resources=1`, options);
+  },
+  prefetchItem(key) {
+    if (prefetch) return;
+    const path = `/api/items/${encodeURIComponent(key)}?resources=1`;
+    const pending = {
+      key: scopedRequest(path, currentScope),
+      promise: readForBrowsing(path, { priority: 'low' }),
+    };
+    prefetch = pending;
+    pending.promise
+      .catch(() => null)
+      .finally(() => {
+        if (prefetch === pending) prefetch = null;
+      });
   },
   getItemAttachments(key, options) {
     return req(`/api/items/${key}/attachments`, options).then((r) => r.attachments);
@@ -251,8 +311,9 @@ export const api = {
     const qs = force ? '?force=true' : '';
     return req(`/api/items/${key}/fulltext/parse${qs}`, { scope, method: 'POST' });
   },
-  getFulltext(key, options) {
-    return req(`/api/items/${key}/fulltext?compact=1`, options);
+  getFulltext(key, { reuse = false, ...options } = {}) {
+    const read = reuse ? readForBrowsing : req;
+    return read(`/api/items/${key}/fulltext?compact=1`, options);
   },
   getFulltextStructure(key, options) {
     return req(`/api/items/${key}/fulltext/structure`, options);

@@ -302,19 +302,6 @@ export const ChatPanel = memo(function ChatPanel({ itemKey, open, setOpen }) {
 
   return (
     <>
-      <Action
-        type="button"
-        compact
-        onClick={() => setOpen(!open)}
-        className="chat-launcher"
-        aria-label={t('chat.title')}
-        title={t('chat.title')}
-        aria-expanded={open}
-        aria-controls="item-assistant-panel"
-      >
-        <Sparkles className="size-4" />
-      </Action>
-
       {isMobile ? (
         <GlassDialog open={open} onOpenChange={setOpen}>
           <GlassDialogContent {...overlayGlass} className="chat-sheet">
@@ -325,6 +312,7 @@ export const ChatPanel = memo(function ChatPanel({ itemKey, open, setOpen }) {
       ) : panelPresent ? (
         <BodyPortal>
           <GlassCard
+            overlay
             {...overlayGlass}
             className="chat-panel"
             role="region"

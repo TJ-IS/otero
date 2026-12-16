@@ -94,6 +94,36 @@ func TestScopeQueries(t *testing.T) {
 					t.Fatalf("missing or out-of-scope resource info on %s", item.Key)
 				}
 			}
+			for _, search := range []string{"", "Parity"} {
+				query := opts
+				query.Search = search
+				full, err := db.ListInternalItems(ctx, query)
+				check(err)
+				query.LibraryRows = true
+				compact, err := db.ListInternalItems(ctx, query)
+				check(err)
+				if compact.Total != full.Total || len(compact.Items) != len(full.Items) {
+					t.Fatalf("library projection changed result count for %q", search)
+				}
+				for i, row := range compact.Items {
+					original := full.Items[i]
+					if row.Key != original.Key || row.SearchMatch != nil || row.Resources == nil ||
+						*row.Resources != *original.Resources || !slices.Equal(row.Creators, original.Creators) {
+						t.Fatalf("wrong library row for %q at position %d", search, i)
+					}
+					for _, field := range []string{"title", "date", "publicationTitle", "proceedingsTitle"} {
+						got, present := row.Fields.Get(field)
+						want, exists := original.Fields.Get(field)
+						if got != want || present != exists {
+							t.Fatalf("library row %s changed %s", row.Key, field)
+						}
+						row.Fields.Delete(field)
+					}
+					if row.Fields.Len() != 0 {
+						t.Fatalf("unexpected fields in library row: %v", row.Fields.Keys())
+					}
+				}
+			}
 			counts := overview.ResourceCounts
 			if counts.Both+counts.PDFOnly != overview.WithPdf || counts.Both+counts.FullTextOnly != overview.WithMarkdown ||
 				counts.Both+counts.PDFOnly+counts.FullTextOnly+counts.Neither != count {

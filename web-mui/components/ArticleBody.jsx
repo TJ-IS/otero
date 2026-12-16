@@ -1,11 +1,8 @@
-import { lazy, memo, Suspense } from 'react';
+import { memo, useDeferredValue } from 'react';
 import { useTranslation } from 'react-i18next';
+import { useAsync } from '@/hooks/useAsync';
 import { Action } from './glass/actions';
 import { Progress } from './glass/data';
-
-const FulltextMarkdown = lazy(() =>
-  import('./FulltextMarkdown').then((module) => ({ default: module.FulltextMarkdown })),
-);
 
 function splitLongLine(line) {
   if (line.length < 1000) return [line];
@@ -37,27 +34,36 @@ const PlainText = memo(function PlainText({ text }) {
 export function ArticleBody({ fulltext, contentRef, references, onCiteJump }) {
   const { t } = useTranslation(['item', 'common']);
   const { data, format, loading, error, refresh, state, active } = fulltext;
-  if (format === 'markdown') {
+  // Resolve the module before mounting the parser. A Suspense retry during
+  // figure loading can otherwise parse the same long article twice.
+  const renderer = useAsync(
+    () => import('./FulltextMarkdown').then((module) => module.FulltextMarkdown),
+    [],
+    { enabled: format === 'markdown' },
+  );
+  // Let React yield between parsing the document and mounting its nodes.
+  const FulltextMarkdown = useDeferredValue(renderer.data);
+  if (format === 'markdown' && FulltextMarkdown) {
     return (
-      <Suspense fallback={<Progress label={t('fulltext.loadingMd')} />}>
-        <FulltextMarkdown
-          contentRef={contentRef}
-          markdown={data.markdown}
-          imagesBaseUrl={data.imagesBaseUrl}
-          resourceScope={fulltext.scope}
-          references={references}
-          onCiteJump={onCiteJump}
-        />
-      </Suspense>
+      <FulltextMarkdown
+        contentRef={contentRef}
+        markdown={data.markdown}
+        imagesBaseUrl={data.imagesBaseUrl}
+        resourceScope={fulltext.scope}
+        references={references}
+        onCiteJump={onCiteJump}
+      />
     );
   }
   if (format === 'plainText') return <PlainText text={data.plainText} />;
-  if (loading && !data) return <Progress label={t('fulltext.loadingMd')} />;
-  if (error) {
+  if ((format === 'markdown' && !renderer.error) || (loading && !data)) {
+    return <Progress label={t('fulltext.loadingMd')} />;
+  }
+  if (error || renderer.error) {
     return (
       <div className="article-text-status" role="alert">
         {t('fulltext.loadFailed')}
-        <Action size="sm" onClick={refresh} disabled={loading}>
+        <Action size="sm" onClick={renderer.error ? renderer.refresh : refresh} disabled={loading}>
           {t('common:retry')}
         </Action>
       </div>

@@ -14,19 +14,29 @@ export const serverCatalog = cache(async () => {
     journals: JOURNAL_META,
   };
   const homepages = new Map(JOURNAL_META.map((j) => [j.name, j.homepage]));
+  // Reuse identical objects so React can encode repeated journals across
+  // overlapping scopes by reference, preserving edition-specific metadata.
+  const journals = new Map();
+  function journalInfo(journal) {
+    const key = JSON.stringify(journal);
+    if (!journals.has(key)) {
+      journals.set(key, {
+        ...journal,
+        homepage: journal.homepage || homepages.get(journal.name),
+        abbr:
+          journal.abbr ||
+          journal.name
+            .split(' ')
+            .map((part) => part[0])
+            .join('')
+            .slice(0, 6),
+      });
+    }
+    return journals.get(key);
+  }
   return (result?.scopes || [legacy]).map((scope) => ({
     ...scope,
-    journals: scope.journals.map((j) => ({
-      ...j,
-      homepage: j.homepage || homepages.get(j.name),
-      abbr:
-        j.abbr ||
-        j.name
-          .split(' ')
-          .map((part) => part[0])
-          .join('')
-          .slice(0, 6),
-    })),
+    journals: scope.journals.map(journalInfo),
   }));
 });
 

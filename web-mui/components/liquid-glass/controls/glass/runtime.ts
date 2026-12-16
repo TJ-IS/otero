@@ -381,7 +381,7 @@ function setVec3(u: Vec3, hex: string) {
 
 async function createRuntime() {
   const glCanvas = document.createElement('canvas')
-  const context = glCanvas.getContext('webgl2', { alpha: true, premultipliedAlpha: true, antialias: false, depth: false, stencil: false })
+  const context = glCanvas.getContext('webgl2', { failIfMajorPerformanceCaveat: true, alpha: true, premultipliedAlpha: true, antialias: false, depth: false, stencil: false })
   if (!context) throw new Error('WebGL2 is not available')
   const gl = context
   let glW = 0

@@ -9,23 +9,27 @@ import {
   GlassDialogDescription,
   GlassDialogFooter,
 } from '@/components/liquid-glass/glass-dialog';
-import { toast } from '@/components/liquid-glass/glass-toast';
-import { useState, useCallback, useRef, useEffect, useMemo } from 'react';
+import { toast } from '@ui-sdk/core/toast';
+import { lazy, Suspense, useState, useCallback, useRef, useEffect, useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useSearchParams } from '@/lib/router';
-import { api } from '@/api/client';
+import { api, clearBrowseCache } from '@/api/client';
 import { usePageMeta } from '@/hooks/usePageMeta';
 import { websiteJsonLd } from '@/lib/seo';
-import { ItemTable } from '@/components/ItemTable';
+import { Progress } from './glass/data';
 import { LibraryList } from '@/components/LibraryList';
 import { ItemDetail } from '@/components/ItemDetail';
 import { LibraryToolbar } from '@/components/LibraryToolbar';
-import { LibraryWorkbench } from '@/components/LibraryWorkbench';
 import { ArticleInspector } from '@/components/ArticleInspector';
 import { useAuth } from '@/contexts/AuthContext';
 import { useBrowseReturn } from './browse-history';
 import { useScope } from './scope-provider';
 import { useIsMobile } from '@/hooks/useMediaQuery';
+
+const ItemTable = lazy(() => import('./ItemTable').then((m) => ({ default: m.ItemTable })));
+const LibraryWorkbench = lazy(() =>
+  import('./LibraryWorkbench').then((m) => ({ default: m.LibraryWorkbench })),
+);
 
 function parseYearParam(value) {
   if (value == null || value === '') return null;
@@ -40,7 +44,7 @@ export function LibraryView() {
   const { canEdit } = useAuth();
   const { scope } = useScope();
   const isMobile = useIsMobile();
-  const [searchParams, setSearchParams] = useSearchParams();
+  const [searchParams] = useSearchParams();
   const point = useBrowseReturn();
   const [viewMode, setViewMode] = useState(point?.table ? 'table' : 'list');
 
@@ -76,6 +80,7 @@ export function LibraryView() {
   const requestedItemKey = /^[a-z0-9]{8}$/i.test(initialItemKey || '') ? initialItemKey : null;
   const previousItem = useRef(requestedItemKey);
   const [selectedKey, setSelectedKey] = useState(requestedItemKey);
+  const [previewItem, setPreviewItem] = useState(null);
   const [itemsVersion, setItemsVersion] = useState(0);
   const [journalsVersion, setJournalsVersion] = useState(0);
   const shouldPreview = useRef(!requestedItemKey);
@@ -105,7 +110,10 @@ export function LibraryView() {
     } catch {}
   }, []);
 
-  const refreshItems = useCallback(() => setItemsVersion((version) => version + 1), []);
+  const refreshItems = useCallback(() => {
+    clearBrowseCache();
+    setItemsVersion((version) => version + 1);
+  }, []);
   const refreshSidebar = useCallback(() => setJournalsVersion((version) => version + 1), []);
 
   useEffect(() => {
@@ -133,11 +141,16 @@ export function LibraryView() {
           else nextParams.delete(field);
         }
       }
-      if (nextParams.toString() !== searchParams.toString()) setSearchParams(nextParams);
+      // Filters only drive the client list. A route navigation would request a
+      // fresh copy of the page before the list can start its own request.
+      nextParams.set('scope', scope.code);
+      const url = new URL(window.location.href);
+      url.search = nextParams.toString();
+      if (url.href !== window.location.href) window.history.replaceState(null, '', url);
       setSelectedKey(null);
       setDetailOpen(false);
     },
-    [filter, searchParams, setSearchParams, detailDirty, t],
+    [filter, searchParams, scope.code, detailDirty, t],
   );
 
   const onSearch = useCallback(
@@ -145,10 +158,11 @@ export function LibraryView() {
     [onFilterChange],
   );
 
-  const selectItem = useCallback((key) => {
+  const selectItem = useCallback((key, item) => {
     previousItem.current = key;
     shouldPreview.current = false;
     setSelectedKey(key);
+    setPreviewItem(item);
     setDetailOpen(Boolean(key));
     const url = new URL(window.location.href);
     if (key) url.searchParams.set('item', key);
@@ -200,13 +214,13 @@ export function LibraryView() {
   }, [refreshItems, refreshSidebar, selectItem, trackDraft, t]);
 
   const onSelect = useCallback(
-    (key) => {
+    (key, item) => {
       if (key === selectedKey) return;
       if (detailDirty) {
         setConfirmSwitchTarget(key);
         return;
       }
-      selectItem(key);
+      selectItem(key, item);
     },
     [selectedKey, detailDirty, selectItem],
   );
@@ -219,12 +233,13 @@ export function LibraryView() {
     }
   }, [confirmSwitchTarget, selectItem, trackDraft]);
 
-  const reportResults = useCallback(({ total, loading, firstKey }) => {
+  const reportResults = useCallback(({ total, loading, firstKey, firstItem }) => {
     setTableStatus({ total, loading });
     if (!loading && firstKey && shouldPreview.current) {
       shouldPreview.current = false;
       if (window.matchMedia('(min-width: 768px)').matches) {
         setSelectedKey(firstKey);
+        setPreviewItem(firstItem);
         setDetailOpen(true);
       }
     }
@@ -267,23 +282,29 @@ export function LibraryView() {
           onViewModeChange={changeView}
           canUseTable={canUseTable}
           tools={
-            <LibraryWorkbench
-              onImport={() => fileInputRef.current?.click()}
-              onItemCreated={(item) => onImported({ parent: item })}
-            />
+            canEdit && (
+              <Suspense fallback={null}>
+                <LibraryWorkbench
+                  onImport={() => fileInputRef.current?.click()}
+                  onItemCreated={(item) => onImported({ parent: item })}
+                />
+              </Suspense>
+            )
           }
         />
 
         <div className="library-results" id="library-items">
           {effectiveView === 'table' ? (
-            <ItemTable
-              filter={filter}
-              version={itemsVersion}
-              restore={point?.results}
-              selectedKey={selectedKey}
-              onSelect={onSelect}
-              onStatusChange={reportResults}
-            />
+            <Suspense fallback={<Progress />}>
+              <ItemTable
+                filter={filter}
+                version={itemsVersion}
+                restore={point?.results}
+                selectedKey={selectedKey}
+                onSelect={onSelect}
+                onStatusChange={reportResults}
+              />
+            </Suspense>
           ) : (
             <LibraryList
               point={point}
@@ -314,6 +335,7 @@ export function LibraryView() {
         <ItemDetail
           key={selectedKey}
           itemKey={selectedKey}
+          previewItem={previewItem?.key === selectedKey ? previewItem : null}
           initialAbstractOpen={point?.key === selectedKey && point?.abstractOpen}
           onDeleted={onItemDeleted}
           onChanged={refreshItems}

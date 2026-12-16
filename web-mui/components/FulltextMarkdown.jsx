@@ -1,7 +1,7 @@
 import { InlineAction } from '@/components/glass/toolbar';
 import { Progress } from '@/components/glass/data';
 import { ArticleImage, ImageLightbox } from './ArticleImage';
-import { lazy, memo, Suspense, useMemo, useState } from 'react';
+import { createContext, lazy, memo, Suspense, useContext, useMemo, useState } from 'react';
 import { useScope } from './scope-provider';
 import { useTranslation } from 'react-i18next';
 import ReactMarkdown from 'react-markdown';
@@ -9,7 +9,7 @@ import remarkGfm from 'remark-gfm';
 import rehypeRaw from 'rehype-raw';
 import DOMPurify from 'dompurify';
 import { headingId } from '@/lib/fulltext';
-import { buildReferenceIndex, rehypeCitations } from '@/lib/citations';
+import { buildReferenceIndex, rehypeCitations, tokenizeCitations } from '@/lib/citations';
 import { CitationRef } from './CitationRef';
 
 // KaTeX CSS — imported once for this view. Next.js bundles it.
@@ -18,6 +18,25 @@ import 'katex/dist/katex.min.css';
 const MathMarkdown = lazy(() =>
   import('./MathMarkdown').then((module) => ({ default: module.MathMarkdown })),
 );
+
+const CitationContext = createContext(null);
+
+function CitationText({ children }) {
+  const { index, byId, onCiteJump } = useContext(CitationContext);
+  if (!index.size || typeof children !== 'string') return children;
+  return tokenizeCitations(children, index).map((part, position) => {
+    if (part.type === 'text') return part.value;
+    return (
+      <CitationRef
+        key={position}
+        refs={part.refIds.map((id) => byId.get(id))}
+        onNavigate={onCiteJump}
+      >
+        {part.value}
+      </CitationRef>
+    );
+  });
+}
 
 function containsMath(markdown) {
   return /\$\$|\$[^$\n]+\$|\\\(|\\\[/.test(markdown);
@@ -31,6 +50,26 @@ function MarkdownHeading({ node, children, ...props }) {
     </Heading>
   );
 }
+
+// A late reference index, a new ref callback or opening the lightbox must
+// not send the entire article back through remark, rehype and KaTeX.
+const MarkdownContent = memo(function MarkdownContent({ markdown, components, withCitations }) {
+  const plugins = withCitations ? [rehypeCitations] : [];
+  if (containsMath(markdown)) {
+    return (
+      <MathMarkdown markdown={markdown} components={components} extraRehypePlugins={plugins} />
+    );
+  }
+  return (
+    <ReactMarkdown
+      remarkPlugins={[remarkGfm]}
+      rehypePlugins={[rehypeRaw, ...plugins]}
+      components={components}
+    >
+      {markdown}
+    </ReactMarkdown>
+  );
+});
 
 export const FulltextMarkdown = memo(function FulltextMarkdown({
   markdown,
@@ -56,10 +95,14 @@ export const FulltextMarkdown = memo(function FulltextMarkdown({
       }),
     [markdown],
   );
-  const hasMath = useMemo(() => containsMath(safeMarkdown), [safeMarkdown]);
-  const refIndex = useMemo(() => buildReferenceIndex(references), [references]);
-  const refById = useMemo(() => new Map((references || []).map((r) => [r.id, r])), [references]);
-  const extraRehypePlugins = useMemo(() => [[rehypeCitations, refIndex]], [refIndex]);
+  const citations = useMemo(
+    () => ({
+      index: buildReferenceIndex(references),
+      byId: new Map((references || []).map((r) => [r.id, r])),
+      onCiteJump,
+    }),
+    [references, onCiteJump],
+  );
 
   const mdComponents = useMemo(
     () => ({
@@ -92,34 +135,19 @@ export const FulltextMarkdown = memo(function FulltextMarkdown({
           </span>
         );
       },
-      a: ({ href, children, node: _node, className: linkClass, ...rest }) => {
-        const refIds = rest['data-ref-ids'];
-        if (refIds) {
-          const refs = String(refIds)
-            .split(',')
-            .map((id) => refById.get(id))
-            .filter(Boolean);
-          if (refs.length) {
-            return (
-              <CitationRef refs={refs} onNavigate={onCiteJump}>
-                {children}
-              </CitationRef>
-            );
-          }
-        }
-        return (
-          <a href={href} target="_blank" rel="noreferrer" className={linkClass} {...rest}>
-            {children}
-          </a>
-        );
-      },
+      'otero-citation-text': CitationText,
+      a: ({ href, children, node: _node, ...rest }) => (
+        <a href={href} target="_blank" rel="noreferrer" {...rest}>
+          {children}
+        </a>
+      ),
       table: ({ children, ...rest }) => (
         <div className="markdown-table">
           <table {...rest}>{children}</table>
         </div>
       ),
     }),
-    [imagesBaseUrl, onCiteJump, refById, scope.code, resourceScope],
+    [imagesBaseUrl, scope.code, resourceScope],
   );
 
   return (
@@ -129,21 +157,13 @@ export const FulltextMarkdown = memo(function FulltextMarkdown({
           ref={contentRef}
           className={`fulltext-prose min-w-0 max-w-full overflow-x-hidden ${className}`.trim()}
         >
-          {hasMath ? (
-            <MathMarkdown
+          <CitationContext.Provider value={citations}>
+            <MarkdownContent
               markdown={safeMarkdown}
               components={mdComponents}
-              extraRehypePlugins={extraRehypePlugins}
+              withCitations={references != null}
             />
-          ) : (
-            <ReactMarkdown
-              remarkPlugins={[remarkGfm]}
-              rehypePlugins={[rehypeRaw, ...extraRehypePlugins]}
-              components={mdComponents}
-            >
-              {safeMarkdown}
-            </ReactMarkdown>
-          )}
+          </CitationContext.Provider>
         </article>
       </Suspense>
       <ImageLightbox

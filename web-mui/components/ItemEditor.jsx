@@ -1,0 +1,977 @@
+import { overlayGlass } from '@/components/glass/materials';
+import { InlineAction, ToolbarGroup, GlassButtonGroupItem } from '@/components/glass/toolbar';
+import { Status, Progress, EmptyState, Notice } from '@/components/glass/data';
+import { Action, OptionsMenu, NoteField, GlassInput } from '@/components/glass/actions';
+import { GlassSelect } from '@/components/liquid-glass/glass-select';
+import {
+  GlassDialog,
+  GlassDialogContent,
+  GlassDialogClose,
+  GlassDialogTitle,
+  GlassDialogDescription,
+  GlassDialogFooter,
+} from '@/components/liquid-glass/glass-dialog';
+import { GlassTabs } from '@/components/liquid-glass/glass-tabs';
+import { toast } from '@ui-sdk/core/toast';
+import { memo, Suspense, lazy, useEffect, useState, useId } from 'react';
+import { useScope } from './scope-provider';
+import { Link } from '@/lib/router';
+import { usePageActions } from './page-actions';
+import { useTranslation } from 'react-i18next';
+import {
+  Ellipsis,
+  Trash2,
+  FileText,
+  Plus,
+  X,
+  ExternalLink,
+  BookOpen,
+  ChevronUp,
+  ChevronDown,
+  Sparkles,
+  Loader2,
+  Wand2,
+  Braces,
+  Globe,
+} from 'lucide-react';
+import { api } from '@/api/client';
+import { isPdfAttachment, ITEM_TYPES, itemTitle, UNFILED } from '@/lib/items';
+import { useAuth } from '@/contexts/AuthContext';
+
+const CalibratePanel = lazy(() =>
+  import('./CalibratePanel').then((m) => ({ default: m.CalibratePanel })),
+);
+const CrossrefPanel = lazy(() =>
+  import('./CrossrefPanel').then((m) => ({ default: m.CrossrefPanel })),
+);
+const FullTextView = lazy(() =>
+  import('./FullTextView').then((m) => ({ default: m.FullTextView })),
+);
+
+// Field definitions by type. The union of all sections for each type MUST
+// match the DB schema (src/db/seed.js ITEM_TYPES[].fields) so that every
+// field the AI calibration can touch is editable here. Fields that don't fit
+// a semantic section go into "other".
+const FIELDS_BY_TYPE = {
+  journalArticle: {
+    basic: ['title', 'date', 'shortTitle'],
+    publication: ['publicationTitle', 'volume', 'issue', 'pages'],
+    identifiers: ['DOI', 'ISSN', 'url'],
+    abstract: ['abstractNote'],
+    other: ['language', 'rights', 'libraryCatalog', 'archive', 'archiveLocation', 'extra'],
+  },
+  preprint: {
+    basic: ['title', 'date'],
+    publication: ['repository'],
+    identifiers: ['DOI', 'arXivID', 'url'],
+    abstract: ['abstractNote'],
+    other: ['language', 'rights', 'extra'],
+  },
+  book: {
+    basic: ['title', 'date', 'edition', 'shortTitle'],
+    publication: ['publisher', 'place', 'series', 'seriesNumber', 'volume', 'numPages'],
+    identifiers: ['ISBN', 'url'],
+    abstract: ['abstractNote'],
+    other: ['language', 'rights', 'callNumber', 'libraryCatalog', 'extra'],
+  },
+  bookSection: {
+    basic: ['title', 'date', 'bookTitle', 'edition', 'shortTitle'],
+    publication: ['publisher', 'place', 'series', 'seriesNumber', 'volume', 'pages'],
+    identifiers: ['ISBN', 'url'],
+    abstract: ['abstractNote'],
+    other: ['language', 'rights', 'extra'],
+  },
+  conferencePaper: {
+    basic: ['title', 'date', 'conferenceName', 'shortTitle'],
+    publication: ['proceedingsTitle', 'place', 'publisher', 'pages'],
+    identifiers: ['DOI', 'ISBN', 'url'],
+    abstract: ['abstractNote'],
+    other: ['language', 'rights', 'extra'],
+  },
+  thesis: {
+    basic: ['title', 'date', 'thesisType', 'shortTitle'],
+    publication: ['university', 'place', 'numPages'],
+    identifiers: ['url'],
+    abstract: ['abstractNote'],
+    other: ['language', 'rights', 'extra'],
+  },
+  report: {
+    basic: ['title', 'date', 'reportType', 'reportNumber', 'shortTitle'],
+    publication: ['publisher', 'place', 'series', 'pages'],
+    identifiers: ['url'],
+    abstract: ['abstractNote'],
+    other: ['language', 'rights', 'extra'],
+  },
+  document: {
+    basic: ['title', 'date'],
+    publication: ['publisher', 'numPages', 'pages'],
+    identifiers: ['DOI', 'ISBN', 'url'],
+    abstract: ['abstractNote'],
+    other: ['language', 'rights', 'extra'],
+  },
+};
+
+const CREATOR_TYPES = ['author', 'editor', 'translator', 'contributor'];
+
+// Fields that should span the full row in the two-column grid (long content).
+const FULL_WIDTH_FIELDS = new Set([
+  'title',
+  'abstractNote',
+  'extra',
+  'url',
+  'publicationTitle',
+  'bookTitle',
+  'conferenceName',
+  'proceedingsTitle',
+  'publisher',
+  'university',
+  'repository',
+  'place',
+  'series',
+]);
+
+// Derive an external jump URL for identifier fields (DOI / url). Returns null
+// for fields that have no meaningful external target.
+function fieldHref(name, value) {
+  const v = (value || '').trim();
+  if (!v) return null;
+  if (name === 'DOI') return `https://doi.org/${v}`;
+  if (name === 'url' && /^https?:\/\//i.test(v)) return v;
+  return null;
+}
+
+function MetadataInput({ href, linkLabel, ...props }) {
+  return (
+    <GlassInput
+      clearable={false}
+      className="editor-input"
+      size="lg"
+      end={
+        href && (
+          <a href={href} target="_blank" rel="noreferrer" aria-label={linkLabel} title={linkLabel}>
+            <ExternalLink size={16} />
+          </a>
+        )
+      }
+      {...props}
+    />
+  );
+}
+
+const Field = memo(function Field({ name, value, onChange, multiline, readOnly }) {
+  const { t } = useTranslation('item');
+  const id = useId();
+  return (
+    <div className={FULL_WIDTH_FIELDS.has(name) ? 'col-span-2' : ''}>
+      <label htmlFor={id}>{t(`field.${name}`, { defaultValue: name })}</label>
+      <div className="field-control">
+        {multiline ? (
+          <NoteField
+            id={id}
+            value={value || ''}
+            onChange={(e) => onChange(e.target.value)}
+            readOnly={readOnly}
+          />
+        ) : (
+          <MetadataInput
+            id={id}
+            href={fieldHref(name, value)}
+            linkLabel={t('detail.jump')}
+            value={value || ''}
+            onValueChange={onChange}
+            readOnly={readOnly}
+          />
+        )}
+      </div>
+    </div>
+  );
+});
+
+const Section = memo(function Section({ title, action, children }) {
+  return (
+    <section className="editor-section">
+      <div className="editor-section-heading">
+        <h3 className="editor-section-title">{title}</h3>
+        {action}
+      </div>
+      {children}
+    </section>
+  );
+});
+
+export default function ItemEditor({
+  item,
+  scope,
+  attachments,
+  activePdfKey,
+  setActivePdfKey,
+  openSignedPdf,
+  openExport,
+  fulltext,
+  refresh,
+  onPreview,
+  onDeleted,
+  onChanged,
+  onDirtyChange,
+}) {
+  const itemKey = item.key;
+  const { t } = useTranslation(['item', 'common']);
+  const { canEdit } = useAuth();
+  const { journals } = useScope();
+  const doiId = useId();
+  const { setDirty: setPageDirty } = usePageActions();
+  const [saving, setSaving] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+  const [draft, setDraft] = useState(null);
+  const [creatorsDraft, setCreatorsDraft] = useState([]);
+  const [dirty, setDirty] = useState(false);
+  const [tab, setTab] = useState('detail');
+  const [deleteOpen, setDeleteOpen] = useState(false);
+  const [parseBusy, setParseBusy] = useState(false);
+  const [calibrateOpen, setCalibrateOpen] = useState(false);
+  const [calibrateLoading, setCalibrateLoading] = useState(false);
+  const [calibrateResult, setCalibrateResult] = useState(null);
+  const [calibrateError, setCalibrateError] = useState(null);
+  const [crossrefOpen, setCrossrefOpen] = useState(false);
+  const [crossrefLoading, setCrossrefLoading] = useState(false);
+  const [crossrefResult, setCrossrefResult] = useState(null);
+  const [crossrefError, setCrossrefError] = useState(null);
+  const [signedPdfUrl, setSignedPdfUrl] = useState(null);
+
+  useEffect(() => {
+    if (!item) return;
+    setDraft({ fields: { ...item.fields }, itemType: item.itemType });
+    setCreatorsDraft(item.creators || []);
+    setDirty(false);
+    setTab('detail');
+  }, [item]);
+
+  useEffect(() => {
+    onDirtyChange?.(canEdit ? dirty : false);
+  }, [dirty, canEdit, onDirtyChange]);
+
+  useEffect(() => {
+    if (!dirty || !canEdit) return;
+    setPageDirty(true);
+    const handler = (e) => {
+      e.preventDefault();
+      e.returnValue = '';
+    };
+    window.addEventListener('beforeunload', handler);
+    return () => {
+      setPageDirty(false);
+      window.removeEventListener('beforeunload', handler);
+    };
+  }, [dirty, canEdit, setPageDirty]);
+
+  const pdfAttachments = (attachments || []).filter(isPdfAttachment);
+
+  useEffect(() => {
+    if (tab !== 'pdf' || !activePdfKey || !itemKey || !canEdit) {
+      setSignedPdfUrl(null);
+      return undefined;
+    }
+    const controller = new AbortController();
+    setSignedPdfUrl(null);
+    api
+      .getItemPdfUrl(itemKey, { scope, attachment: activePdfKey, signal: controller.signal })
+      .then((result) => {
+        if (!controller.signal.aborted) setSignedPdfUrl(result.absoluteUrl || result.url || null);
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) setSignedPdfUrl(null);
+      });
+    return () => {
+      controller.abort();
+    };
+  }, [tab, activePdfKey, itemKey, canEdit, scope]);
+
+  if (!draft) return <Progress />;
+
+  const setField = (name, value) => {
+    if (!canEdit) return;
+    setDraft((d) => ({ ...d, fields: { ...d.fields, [name]: value } }));
+    setDirty(true);
+  };
+  const setItemType = (value) => {
+    if (!canEdit) return;
+    setDraft((d) => ({ ...d, itemType: value }));
+    setDirty(true);
+  };
+  const setCreator = (idx, patch) => {
+    if (!canEdit) return;
+    setCreatorsDraft((list) => list.map((c, i) => (i === idx ? { ...c, ...patch } : c)));
+    setDirty(true);
+  };
+  const addCreator = () => {
+    if (!canEdit) return;
+    setCreatorsDraft((list) => [
+      ...list,
+      { firstName: '', lastName: '', creatorType: 'author', fieldMode: 0 },
+    ]);
+    setDirty(true);
+  };
+  const removeCreator = (idx) => {
+    if (!canEdit) return;
+    setCreatorsDraft((list) => list.filter((_, i) => i !== idx));
+    setDirty(true);
+  };
+  const moveCreator = (idx, dir) => {
+    if (!canEdit) return;
+    const newIdx = idx + dir;
+    if (newIdx < 0 || newIdx >= creatorsDraft.length) return;
+    const arr = [...creatorsDraft];
+    [arr[idx], arr[newIdx]] = [arr[newIdx], arr[idx]];
+    setCreatorsDraft(arr);
+    setDirty(true);
+  };
+
+  const save = async () => {
+    if (!canEdit || saving || deleting || !dirty) return;
+    setSaving(true);
+    try {
+      const fieldsPayload = {};
+      for (const [k, v] of Object.entries(draft.fields)) {
+        if (v === '' || v == null) fieldsPayload[k] = null;
+        else fieldsPayload[k] = v;
+      }
+      await api.updateItem(
+        item.key,
+        {
+          itemType: draft.itemType,
+          fields: fieldsPayload,
+          creators: creatorsDraft.map((c, i) => ({ ...c, orderIndex: i })),
+        },
+        scope,
+      );
+      toast.success(t('detail.saved'));
+      setDirty(false);
+      refresh();
+      onChanged();
+    } catch (err) {
+      toast.error(t('detail.saveFailed', { message: err.message }));
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const revert = () => {
+    if (!item || !canEdit) return;
+    setDraft({ fields: { ...item.fields }, itemType: item.itemType });
+    setCreatorsDraft(item.creators || []);
+    setDirty(false);
+    toast.info(t('detail.reverted'));
+  };
+
+  const del = async () => {
+    if (!canEdit || saving || deleting) return;
+    setDeleting(true);
+    try {
+      await api.deleteItem(item.key, false, scope);
+      onDeleted();
+    } catch (err) {
+      toast.error(t('detail.deleteFailed', { message: err.message }));
+    } finally {
+      setDeleting(false);
+    }
+  };
+
+  const fields = FIELDS_BY_TYPE[draft.itemType] || FIELDS_BY_TYPE.document;
+  const doiMissing = draft.itemType === 'journalArticle' && !draft.fields?.DOI?.trim();
+  const journalTitles = new Set(journals.map((j) => j.name));
+  // Preserve imported aliases until the editor explicitly selects a different title.
+  if (draft.fields.publicationTitle) journalTitles.add(draft.fields.publicationTitle);
+  journalTitles.add(UNFILED);
+
+  const openPreview = (attKey) => {
+    setActivePdfKey(attKey);
+    setTab('pdf');
+  };
+
+  const { state: fulltextState, active: fulltextActive, refresh: refreshFulltext } = fulltext;
+  const triggerParse = async () => {
+    if (!canEdit || parseBusy || fulltextActive) return;
+    setParseBusy(true);
+    const force = fulltextState === 'done' || fulltextState === 'failed';
+    try {
+      await api.parseFulltext(itemKey, { force, scope });
+      toast.success(t('fulltext.submitted'));
+      setTab('fulltext');
+      refreshFulltext();
+    } catch (err) {
+      toast.error(t('fulltext.submitFailed', { message: err.message }));
+    } finally {
+      setParseBusy(false);
+    }
+  };
+
+  const triggerCalibrate = async () => {
+    if (!canEdit || calibrateLoading) return;
+    if (fulltextState !== 'done') {
+      toast.warning(t('detail.parseBeforeCalibrate'));
+      setTab('fulltext');
+      return;
+    }
+    setCalibrateOpen(true);
+    setCalibrateLoading(true);
+    setCalibrateError(null);
+    setCalibrateResult(null);
+    try {
+      const res = await api.calibrateItem(itemKey, scope);
+      setCalibrateResult(res);
+    } catch (err) {
+      setCalibrateError(err.message);
+    } finally {
+      setCalibrateLoading(false);
+    }
+  };
+
+  const applyCalibration = ({ fields, creators }) => {
+    if (!draft || !canEdit) return;
+    const newFields = { ...draft.fields };
+    let fieldCount = 0;
+    for (const [k, v] of Object.entries(fields)) {
+      newFields[k] = v === '' ? null : v;
+      fieldCount++;
+    }
+    setDraft({ ...draft, fields: newFields });
+    // Merge accepted creators into the existing creatorsDraft by orderIndex.
+    if (creators && creators.length > 0) {
+      const merged = [...creatorsDraft];
+      for (const c of creators) {
+        const idx = typeof c.orderIndex === 'number' ? c.orderIndex : -1;
+        if (idx >= 0 && idx < merged.length) {
+          merged[idx] = { ...merged[idx], ...c };
+        } else {
+          merged.push(c);
+        }
+      }
+      setCreatorsDraft(merged);
+    }
+    setDirty(true);
+    setCalibrateOpen(false);
+    setTab('detail');
+    const parts = [t('detail.fieldCount', { count: fieldCount })];
+    if (creators?.length) parts.push(t('detail.creatorCount', { count: creators.length }));
+    toast.success(t('detail.appliedDraft', { parts: parts.join('，') }));
+  };
+
+  const triggerCrossref = async () => {
+    if (!canEdit || crossrefLoading) return;
+    const doi = (draft?.fields?.DOI || '').trim();
+    if (!doi) {
+      toast.warning(t('detail.fillDoiFirst'));
+      return;
+    }
+    setCrossrefOpen(true);
+    setCrossrefLoading(true);
+    setCrossrefError(null);
+    setCrossrefResult(null);
+    try {
+      // Compare against the current draft (may include unsaved DOI/fields).
+      const res = await api.enrichFromCrossref(itemKey, {
+        scope,
+        doi,
+        fields: draft.fields,
+        creators: creatorsDraft,
+        itemType: draft.itemType,
+      });
+      setCrossrefResult(res);
+    } catch (err) {
+      setCrossrefError(err.message);
+    } finally {
+      setCrossrefLoading(false);
+    }
+  };
+
+  const applyCrossref = ({ fields, creators, itemType }) => {
+    if (!draft || !canEdit) return;
+    const newFields = { ...draft.fields };
+    let fieldCount = 0;
+    for (const [k, v] of Object.entries(fields || {})) {
+      newFields[k] = v === '' ? null : v;
+      fieldCount++;
+    }
+    setDraft({ fields: newFields, itemType: itemType || draft.itemType });
+    if (creators) {
+      setCreatorsDraft(creators);
+    }
+    setDirty(true);
+    setCrossrefOpen(false);
+    setTab('detail');
+    const parts = [];
+    if (fieldCount) parts.push(t('detail.fieldCount', { count: fieldCount }));
+    if (creators) parts.push(t('detail.creatorCount', { count: creators.length }));
+    if (itemType) parts.push(t('detail.typePart'));
+    toast.success(t('detail.appliedDraft', { parts: parts.join('，') || t('detail.noChanges') }));
+  };
+
+  const parseTitle = fulltextActive
+    ? t('fulltext.titleActive')
+    : fulltextState === 'done'
+      ? t('fulltext.titleReparse')
+      : fulltextState === 'failed'
+        ? t('fulltext.reparse')
+        : t('fulltext.titleParse');
+
+  return (
+    <div className="flex h-full flex-col" inert={saving || deleting} aria-busy={saving || deleting}>
+      {/* Dirty indicator bar */}
+      {canEdit && dirty && (
+        <Notice tone="warning" className="editor-dirty">
+          {t('common:unsavedChanges')}
+        </Notice>
+      )}
+
+      {/* Header with actions */}
+      <div className="editor-header">
+        <div className="editor-heading">
+          <div className="editor-title" title={itemTitle(item, t)}>
+            {itemTitle(item, t)}
+          </div>
+          <div className="editor-subtitle">
+            {t(`item:type.${item.itemType}`, { defaultValue: item.itemType }) || item.itemType}
+          </div>
+        </div>
+        <div className="editor-actions">
+          <ToolbarGroup aria-label={t('common:preview')} size="sm">
+            <GlassButtonGroupItem disabled={dirty} onClick={onPreview}>
+              {t('common:preview')}
+            </GlassButtonGroupItem>
+            {!dirty && (
+              <GlassButtonGroupItem
+                asChild
+                className="tool-icon"
+                aria-label={t('detail.openDedicated')}
+                title={t('detail.openDedicated')}
+              >
+                <Link to={`/items/${itemKey}${scope ? `?scope=${scope}` : ''}`}>
+                  <BookOpen />
+                </Link>
+              </GlassButtonGroupItem>
+            )}
+          </ToolbarGroup>
+
+          <OptionsMenu
+            label={t('common:moreActions')}
+            icon={<Ellipsis size={17} />}
+            items={[
+              ...(pdfAttachments.length
+                ? [
+                    {
+                      label: parseTitle,
+                      icon: <Sparkles />,
+                      disabled: parseBusy || fulltextActive,
+                      onSelect: triggerParse,
+                    },
+                    {
+                      label: t(
+                        fulltextState === 'done'
+                          ? 'fulltext.titleCalibrate'
+                          : 'fulltext.titleCalibrateNeed',
+                      ),
+                      icon: <Wand2 />,
+                      disabled: calibrateLoading || fulltextState !== 'done',
+                      onSelect: triggerCalibrate,
+                    },
+                  ]
+                : []),
+              'separator',
+              {
+                label: t('common:cite'),
+                icon: <Braces />,
+                onSelect: () => openExport('bibtex'),
+              },
+              'separator',
+              {
+                label: t('common:delete'),
+                icon: <Trash2 />,
+                destructive: true,
+                onSelect: () => setDeleteOpen(true),
+              },
+            ]}
+          />
+          {dirty && (
+            <Action compact size="sm" onClick={revert} title={t('common:cancel')}>
+              <X />
+            </Action>
+          )}
+          <Action primary size="sm" onClick={save} disabled={!dirty || deleting} loading={saving}>
+            {t('common:save')}
+          </Action>
+        </div>
+      </div>
+
+      <div className="switcher tab">
+        <div className="segments">
+          <GlassTabs
+            aria-label={t('detail.tabDetail')}
+            value={tab}
+            onValueChange={setTab}
+            options={[
+              { value: 'detail', label: t('detail.tabDetail') },
+              ...(pdfAttachments.length || fulltextState === 'done' || fulltextActive
+                ? [{ value: 'fulltext', label: t('detail.tabFulltext') }]
+                : []),
+              ...(pdfAttachments.length ? [{ value: 'pdf', label: t('detail.tabPdf') }] : []),
+            ]}
+          />
+        </div>
+
+        {tab === 'detail' && (
+          <section className="editor-tab-content">
+            <div className="h-full">
+              <div className="editor-form">
+                {/* Basic info */}
+                <Section title={t('detail.basic')}>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-3 gap-y-2">
+                    <div className="col-span-2">
+                      <label>{t('detail.type')}</label>
+                      <GlassSelect
+                        className="picker"
+                        label={t('detail.type')}
+                        options={ITEM_TYPES.map((type) => ({
+                          value: type,
+                          label: t(`item:type.${type}`, { defaultValue: type }) || type,
+                        }))}
+                        value={draft.itemType}
+                        onValueChange={setItemType}
+                        disabled={!canEdit}
+                      />
+                    </div>
+                    {fields.basic?.map((name) => (
+                      <Field
+                        key={name}
+                        name={name}
+                        value={draft.fields[name]}
+                        onChange={(v) => setField(name, v)}
+                        readOnly={!canEdit}
+                      />
+                    ))}
+                  </div>
+                </Section>
+
+                {fields.publication && fields.publication.length > 0 && (
+                  <Section title={t('detail.publication')}>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-3 gap-y-2">
+                      {fields.publication.map((name) =>
+                        name === 'publicationTitle' ? (
+                          <div key={name} className="col-span-2">
+                            <label>{t('detail.journal')}</label>
+                            <GlassSelect
+                              className="picker"
+                              label={t('detail.journal')}
+                              options={[...journalTitles].map((journal) => ({
+                                value: journal,
+                                label: journal === UNFILED ? t('common:unfiled') : journal,
+                              }))}
+                              value={draft.fields.publicationTitle || ''}
+                              onValueChange={(v) => setField('publicationTitle', v)}
+                              disabled={!canEdit}
+                              placeholder={t('detail.selectJournal')}
+                            />
+                            {doiMissing && (
+                              <p className="field-note field-note--warning">
+                                {t('detail.doiMissing')}
+                              </p>
+                            )}
+                          </div>
+                        ) : (
+                          <Field
+                            key={name}
+                            name={name}
+                            value={draft.fields[name]}
+                            onChange={(v) => setField(name, v)}
+                            readOnly={!canEdit}
+                          />
+                        ),
+                      )}
+                    </div>
+                  </Section>
+                )}
+
+                {fields.identifiers && fields.identifiers.length > 0 && (
+                  <Section title={t('detail.identifiers')}>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-3 gap-y-2">
+                      {fields.identifiers.map((name) =>
+                        name === 'DOI' ? (
+                          <div key={name} className="col-span-2">
+                            <label htmlFor={doiId}>
+                              {t(`field.${name}`, { defaultValue: name })}
+                            </label>
+                            <div className="doi-row">
+                              <MetadataInput
+                                id={doiId}
+                                href={fieldHref('DOI', draft.fields.DOI)}
+                                linkLabel={t('detail.jumpDoi')}
+                                value={draft.fields.DOI || ''}
+                                onValueChange={(nextValue) => setField('DOI', nextValue)}
+                                readOnly={!canEdit}
+                              />
+                              {canEdit && (
+                                <Action
+                                  size="lg"
+                                  className="doi-lookup"
+                                  onClick={triggerCrossref}
+                                  disabled={crossrefLoading || !(draft.fields.DOI || '').trim()}
+                                  title={t('crossref.resolveTitle')}
+                                >
+                                  {crossrefLoading ? (
+                                    <Loader2 className="size-3.5 animate-spin" />
+                                  ) : (
+                                    <Globe className="size-3.5" />
+                                  )}
+                                  <span>CrossRef</span>
+                                </Action>
+                              )}
+                            </div>
+                          </div>
+                        ) : (
+                          <Field
+                            key={name}
+                            name={name}
+                            value={draft.fields[name]}
+                            onChange={(v) => setField(name, v)}
+                            readOnly={!canEdit}
+                          />
+                        ),
+                      )}
+                    </div>
+                  </Section>
+                )}
+
+                {fields.abstract && fields.abstract.includes('abstractNote') && (
+                  <Section title={t('detail.abstract')}>
+                    <Field
+                      name="abstractNote"
+                      value={draft.fields.abstractNote}
+                      onChange={(v) => setField('abstractNote', v)}
+                      multiline
+                      readOnly={!canEdit}
+                    />
+                  </Section>
+                )}
+
+                {/* Creators */}
+                <Section
+                  title={t('detail.authors')}
+                  action={
+                    canEdit ? (
+                      <Action size="sm" onClick={addCreator}>
+                        <Plus className="size-3.5" /> {t('detail.addAuthor')}
+                      </Action>
+                    ) : null
+                  }
+                >
+                  <div className="space-y-2">
+                    {creatorsDraft.map((c, idx) => (
+                      <div key={idx} className="creator-row">
+                        <div className="grid min-w-0 flex-1 grid-cols-2 gap-2">
+                          <MetadataInput
+                            placeholder={t('detail.lastName')}
+                            aria-label={`${t('calibrate.authorN', { n: idx + 1 })} · ${t('detail.lastName')}`}
+                            value={c.lastName || ''}
+                            onValueChange={(nextValue) =>
+                              setCreator(idx, { lastName: nextValue, fieldMode: 0 })
+                            }
+                            readOnly={!canEdit}
+                          />
+                          <MetadataInput
+                            placeholder={t('detail.firstName')}
+                            aria-label={`${t('calibrate.authorN', { n: idx + 1 })} · ${t('detail.firstName')}`}
+                            value={c.firstName || ''}
+                            onValueChange={(nextValue) =>
+                              setCreator(idx, { firstName: nextValue, fieldMode: 0 })
+                            }
+                            readOnly={!canEdit}
+                          />
+                          <div className="col-span-2">
+                            <GlassSelect
+                              className="picker"
+                              label={t('detail.authors')}
+                              options={CREATOR_TYPES.map((role) => ({ value: role, label: role }))}
+                              value={c.creatorType || 'author'}
+                              onValueChange={(v) => setCreator(idx, { creatorType: v })}
+                              disabled={!canEdit}
+                            />
+                          </div>
+                        </div>
+                        <ToolbarGroup
+                          orientation="vertical"
+                          size="sm"
+                          className="creator-tools"
+                          aria-label={t('calibrate.authorN', { n: idx + 1 })}
+                        >
+                          <GlassButtonGroupItem
+                            onClick={() => moveCreator(idx, -1)}
+                            disabled={idx === 0 || !canEdit}
+                            className="tool-icon"
+                            aria-label={t('detail.moveUp')}
+                            title={t('detail.moveUp')}
+                          >
+                            <ChevronUp className="size-3" />
+                          </GlassButtonGroupItem>
+                          <GlassButtonGroupItem
+                            onClick={() => moveCreator(idx, 1)}
+                            disabled={idx === creatorsDraft.length - 1 || !canEdit}
+                            className="tool-icon"
+                            aria-label={t('detail.moveDown')}
+                            title={t('detail.moveDown')}
+                          >
+                            <ChevronDown className="size-3" />
+                          </GlassButtonGroupItem>
+                          <GlassButtonGroupItem
+                            onClick={() => removeCreator(idx)}
+                            disabled={!canEdit}
+                            className="tool-icon"
+                            aria-label={t('common:delete')}
+                            title={t('common:delete')}
+                          >
+                            <X className="size-3" />
+                          </GlassButtonGroupItem>
+                        </ToolbarGroup>
+                      </div>
+                    ))}
+                    {creatorsDraft.length === 0 && <Notice>{t('detail.noAuthors')}</Notice>}
+                  </div>
+                </Section>
+
+                {fields.other && fields.other.length > 0 && (
+                  <Section title={t('detail.other')}>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-3 gap-y-2">
+                      {fields.other.map((name) => (
+                        <Field
+                          key={name}
+                          name={name}
+                          value={draft.fields[name]}
+                          onChange={(v) => setField(name, v)}
+                          multiline={name === 'extra'}
+                          readOnly={!canEdit}
+                        />
+                      ))}
+                    </div>
+                  </Section>
+                )}
+
+                {/* Attachments */}
+                <Section title={t('detail.attachments')}>
+                  <div className="attachment-list">
+                    {(attachments || []).map((a) => {
+                      const isPdf = isPdfAttachment(a);
+                      const filename = a.path ? a.path.split('/').pop() : a.key;
+                      return (
+                        <InlineAction
+                          key={a.key}
+                          onClick={() => (isPdf ? openPreview(a.key) : undefined)}
+                          disabled={!isPdf}
+                          className="attachment-row"
+                          title={filename}
+                        >
+                          <FileText className="size-4 shrink-0" />
+                          <span className="attachment-name">{filename}</span>
+                          <Status variant="secondary">{a.contentType || 'file'}</Status>
+                          {isPdf && <ExternalLink className="size-3" />}
+                        </InlineAction>
+                      );
+                    })}
+                    {(attachments || []).length === 0 && (
+                      <Notice>{t('detail.noAttachments')}</Notice>
+                    )}
+                  </div>
+                </Section>
+              </div>
+            </div>
+          </section>
+        )}
+
+        {pdfAttachments.length > 0 && tab === 'pdf' && (
+          <section className="pdf-tab">
+            <div className="pdf-layout">
+              <div className="pdf-toolbar">
+                <label>PDF</label>
+                <GlassSelect
+                  className="picker"
+                  label={'PDF'}
+                  options={pdfAttachments.map((pdf) => ({
+                    value: pdf.key,
+                    label: pdf.path?.split('/').pop() || pdf.key,
+                  }))}
+                  value={activePdfKey || ''}
+                  onValueChange={setActivePdfKey}
+                />
+                {activePdfKey ? (
+                  <Action size="lg" onClick={openSignedPdf} className="pdf-new-window">
+                    <ExternalLink className="size-3" /> {t('detail.newWindow')}
+                  </Action>
+                ) : null}
+              </div>
+              {signedPdfUrl ? (
+                <iframe
+                  key={signedPdfUrl}
+                  src={signedPdfUrl}
+                  title="PDF preview"
+                  className="pdf-frame"
+                />
+              ) : (
+                <EmptyState icon={FileText} title={t('detail.noPdfPreview')} />
+              )}
+            </div>
+          </section>
+        )}
+
+        {tab === 'fulltext' && (
+          <section className="fulltext-tab">
+            <Suspense fallback={<Progress variant="message" className="flex-1" />}>
+              <FullTextView
+                hasPdf={pdfAttachments.length > 0}
+                scope={scope}
+                itemKey={item.key}
+                fulltext={fulltext}
+              />
+            </Suspense>
+          </section>
+        )}
+      </div>
+
+      <GlassDialog alert open={canEdit && deleteOpen} onOpenChange={setDeleteOpen}>
+        <GlassDialogContent {...overlayGlass}>
+          <header>
+            <GlassDialogTitle>{t('detail.deleteTitle')}</GlassDialogTitle>
+            <GlassDialogDescription>{t('detail.deleteDesc')}</GlassDialogDescription>
+          </header>
+          <GlassDialogFooter>
+            <GlassDialogClose>{t('common:cancel')}</GlassDialogClose>
+            <GlassDialogClose variant="destructive" disabled={deleting || saving} onClick={del}>
+              {t('common:delete')}
+            </GlassDialogClose>
+          </GlassDialogFooter>
+        </GlassDialogContent>
+      </GlassDialog>
+
+      {calibrateOpen && (
+        <Suspense fallback={<Progress />}>
+          <CalibratePanel
+            open={canEdit && calibrateOpen}
+            onOpenChange={setCalibrateOpen}
+            result={calibrateResult}
+            loading={calibrateLoading}
+            error={calibrateError}
+            onApply={applyCalibration}
+          />
+        </Suspense>
+      )}
+      {crossrefOpen && (
+        <Suspense fallback={<Progress />}>
+          <CrossrefPanel
+            open={canEdit && crossrefOpen}
+            onOpenChange={setCrossrefOpen}
+            result={crossrefResult}
+            loading={crossrefLoading}
+            error={crossrefError}
+            onApply={applyCrossref}
+          />
+        </Suspense>
+      )}
+    </div>
+  );
+}

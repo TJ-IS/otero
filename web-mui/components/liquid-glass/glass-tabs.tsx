@@ -16,9 +16,9 @@
 // change `highlightClassName` to recolour the lens. COPY VERBATIM. MIT.
 
 import { SegmentedControl, SegmentedControlItem } from '@ui-sdk/react/segmented-control'
-import type { ReactNode } from 'react'
+import { useState, type ReactNode } from 'react'
 
-import { GlassLens } from './glass-lens'
+import { getGlassRenderer } from './engine'
 
 export type GlassTabOption<T extends string> = { value: T; label: ReactNode; icon?: ReactNode; 'aria-label'?: string }
 
@@ -61,6 +61,7 @@ export function GlassTabs<T extends string>({
   className = '',
   ...aria
 }: GlassTabsProps<T>) {
+  const [GlassLens] = useState(() => getGlassRenderer()?.GlassLens)
   const vertical = orientation === 'vertical'
   const corners = /(^|\s)!?rounded-/.test(className) ? '' : vertical ? stacked[size] : 'rounded-full'
   return (
@@ -75,7 +76,7 @@ export function GlassTabs<T extends string>({
       data-glass-host=""
       className={`relative isolate inline-flex ${vertical ? 'flex-col items-stretch' : 'items-center'} gap-1 ${corners} bg-black/[0.05] p-1 dark:bg-white/[0.08] ${className}`}
     >
-      <GlassLens value={value} orientation={orientation} />
+      {GlassLens && <GlassLens value={value} orientation={orientation} />}
       {options.map((o) => {
         const selected = o.value === value
         return (
