@@ -8,9 +8,9 @@ import (
 const testSecret = "local-test-secret-not-for-production"
 
 // Token produced by jose's SignJWT in Node with the same secret, payload
-// {address, canEdit:true, role:"admin"}, HS256, 7d expiry. The Go verifier must
-// accept it so existing browser sessions survive the migration.
-const joseToken = "eyJhbGciOiJIUzI1NiJ9.eyJhZGRyZXNzIjoiMHhmMzlGZDZlNTFhYWQ4OEY2RjRjZTZhQjg4MjcyNzljZmZGYjkyMjY2IiwiY2FuRWRpdCI6dHJ1ZSwicm9sZSI6ImFkbWluIiwiaWF0IjoxNzk2ODM5NzU0LCJleHAiOjE3OTc0NDQ1NTR9.ePplHEOYBRaEeJ4SRTdbw8zNSkPxHqAJLNF5VCnNpHo"
+// {address, canEdit:true, role:"admin"}, HS256. The fixture expires in 2100
+// so the interoperability check outlives a normal seven-day session.
+const joseToken = "eyJhbGciOiJIUzI1NiJ9.eyJhZGRyZXNzIjoiMHhmMzlGZDZlNTFhYWQ4OEY2RjRjZTZhQjg4MjcyNzljZmZGYjkyMjY2IiwiY2FuRWRpdCI6dHJ1ZSwicm9sZSI6ImFkbWluIiwiaWF0IjoxNzk2ODM5NzU0LCJleHAiOjQxMDI0NDQ4MDB9.akIdpTSWiVQBR673fYW96TWxwtxtcYln7VcytiqkSbI"
 
 func TestVerifyTokenFromJose(t *testing.T) {
 	ts := NewTokenService(testSecret, 7*24*3600)
