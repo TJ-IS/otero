@@ -1,6 +1,5 @@
 'use client';
 
-import Image from 'next/image';
 import { useTranslation } from 'react-i18next';
 import { PanelDialog } from './glass/actions';
 import { GlassDialog, GlassDialogTitle } from './liquid-glass/glass-dialog';
@@ -8,14 +7,11 @@ import { GlassDialog, GlassDialogTitle } from './liquid-glass/glass-dialog';
 export function ArticleImage({ src, alt, className }) {
   if (!src) return null;
   return (
-    <Image
-      unoptimized
-      width={0}
-      height={0}
-      style={{ width: 'auto', height: 'auto' }}
+    <img
       src={src}
       alt={alt || ''}
       className={className}
+      style={{ width: 'auto', height: 'auto' }}
     />
   );
 }

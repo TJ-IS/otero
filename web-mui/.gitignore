@@ -1,5 +1,4 @@
-.next/
-.next-dev/
-next-env.d.ts
+build/
+.react-router/
 *.tsbuildinfo
 .env*.local

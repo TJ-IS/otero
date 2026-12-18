@@ -21,16 +21,16 @@ Otero 使用 PostgreSQL 保存共享题录、压缩全文和检索索引，在�
 - **LLM 能力**：题录校准、字段抽取、条目对话（OpenAI 兼容 API）。
 - **导出**：BibTeX / RIS。
 - **编辑鉴权**：以太坊钱包签名登录；白名单地址可写，其余只读。
-- **Docker**：单镜像运行 Next.js 与 Go API，启动时由 Node 脚本执行迁移和 seed，数据库自备（PostgreSQL 18）。
+- **Docker**：单镜像运行 React Router Web 服务与 Go API，启动时由 Node 脚本执行迁移和 seed，数据库自备（PostgreSQL 18）。
 
 ## 技术栈
 
-| 层   | 技术                                                                           |
-| ---- | ------------------------------------------------------------------------------ |
-| 后端 | Go 1.26 完整 API，Node.js ≥ 22 用于数据库迁移、seed 与一次性运维脚本           |
-| 前端 | Next.js 15 + React 19 + OneMoreThink Liquid Glass，Recharts / d3-force / KaTeX |
-| 数据 | PostgreSQL 18，对象存储 filesystem 或 Cloudflare R2                            |
-| 外部 | MinerU、DeepSeek/OpenAI 兼容 LLM、CrossRef / arXiv / OpenLibrary               |
+| 层   | 技术                                                                                                       |
+| ---- | ---------------------------------------------------------------------------------------------------------- |
+| 后端 | Go 1.26 完整 API，Node.js ≥ 22.22 用于 Web 服务、数据库迁移、seed 与一次性运维脚本                         |
+| 前端 | React Router 8 Framework Mode + Vite 8 + React 19 + OneMoreThink Liquid Glass，Recharts / d3-force / KaTeX |
+| 数据 | PostgreSQL 18，对象存储 filesystem 或 Cloudflare R2                                                        |
+| 外部 | MinerU、DeepSeek/OpenAI 兼容 LLM、CrossRef / arXiv / OpenLibrary                                           |
 
 ## 目录结构
 
@@ -46,7 +46,7 @@ src/
   cli/                commander CLI
   config.js           .env + 默认值（DATABASE_URL 必填）
 server/               Go API（Open API、工作台、导入、LLM、全文、Admin）
-web-mui/              Next.js + Liquid Glass 文献站与工作台
+web-mui/              React Router + Vite + Liquid Glass 文献站与工作台
 scripts/              parity、smoke、批量导入与维护脚本
 docs/                 设计参考与部署文档
 deps/zotero/          Zotero 参考源码（submodule）
@@ -102,9 +102,9 @@ OTERO_HOST=127.0.0.1
 
 ## Go 与 Liquid Glass
 
-Go 后端和 Next.js 提供统一的双语文献站与管理台。公共页面、文献库、仪表盘和管理页面共用 OneMoreThink Liquid Glass 控件、导航、主题与语言切换。Go 提供 API。Next.js 负责页面渲染，数据库迁移和 seed 由 Node 脚本执行。启动方式见 [`web-mui/README.md`](web-mui/README.md)，组件清单见 [013](plans/013-liquid-glass-migration.md)。
+Go 后端和 React Router 提供统一的双语文献站与管理台。公共页面、文献库、仪表盘和管理页面共用 OneMoreThink Liquid Glass 控件、导航、主题与语言切换。Go 提供 API；React Router 负责服务端渲染、动态 metadata、真实 `404` 与同源代理，Vite 负责构建前端，数据库迁移和 seed 由 Node 脚本执行。启动方式见 [`web-mui/README.md`](web-mui/README.md)，组件清单见 [013](plans/013-liquid-glass-migration.md)。
 
-Go 与 Next.js 启动后可用冒烟脚本验证同源入口（`/health`、Open API、双语页面、404、重定向与 SEO）：
+Go 与 React Router Web 服务启动后可用冒烟脚本验证同源入口（`/health`、Open API、双语页面、404、重定向与 SEO）：
 
 ```bash
 npm run smoke -- --base http://127.0.0.1:3100
@@ -128,9 +128,9 @@ npm run migrate                 # 应用 schema.postgres.sql
 npm run seed                    # itemTypes / fields / creatorTypes（幂等）
 ```
 
-随后按 [`web-mui/README.md`](web-mui/README.md) 启动 Go API 与 Next.js 前端。
-Node 只在迁移和 seed 时运行；Next.js 是唯一 Web 入口，`/api`、`/.well-known`
-和 `/health` 由 Next 同源代理到 Go。
+随后按 [`web-mui/README.md`](web-mui/README.md) 启动 Go API 与 React Router 前端。
+Node 负责迁移、seed 和 React Router Web 服务；React Router 是唯一对外的 Web 入口，
+`/api`、`/.well-known` 和 `/health` 由它同源代理到 Go。
 
 测试：`DATABASE_URL=... npm test`（不会 TRUNCATE 业务表）。
 
@@ -143,7 +143,7 @@ docker compose up -d --build
 ```
 
 `./data` 挂载到容器 `/app/data`（含可选 `storage/`，不含数据库）。入口脚本会先
-`migrate` + `seed`，再启动 Go API 和 Next.js；对外只暴露 Next 的 `3000`
+`migrate` + `seed`，再启动 Go API 和 React Router Web 服务；对外只暴露 Web 服务的 `3000`
 端口。任一进程退出时容器会整体退出，交由 compose 重启。
 
 ### 生产部署（Docker 镜像）

@@ -32,10 +32,12 @@ wait_for_health() {
 
 wait_for_health "Go API" http://127.0.0.1:8090/health
 
-echo "Otero ready, starting Next.js..."
+echo "Otero ready, starting React Router..."
 (
   cd /app/web
-  HOSTNAME=0.0.0.0 PORT=3000 exec node server.js
+  OTERO_GO_ORIGIN="${OTERO_GO_ORIGIN:-http://127.0.0.1:8090}" \
+    HOST="${HOST:-0.0.0.0}" PORT="${PORT:-3000}" \
+    exec node server.mjs
 ) &
 WEB_PID=$!
 

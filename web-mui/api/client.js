@@ -1,5 +1,5 @@
 // Thin fetch wrapper for the Otero REST API. All paths are relative to the
-// Next.js origin, which proxies API traffic to Go.
+// Frontend origin, which proxies API traffic to Go.
 
 import { openURL } from '../lib/api.js';
 

@@ -49,7 +49,7 @@ jobs:
       - name: Set up Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: 22
+          node-version: 22.22.0
           cache: npm
           cache-dependency-path: |
             package-lock.json
@@ -81,7 +81,7 @@ jobs:
       - name: Set up Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: 22
+          node-version: 22.22.0
           cache: npm
           cache-dependency-path: |
             package-lock.json
@@ -115,7 +115,7 @@ jobs:
       - name: Set up Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: 22
+          node-version: 22.22.0
           cache: npm
 
       - name: Install dependencies
@@ -189,7 +189,7 @@ jobs:
       - name: Set up Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: 22
+          node-version: 22.22.0
           cache: npm
 
       - name: Set up Go
@@ -256,7 +256,7 @@ jobs:
           done
 
   mui:
-    name: Next/Liquid Glass
+    name: React Router/Liquid Glass
     runs-on: ubuntu-latest
 
     steps:
@@ -266,7 +266,7 @@ jobs:
       - name: Set up Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: 22
+          node-version: 22.22.0
           cache: npm
           cache-dependency-path: web-mui/package-lock.json
 
@@ -337,7 +337,7 @@ jobs:
         if: steps.baseline.outputs.enabled == 'true'
         uses: actions/setup-node@v4
         with:
-          node-version: 22
+          node-version: 22.22.0
 
       - name: Build Go server
         if: steps.baseline.outputs.enabled == 'true'
@@ -407,7 +407,7 @@ jobs:
       - name: Set up Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: 22
+          node-version: 22.22.0
           cache: npm
           cache-dependency-path: |
             package-lock.json
@@ -441,19 +441,19 @@ jobs:
           GO_PID=$!
 
           OTERO_GO_ORIGIN=http://127.0.0.1:8090 \
-            npm --prefix web-mui run start > /tmp/otero-next.log 2>&1 &
-          NEXT_PID=$!
+            npm --prefix web-mui run start > /tmp/otero-web.log 2>&1 &
+          WEB_PID=$!
 
           cleanup() {
-            kill "$NEXT_PID" "$GO_PID" 2>/dev/null || true
+            kill "$WEB_PID" "$GO_PID" 2>/dev/null || true
           }
           trap cleanup EXIT
 
           if ! npm run smoke -- --base http://127.0.0.1:3100 --timeout 90000; then
             echo '--- Go ---'
             tail -100 /tmp/otero-go.log || true
-            echo '--- Next ---'
-            tail -100 /tmp/otero-next.log || true
+            echo '--- Web ---'
+            tail -100 /tmp/otero-web.log || true
             exit 1
           fi
 

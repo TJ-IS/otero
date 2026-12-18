@@ -142,8 +142,9 @@ export function AuthorGraph() {
     }
     if (sizeMetric === 'paperCount') url.searchParams.delete('sizeMetric');
     else url.searchParams.set('sizeMetric', sizeMetric);
-    if (url.href !== window.location.href) window.history.replaceState(null, '', url);
-  }, [filters, sizeMetric]);
+    if (url.href !== window.location.href)
+      navigate(url.pathname + url.search + url.hash, { replace: true, scroll: false });
+  }, [filters, sizeMetric, navigate]);
 
   const path = yearError ? null : api.authorGraphPath({ ...debouncedFilters, yearFrom, yearTo });
   const stats = useStats(path);

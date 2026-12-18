@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
  * Smoke-test the two-process deployment:
- * Next.js locale shell -> complete Go API.
+ * React Router locale shell -> complete Go API.
  *
  * Usage:
  *   node scripts/smoke-refactor.mjs --base http://127.0.0.1:3100
@@ -60,7 +60,7 @@ function htmlCheck({ response, body }, { lang }) {
     return 'not an HTML response';
   }
   if (!body.includes('Otero')) return 'missing Otero shell';
-  if (!body.includes('/_next/static/')) return 'missing Next.js assets';
+  if (!/\/assets\/[^"']+\.js/.test(body)) return 'missing React Router assets';
   if (lang && !body.includes(`<html lang="${lang}"`)) return `missing html lang=${lang}`;
   return null;
 }

@@ -1,11 +1,10 @@
-import { cache } from 'react';
-import { cookies, headers } from 'next/headers';
 import { getOpen } from './api';
-import { DEFAULT_SCOPE, EDITOR_HINT_COOKIE } from './scope';
+import { DEFAULT_SCOPE, EDITOR_HINT_COOKIE, SCOPE_COOKIE } from './scope';
 import { JOURNAL_META } from './journal-meta';
+import { cookieValue } from './locales';
 
 // Keep the original shelf available during rolling upgrades of the API.
-export const serverCatalog = cache(async () => {
+export async function serverCatalog() {
   const result = await getOpen('/scopes', {}, { optional: true });
   const legacy = {
     code: DEFAULT_SCOPE,
@@ -38,18 +37,28 @@ export const serverCatalog = cache(async () => {
     ...scope,
     journals: scope.journals.map(journalInfo),
   }));
-});
+}
 
-export const serverScope = cache(async () => {
-  const request = await headers();
-  const requested = request.get('x-otero-scope');
-  if (requested === 'maintenance') return requested;
-  const catalog = await serverCatalog();
-  return catalog.find((s) => s.code === requested)?.code || DEFAULT_SCOPE;
-});
+function validScope(value) {
+  return typeof value === 'string' && /^[a-z][a-z0-9_-]*$/.test(value) ? value : DEFAULT_SCOPE;
+}
+
+export function preferredScope(request) {
+  return validScope(cookieValue(request.headers.get('cookie'), SCOPE_COOKIE));
+}
+
+export function requestScope(request, catalog) {
+  const requested = new URL(request.url).searchParams.get('scope') || preferredScope(request);
+  const code = validScope(requested);
+  if (code === 'maintenance') return code;
+  return catalog.find((scope) => scope.code === code)?.code || DEFAULT_SCOPE;
+}
 
 // An editor can open DOI-less items via the authenticated client. Never embed
 // private data in server-rendered metadata or trust a cookie for authorization.
-export async function allowPrivateShell(scope) {
-  return scope === 'maintenance' || (await cookies()).get(EDITOR_HINT_COOKIE)?.value === '1';
+export function allowPrivateShell(request, scope) {
+  return (
+    scope === 'maintenance' ||
+    cookieValue(request.headers.get('cookie'), EDITOR_HINT_COOKIE) === '1'
+  );
 }

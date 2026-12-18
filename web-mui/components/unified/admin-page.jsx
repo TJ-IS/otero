@@ -1,6 +1,6 @@
 'use client';
-import dynamic from 'next/dynamic';
 
+import { lazy, Suspense } from 'react';
 import { EmptyState, Progress } from '@/components/glass/data';
 import { Action } from '@/components/glass/actions';
 import { ShieldCheck } from 'lucide-react';
@@ -8,31 +8,31 @@ import { useTranslation } from 'react-i18next';
 import { useAuth } from '@/contexts/AuthContext';
 import { Link } from '@/lib/router';
 
-const SystemStatusPanel = dynamic(
-  () => import('@/components/admin/SystemStatusPanel').then((m) => m.SystemStatusPanel),
-  { loading: () => <Progress /> },
+const SystemStatusPanel = lazy(() =>
+  import('@/components/admin/SystemStatusPanel').then((m) => ({
+    default: m.SystemStatusPanel,
+  })),
 );
-const AccountsPanel = dynamic(
-  () => import('@/components/admin/AccountsPanel').then((m) => m.AccountsPanel),
-  { loading: () => <Progress /> },
+const AccountsPanel = lazy(() =>
+  import('@/components/admin/AccountsPanel').then((m) => ({
+    default: m.AccountsPanel,
+  })),
 );
-const LogsPanel = dynamic(() => import('@/components/admin/LogsPanel').then((m) => m.LogsPanel), {
-  loading: () => <Progress />,
-});
-const DuplicatesPanel = dynamic(
-  () => import('@/components/admin/DuplicatesPanel').then((m) => m.DuplicatesPanel),
-  { loading: () => <Progress /> },
+const LogsPanel = lazy(() =>
+  import('@/components/admin/LogsPanel').then((m) => ({ default: m.LogsPanel })),
 );
-const StorageReconciliationPanel = dynamic(
-  () =>
-    import('@/components/admin/StorageReconciliationPanel').then(
-      (m) => m.StorageReconciliationPanel,
-    ),
-  { loading: () => <Progress /> },
+const DuplicatesPanel = lazy(() =>
+  import('@/components/admin/DuplicatesPanel').then((m) => ({
+    default: m.DuplicatesPanel,
+  })),
 );
-const TrashPanel = dynamic(
-  () => import('@/components/admin/TrashPanel').then((m) => m.TrashPanel),
-  { loading: () => <Progress /> },
+const StorageReconciliationPanel = lazy(() =>
+  import('@/components/admin/StorageReconciliationPanel').then((m) => ({
+    default: m.StorageReconciliationPanel,
+  })),
+);
+const TrashPanel = lazy(() =>
+  import('@/components/admin/TrashPanel').then((m) => ({ default: m.TrashPanel })),
 );
 const ADMIN_ROUTES = {
   '': SystemStatusPanel,
@@ -83,5 +83,9 @@ export function AdminPage({ path = [] }) {
       </div>
     );
   }
-  return <Component />;
+  return (
+    <Suspense fallback={<Progress />}>
+      <Component />
+    </Suspense>
+  );
 }

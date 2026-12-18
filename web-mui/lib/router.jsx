@@ -1,19 +1,20 @@
 'use client';
 
-import NextLink from 'next/link';
 import {
-  useParams as useNextParams,
-  usePathname as useNextPathname,
-  useRouter,
-  useSearchParams as useNextSearchParams,
-} from 'next/navigation';
+  createSearchParams,
+  Link as RouterLink,
+  useLocation,
+  useNavigate as useRouterNavigate,
+  useParams as useRouterParams,
+  useSearchParams as useRouterSearchParams,
+} from 'react-router';
 import { forwardRef, useCallback, useMemo } from 'react';
 import { useScope } from '@/components/scope-provider';
 import { scopedHref } from './scope';
 import { useLocale } from '@/components/locale-context';
 
 const ABSOLUTE_OR_EXTERNAL = /^(?:[a-z][a-z\d+.-]*:|\/\/|#)/i;
-const PASSTHROUGH = ['/api', '/.well-known', '/health', '/_next'];
+const PASSTHROUGH = ['/api', '/.well-known', '/health', '/assets'];
 const LOCALE_PREFIX = /^\/(en|zh-CN)(?=\/|$)/;
 
 function localizeHref(href, locale) {
@@ -34,14 +35,47 @@ export const Link = forwardRef(function Link(
   const { scope } = useScope();
   const locale = explicitLocale || contextLocale;
   return (
-    <NextLink
+    <RouterLink
       ref={ref}
-      href={scopedHref(localizeHref(to ?? href, locale), scope.code)}
-      prefetch={prefetch}
+      to={scopedHref(localizeHref(to ?? href, locale), scope.code)}
+      prefetch={prefetch === false ? 'none' : prefetch ? 'intent' : undefined}
       {...props}
     />
   );
 });
+
+export function usePathname() {
+  return useLocation().pathname || '/';
+}
+
+export function useRouter() {
+  const navigate = useRouterNavigate();
+  return useMemo(
+    () => ({
+      push(to, options = {}) {
+        navigate(to, {
+          replace: false,
+          preventScrollReset: options.scroll === false,
+          state: options.state,
+        });
+      },
+      replace(to, options = {}) {
+        navigate(to, {
+          replace: true,
+          preventScrollReset: options.scroll === false,
+          state: options.state,
+        });
+      },
+      back() {
+        navigate(-1);
+      },
+      forward() {
+        navigate(1);
+      },
+    }),
+    [navigate],
+  );
+}
 
 export function useNavigate() {
   const router = useRouter();
@@ -63,22 +97,27 @@ export function useNavigate() {
 }
 
 export function useSearchParams() {
-  const router = useRouter();
-  const pathname = useNextPathname() || '/';
-  const searchParams = useNextSearchParams();
+  const navigate = useRouterNavigate();
+  const location = useLocation();
+  const pathname = location.pathname || '/';
+  const [searchParams] = useRouterSearchParams();
   const { scope } = useScope();
   const setSearchParams = useCallback(
     (next, options = {}) => {
-      const params = new URLSearchParams(next);
+      const current = new URLSearchParams(searchParams);
+      const params = createSearchParams(typeof next === 'function' ? next(current) : next);
       params.set('scope', scope.code);
       const query = params.toString();
-      const href = query ? `${pathname}?${query}` : pathname;
-      if (options.replace === false) router.push(href, { scroll: false });
-      else router.replace(href, { scroll: false });
+      const href = `${pathname}${query ? `?${query}` : ''}${location.hash}`;
+      navigate(href, {
+        replace: options.replace !== false,
+        preventScrollReset: options.preventScrollReset ?? options.scroll === false,
+        state: options.state,
+      });
     },
-    [pathname, router, scope.code],
+    [location.hash, navigate, pathname, scope.code, searchParams],
   );
   return useMemo(() => [searchParams, setSearchParams], [searchParams, setSearchParams]);
 }
 
-export const useParams = useNextParams;
+export const useParams = useRouterParams;

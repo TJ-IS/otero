@@ -1,4 +1,4 @@
-import dynamic from 'next/dynamic';
+import { lazy, Suspense } from 'react';
 import {
   CoverageBar,
   DataPanel,
@@ -16,9 +16,9 @@ import { api } from '@/api/client';
 
 import { PageHeader } from '@/components/PageHeader';
 
-const DoiCoverageVenn = dynamic(() => import('./DoiCoverageVenn').then((m) => m.DoiCoverageVenn), {
-  loading: () => <Progress />,
-});
+const DoiCoverageVenn = lazy(() =>
+  import('./DoiCoverageVenn').then((m) => ({ default: m.DoiCoverageVenn })),
+);
 
 function Distribution({ rows }) {
   const { i18n } = useTranslation();
@@ -155,7 +155,9 @@ export function DashboardOverview({ initialSummary }) {
             <div className="group-summary">{t('overview.coverageDesc')}</div>
           </header>
           <div className="group-content">
-            <DoiCoverageVenn data={coverage.data} />
+            <Suspense fallback={<Progress />}>
+              <DoiCoverageVenn data={coverage.data} />
+            </Suspense>
           </div>
         </DataPanel>
       )}

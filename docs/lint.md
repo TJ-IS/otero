@@ -1,6 +1,6 @@
 # Lint and formatting
 
-Use Node.js 22 and the Go version in `server/go.mod`. Run `npm ci` and
+Use Node.js 22.22 and the Go version in `server/go.mod`. Run `npm ci` and
 `npm --prefix web-mui ci` from the repository root before checking the frontend.
 
 ## Commands
@@ -8,7 +8,7 @@ Use Node.js 22 and the Go version in `server/go.mod`. Run `npm ci` and
 | Command                                     | What it does                                    |
 | ------------------------------------------- | ----------------------------------------------- |
 | `npm run lint`                              | Lint Node.js code, tests and repository scripts |
-| `npm --prefix web-mui run lint`             | Lint the Next.js frontend                       |
+| `npm --prefix web-mui run lint`             | Lint the React Router frontend                  |
 | `npm --prefix web-mui run check:ui`         | Check Liquid Glass imports and TypeScript types |
 | `npm run format:check`                      | Report files that Prettier would change         |
 | `(cd server && gofmt -l .)`                 | List Go files that need formatting              |

@@ -1,6 +1,6 @@
 # Otero 文献站与管理台
 
-Next.js + React 19 使用 [OneMoreThink Liquid Glass](https://liquidglass.onemorethink.dev/docs/slide-to-confirm) 统一文献库、阅读器、仪表盘、管理台和文档。`web-mui` 是沿用的目录名。Go 提供 API，Next.js 渲染双语页面，数据库迁移与 seed 使用 Node 脚本。
+React Router 8（Framework Mode）+ Vite 8 + React 19 使用 [OneMoreThink Liquid Glass](https://liquidglass.onemorethink.dev/docs/slide-to-confirm) 统一文献库、阅读器、仪表盘、管理台和文档。`web-mui` 是沿用的目录名。Go 提供 API；React Router 负责服务端渲染、动态 metadata、真实 `404` 与 Go API 同源代理，数据库迁移与 seed 使用 Node 脚本。
 
 | 入口                                          | 功能                                                         |
 | --------------------------------------------- | ------------------------------------------------------------ |
@@ -22,7 +22,7 @@ Next.js + React 19 使用 [OneMoreThink Liquid Glass](https://liquidglass.onemor
 
 ## 启动
 
-需要 Go 1.26、Node.js 22 或更高版本，以及 PostgreSQL 18。两个常驻进程（Go 与 Next.js）使用同一开发库。使用下面的命令前，在各终端设置所需环境变量。
+需要 Go 1.26、Node.js 22.22 或更高版本，以及 PostgreSQL 18。两个常驻进程（Go 与 React Router Web 服务）使用同一开发库。使用下面的命令前，在各终端设置所需环境变量。
 
 ```sh
 # 在仓库根目录安装依赖
@@ -40,7 +40,16 @@ npm run seed
 npm --prefix web-mui run dev
 ```
 
-前端默认地址为 `http://localhost:3100`。可以用 `OTERO_GO_ORIGIN` 自定义 Go 地址，用 `PUBLIC_BASE_URL` 设置显示在站点元数据和 Agent 文档里的外部地址。生产构建和启动时保持这两个变量一致。
+前端默认地址为 `http://localhost:3100`。可以用 `OTERO_GO_ORIGIN` 自定义 Go 地址，用 `PUBLIC_BASE_URL` 设置显示在站点元数据和 Agent 文档里的外部地址。开发模式由 Vite 代理 `/api`、`/.well-known` 和 `/health`。
+
+生产构建与启动使用同一套路由和代理逻辑：
+
+```sh
+npm --prefix web-mui run build
+OTERO_GO_ORIGIN=http://127.0.0.1:8090 npm --prefix web-mui run start
+```
+
+构建产物位于 `build/client` 与 `build/server`，`server.mjs` 提供生产 HTTP 入口，可用 `HOST`、`PORT`（默认 `0.0.0.0:3100`）调整监听地址。生产构建和启动时保持 `OTERO_GO_ORIGIN` 与 `PUBLIC_BASE_URL` 一致。
 
 本地文件存储由 Go 使用绝对 `OTERO_STORAGE_DIR`。S3/R2 沿用 `STORAGE_TYPE=s3` 和 `S3_*`。开发场景可以设置 `OTERO_STORAGE_OVERLAY_DIR`，读取从本地覆盖层回退到源桶，上传、删除和任务产物只保存在覆盖层中。存储对账比较工作台当前可见的对象列表。
 
@@ -50,7 +59,7 @@ npm --prefix web-mui run dev
 
 `components/liquid-glass` 按上游源码方式引入，固定在 [ce60ac1](https://github.com/bilalgursen/liquid-glass/tree/ce60ac1563d41a28db965233eeb793e6608b7774/src/components/liquid-glass)。保留上游 MIT 许可。升级时同步控件、引擎、相对导入与 `@ui-sdk` 依赖，重新验证键盘、触屏、WebGL 及降级显示。
 
-`components/glass/actions.jsx` 组合操作控件、搜索、菜单、多行输入与弹窗。`components/glass/data.jsx` 提供语义表格、指标、状态与图表提示。`SearchLanding.jsx` 使用上游 `GlassSearch`，与期刊页共用 `JournalShelf.jsx` 和 `JournalCover.jsx`。`app/glass.css` 引入基础主题和 `library.css`、`discovery.css`、`reading.css`、`workspace.css`。Tailwind 4 经 PostCSS 随 Next.js 编译。详细映射见 [组件清单](../plans/013-liquid-glass-migration.md)。
+`components/glass/actions.jsx` 组合操作控件、搜索、菜单、多行输入与弹窗。`components/glass/data.jsx` 提供语义表格、指标、状态与图表提示。`SearchLanding.jsx` 使用上游 `GlassSearch`，与期刊页共用 `JournalShelf.jsx` 和 `JournalCover.jsx`。`app/glass.css` 引入基础主题和 `library.css`、`discovery.css`、`reading.css`、`workspace.css`。Tailwind 4 经 `@tailwindcss/vite` 随 Vite 编译。详细映射见 [组件清单](../plans/013-liquid-glass-migration.md)。
 
 `components/glass/materials.js` 管理搜索、表单、浮层、移动导航和选中项的材质。`components/glass/toolbar.jsx` 提供共享工具组、行内操作和分页。组件映射和验收步骤见 [015](../plans/015-apple-design-liquid-glass.md)，布局和阅读返回见 [014](../plans/014-library-workspace.md)。
 
@@ -65,7 +74,7 @@ npm --prefix web-mui run check:ui
 npm --prefix web-mui run build
 ```
 
-启动 Go 和 Next.js 后，从仓库根目录运行冒烟测试。
+启动 Go 和 React Router Web 服务后，从仓库根目录运行冒烟测试。
 
 ```sh
 npm run smoke -- --base http://127.0.0.1:3100 --timeout 90000

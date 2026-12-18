@@ -3,7 +3,7 @@ export const EDITOR_HINT_COOKIE = 'otero-editor';
 export const DEFAULT_SCOPE = 'ais';
 
 export function scopedHref(href, code) {
-  if (!href?.startsWith('/') || /^\/(?:\/|api\/|_next\/|\.well-known\/|health\b)/.test(href))
+  if (!href?.startsWith('/') || /^\/(?:\/|api\/|assets\/|\.well-known\/|health\b)/.test(href))
     return href;
   const url = new URL(href, 'https://otero.local');
   if (!url.searchParams.has('scope')) url.searchParams.set('scope', code);

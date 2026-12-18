@@ -1,14 +1,14 @@
 'use client';
 
 import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { usePathname } from 'next/navigation';
+import { useLocation } from 'react-router';
 import { useAuth } from '@/contexts/AuthContext';
 
 const BrowseHistory = createContext(null);
 
 export function BrowseHistoryProvider({ children }) {
   const history = useRef({});
-  const pathname = usePathname();
+  const pathname = useLocation().pathname;
   const { address, canEdit } = useAuth();
   useEffect(() => {
     const point = history.current.point;

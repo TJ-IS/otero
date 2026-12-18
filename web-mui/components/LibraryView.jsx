@@ -12,7 +12,7 @@ import {
 import { toast } from '@ui-sdk/core/toast';
 import { lazy, Suspense, useState, useCallback, useRef, useEffect, useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
-import { useSearchParams } from '@/lib/router';
+import { useNavigate, useSearchParams } from '@/lib/router';
 import { api, clearBrowseCache } from '@/api/client';
 import { usePageMeta } from '@/hooks/usePageMeta';
 import { websiteJsonLd } from '@/lib/seo';
@@ -44,6 +44,7 @@ export function LibraryView() {
   const { canEdit } = useAuth();
   const { scope } = useScope();
   const isMobile = useIsMobile();
+  const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const point = useBrowseReturn();
   const [viewMode, setViewMode] = useState(point?.table ? 'table' : 'list');
@@ -146,11 +147,12 @@ export function LibraryView() {
       nextParams.set('scope', scope.code);
       const url = new URL(window.location.href);
       url.search = nextParams.toString();
-      if (url.href !== window.location.href) window.history.replaceState(null, '', url);
+      if (url.href !== window.location.href)
+        navigate(url.pathname + url.search + url.hash, { replace: true, scroll: false });
       setSelectedKey(null);
       setDetailOpen(false);
     },
-    [filter, searchParams, scope.code, detailDirty, t],
+    [filter, searchParams, scope.code, detailDirty, navigate, t],
   );
 
   const onSearch = useCallback(
@@ -158,17 +160,21 @@ export function LibraryView() {
     [onFilterChange],
   );
 
-  const selectItem = useCallback((key, item) => {
-    previousItem.current = key;
-    shouldPreview.current = false;
-    setSelectedKey(key);
-    setPreviewItem(item);
-    setDetailOpen(Boolean(key));
-    const url = new URL(window.location.href);
-    if (key) url.searchParams.set('item', key);
-    else url.searchParams.delete('item');
-    if (url.href !== window.location.href) window.history.replaceState(null, '', url);
-  }, []);
+  const selectItem = useCallback(
+    (key, item) => {
+      previousItem.current = key;
+      shouldPreview.current = false;
+      setSelectedKey(key);
+      setPreviewItem(item);
+      setDetailOpen(Boolean(key));
+      const url = new URL(window.location.href);
+      if (key) url.searchParams.set('item', key);
+      else url.searchParams.delete('item');
+      if (url.href !== window.location.href)
+        navigate(url.pathname + url.search + url.hash, { replace: true, scroll: false });
+    },
+    [navigate],
+  );
 
   const onImported = useCallback(
     async (result, toastId) => {

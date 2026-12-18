@@ -1,10 +1,9 @@
 'use client';
 
-import dynamic from 'next/dynamic';
 import { dockGlass } from '@/components/glass/materials';
-import { useState, useEffect } from 'react';
+import { lazy, Suspense, useState, useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
-import { usePathname, useRouter } from 'next/navigation';
+import { useLocation, useNavigate } from 'react-router';
 import { PanelLeft, ChevronLeft, Ellipsis, ChevronRight, Settings2, Search } from 'lucide-react';
 import { useAuth } from '@/contexts/AuthContext';
 import { useMediaQuery } from '@/hooks/useMediaQuery';
@@ -29,7 +28,7 @@ import { WalletButton } from './WalletButton';
 import { LanguageSwitcher } from './language-switcher';
 import { ThemeMenu } from './theme-menu';
 
-const NavigatorDialog = dynamic(() => import('./navigator-dialog'), { ssr: false });
+const NavigatorDialog = lazy(() => import('./navigator-dialog'));
 
 function NavigationLink({ current, entry, close }) {
   return (
@@ -151,8 +150,8 @@ export function AppShell({ children }) {
   const { canEdit } = useAuth();
   const { setToolbar, dirty } = usePageActions();
   const history = useBrowseHistory();
-  const router = useRouter();
-  const fullPath = usePathname() || '/';
+  const navigate = useNavigate();
+  const fullPath = useLocation().pathname || '/';
   const pathname = stripLocale(fullPath);
   const groups = buildNavigation(t, canEdit);
   const current = findCurrentNav(pathname, groups);
@@ -238,7 +237,7 @@ export function AppShell({ children }) {
                   if (!point || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey)
                     return;
                   event.preventDefault();
-                  router.back();
+                  navigate(-1);
                 }}
               >
                 <ChevronLeft size={19} />
@@ -298,10 +297,12 @@ export function AppShell({ children }) {
         />
       )}
       {(mounted || open) && (
-        <NavigatorDialog open={open} onOpenChange={setOpen} reader={reader}>
-          <Navigation groups={groups} active={active} close={() => setOpen(false)} />
-          {preferences}
-        </NavigatorDialog>
+        <Suspense fallback={null}>
+          <NavigatorDialog open={open} onOpenChange={setOpen} reader={reader}>
+            <Navigation groups={groups} active={active} close={() => setOpen(false)} />
+            {preferences}
+          </NavigatorDialog>
+        </Suspense>
       )}
     </div>
   );

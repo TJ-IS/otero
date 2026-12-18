@@ -72,3 +72,62 @@ export function pageMetadata({
     },
   };
 }
+
+function robotsContent(robots) {
+  if (typeof robots === 'string') return robots;
+  const values = [];
+  if ('index' in robots) values.push(robots.index ? 'index' : 'noindex');
+  if ('follow' in robots) values.push(robots.follow ? 'follow' : 'nofollow');
+  return values.join(', ');
+}
+
+export function metaTags(options) {
+  const meta = pageMetadata(options);
+  const image = meta.openGraph.images[0];
+  return [
+    { title: meta.title.absolute },
+    { name: 'description', content: meta.description },
+    { name: 'robots', content: robotsContent(meta.robots) },
+    { tagName: 'link', rel: 'canonical', href: meta.alternates.canonical },
+    {
+      tagName: 'link',
+      rel: 'alternate',
+      hrefLang: 'en',
+      href: meta.alternates.languages.en,
+    },
+    {
+      tagName: 'link',
+      rel: 'alternate',
+      hrefLang: 'zh-CN',
+      href: meta.alternates.languages['zh-CN'],
+    },
+    { property: 'og:type', content: meta.openGraph.type },
+    { property: 'og:site_name', content: meta.openGraph.siteName },
+    { property: 'og:title', content: meta.openGraph.title },
+    { property: 'og:description', content: meta.openGraph.description },
+    { property: 'og:url', content: meta.openGraph.url },
+    { property: 'og:locale', content: meta.openGraph.locale },
+    { property: 'og:locale:alternate', content: meta.openGraph.alternateLocale[0] },
+    { property: 'og:image', content: image.url },
+    { property: 'og:image:width', content: String(image.width) },
+    { property: 'og:image:height', content: String(image.height) },
+    { property: 'og:image:alt', content: image.alt },
+    { name: 'twitter:card', content: meta.twitter.card },
+    { name: 'twitter:title', content: meta.twitter.title },
+    { name: 'twitter:description', content: meta.twitter.description },
+    { name: 'twitter:image', content: meta.twitter.images[0] },
+  ];
+}
+
+export function rootMetaTags() {
+  return [
+    { title: 'Otero | Research Library' },
+    {
+      name: 'description',
+      content: 'Search articles and authors across AIS Basket, UTD24 and FT50 journals.',
+    },
+    { name: 'application-name', content: SITE_NAME },
+    { property: 'og:site_name', content: SITE_NAME },
+    { property: 'og:image', content: new URL('/og.png', siteOrigin()).href },
+  ];
+}

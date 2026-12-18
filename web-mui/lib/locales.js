@@ -26,10 +26,25 @@ export function stripLocale(pathname) {
   return rest || '/';
 }
 
+export function cookieValue(header, name) {
+  for (const part of String(header || '').split(';')) {
+    const index = part.indexOf('=');
+    if (index < 0 || part.slice(0, index).trim() !== name) continue;
+    try {
+      return decodeURIComponent(part.slice(index + 1).trim());
+    } catch {
+      return part.slice(index + 1).trim();
+    }
+  }
+  return null;
+}
+
 export function localeFromRequest(request) {
-  const cookie = request.cookies.get(LOCALE_COOKIE)?.value;
+  const cookie =
+    request?.cookies?.get?.(LOCALE_COOKIE)?.value ||
+    cookieValue(request?.headers?.get?.('cookie'), LOCALE_COOKIE);
   if (cookie) return normalizeLocale(cookie);
-  const accept = request.headers.get('accept-language') || '';
+  const accept = request?.headers?.get?.('accept-language') || '';
   const preferred = accept
     .split(',')
     .map((part) => part.trim().split(';')[0])
@@ -37,10 +52,22 @@ export function localeFromRequest(request) {
   return normalizeLocale(preferred);
 }
 
+export function requestLocale(request) {
+  const pathname = new URL(request.url).pathname;
+  const pathLocale = localeFromPathname(pathname);
+  return pathLocale && SUPPORTED_LOCALES.includes(pathLocale)
+    ? pathLocale
+    : localeFromRequest(request);
+}
+
+export function localeCookieHeader(locale) {
+  return `${LOCALE_COOKIE}=${normalizeLocale(locale)}; Path=/; Max-Age=31536000; SameSite=lax`;
+}
+
 const PASSTHROUGH_PREFIXES = [
   '/api',
   '/.well-known',
-  '/_next',
+  '/assets',
   '/health',
   '/llms.txt',
   '/robots.txt',

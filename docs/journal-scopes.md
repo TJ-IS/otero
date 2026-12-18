@@ -56,7 +56,7 @@ npm run catalog:diff
 
 使用目标主机现有部署目录和环境配置。以下步骤适用于仓库的 `docker-compose.prod.yml`。发布前记录旧镜像的固定标签或摘要，备份 `.env`、Compose 配置与存储映射。在维护窗口暂停写入，创建 PostgreSQL 快照或使用 `pg_dump -Fc` 备份并验证可还原性。对比升级前后的题录、附件、全文记录数量。先在副本演练，确认 `DATABASE_URL` 指向预期库。
 
-在部署配置中把 `OTERO_IMAGE_TAG` 固定到已验证的新镜像。容器入口在启动 Go 和 Next.js 前执行迁移和字典初始化。
+在部署配置中把 `OTERO_IMAGE_TAG` 固定到已验证的新镜像。容器入口在启动 Go 和 React Router Web 服务前执行迁移和字典初始化。
 
 ```sh
 docker compose -f docker-compose.prod.yml pull otero

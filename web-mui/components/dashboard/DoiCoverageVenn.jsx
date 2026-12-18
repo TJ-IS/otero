@@ -1,12 +1,11 @@
 import { InlineAction } from '@/components/glass/toolbar';
 import { CoverageBar } from '@/components/glass/data';
-import { useId, useMemo, useState } from 'react';
+import { lazy, Suspense, useId, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ExternalLink } from 'lucide-react';
-import dynamic from 'next/dynamic';
 
-const MissingDoisModal = dynamic(() =>
-  import('./MissingDoisModal').then((m) => m.MissingDoisModal),
+const MissingDoisModal = lazy(() =>
+  import('./MissingDoisModal').then((m) => ({ default: m.MissingDoisModal })),
 );
 
 const TARGET_FILL = 'hsl(var(--chart-1))';
@@ -361,7 +360,11 @@ export function DoiCoverageVenn({ data }) {
         </ul>
       </div>
 
-      {missingOpen && <MissingDoisModal open onOpenChange={setMissingOpen} />}
+      {missingOpen && (
+        <Suspense fallback={null}>
+          <MissingDoisModal open onOpenChange={setMissingOpen} />
+        </Suspense>
+      )}
     </div>
   );
 }

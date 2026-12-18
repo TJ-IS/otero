@@ -1,18 +1,17 @@
 'use client';
-import dynamic from 'next/dynamic';
 import { GlassTabs } from './liquid-glass/glass-tabs';
 import { Action } from '@/components/glass/actions';
 import { Progress, ErrorState } from '@/components/glass/data';
 import { toast } from '@ui-sdk/core/toast';
 import { copyText } from '@/lib/clipboard';
-import { useEffect, useState } from 'react';
+import { lazy, Suspense, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Check, Copy, ExternalLink } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { usePageMeta } from '@/hooks/usePageMeta';
 import { PageHeader } from '@/components/PageHeader';
 
-const SkillPreview = dynamic(() => import('./SkillPreview'), { loading: () => <Progress /> });
+const SkillPreview = lazy(() => import('./SkillPreview'));
 
 function CodeBlock({ children, className }) {
   return <pre className={cn('code', className)}>{children}</pre>;
@@ -151,7 +150,9 @@ export function AgentsMdPage({ initialSource }) {
           <ErrorState message={t('agents.unavailable')} onRetry={() => retry((n) => n + 1)} />
         ) : view === 'preview' ? (
           <article className="skill-text fulltext-prose">
-            <SkillPreview agentsMd={agentsMd} />
+            <Suspense fallback={<Progress />}>
+              <SkillPreview agentsMd={agentsMd} />
+            </Suspense>
           </article>
         ) : (
           <CodeBlock className="max-h-[calc(100dvh-12rem)] overflow-y-auto">{agentsMd}</CodeBlock>

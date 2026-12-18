@@ -3,9 +3,9 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "description": "Literature management with a Go API, a Next.js frontend and PostgreSQL storage.",
+  "description": "Literature management with a Go API, a React Router and Vite frontend, and PostgreSQL storage.",
   "engines": {
-    "node": ">=22"
+    "node": ">=22.22.0"
   },
   "scripts": {
     "start": "node src/index.js",

@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Browser smoke test for the locale-first Next.js application shell.
+ * Browser smoke test for the locale-first React Router application shell.
  *
  * It drives headless Chrome through the DevTools protocol, checks that each
  * route renders meaningful content without hydration errors, and stores
@@ -1164,9 +1164,16 @@ async function runChecks(cdp, session) {
       ),
       'the navigation needs a CSS blur on mobile',
     );
-    await inspect(
-      `${element('.library-results')}.scrollTop = ${element('.library-results')}.scrollHeight`,
-    );
+    await inspect(`new Promise((resolve) => {
+      const results = ${element('.library-results')};
+      let frames = 0;
+      const scrollToEnd = () => {
+        results.scrollTop = results.scrollHeight;
+        if (++frames < 3) requestAnimationFrame(scrollToEnd);
+        else resolve();
+      };
+      scrollToEnd();
+    })`);
     assert.ok(
       await inspect(
         `${element('.library-list .list > :last-child .record')}.getBoundingClientRect().bottom <= ${element('.dock')}.getBoundingClientRect().top`,

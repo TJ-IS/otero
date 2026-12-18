@@ -18,4 +18,6 @@ tmp/
 .run-*.sh
 web-mui/.next/
 web-mui/.next-dev/
+web-mui/.react-router/
+web-mui/build/
 /artifacts/

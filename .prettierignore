@@ -1,8 +1,9 @@
 node_modules
 web-mui/.next
 web-mui/.next-dev
+web-mui/.react-router
+web-mui/build
 web-mui/components/liquid-glass
-web-mui/next-env.d.ts
 artifacts
 data
 deps

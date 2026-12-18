@@ -11,23 +11,14 @@
     "moduleResolution": "bundler",
     "resolveJsonModule": true,
     "isolatedModules": true,
-    "jsx": "preserve",
+    "jsx": "react-jsx",
     "incremental": true,
-    "plugins": [
-      {
-        "name": "next"
-      }
-    ],
+    "rootDirs": [".", "./.react-router/types"],
+    "types": ["node", "vite/client"],
     "paths": {
       "@/*": ["./*"]
     }
   },
-  "include": [
-    ".next/types/**/*.ts",
-    "components/**/*.ts",
-    "components/**/*.tsx",
-    "next-env.d.ts",
-    ".next-dev/types/**/*.ts"
-  ],
+  "include": ["**/*", "**/.server/**/*", "**/.client/**/*", ".react-router/types/**/*"],
   "exclude": ["node_modules"]
 }

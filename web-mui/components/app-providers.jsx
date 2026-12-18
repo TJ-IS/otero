@@ -1,9 +1,8 @@
 'use client';
 
-import dynamic from 'next/dynamic';
 import { toast } from '@ui-sdk/core/toast';
-import { useEffect, useState } from 'react';
-import { usePathname } from 'next/navigation';
+import { lazy, Suspense, useEffect, useState } from 'react';
+import { useLocation } from 'react-router';
 import { AuthProvider } from '@/contexts/AuthContext';
 import { LocaleProvider } from '@/components/locale-context';
 import { ScopeProvider } from './scope-provider';
@@ -11,7 +10,7 @@ import { api } from '@/api/client';
 import { normalizeLocale } from '@/lib/locales';
 import { workspaceScroller } from './browse-history';
 
-const GlassToaster = dynamic(() => import('./liquid-glass/glass-toast'), { ssr: false });
+const GlassToaster = lazy(() => import('./liquid-glass/glass-toast'));
 
 function Notifications() {
   const [active, setActive] = useState(false);
@@ -24,11 +23,15 @@ function Notifications() {
     show();
     return unsubscribe;
   }, [active]);
-  return active ? <GlassToaster align="center" /> : null;
+  return active ? (
+    <Suspense fallback={null}>
+      <GlassToaster align="center" />
+    </Suspense>
+  ) : null;
 }
 
 function ScrollRestore() {
-  const pathname = usePathname();
+  const pathname = useLocation().pathname;
   useEffect(() => {
     const saved = sessionStorage.getItem('otero:scroll-restore');
     if (!saved) return;
@@ -40,7 +43,7 @@ function ScrollRestore() {
 }
 
 function ActivityBeacon() {
-  const pathname = usePathname();
+  const pathname = useLocation().pathname;
   useEffect(() => {
     if (!pathname) return;
     const timer = window.setTimeout(() => {

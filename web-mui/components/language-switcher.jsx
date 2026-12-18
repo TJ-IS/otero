@@ -1,6 +1,6 @@
 'use client';
 
-import { usePathname, useRouter, useSearchParams } from 'next/navigation';
+import { usePathname, useRouter, useSearchParams } from '@/lib/router';
 import { Languages } from 'lucide-react';
 import { OptionsMenu } from './glass/buttons';
 import { useTranslation } from 'react-i18next';
@@ -17,7 +17,7 @@ export function LanguageSwitcher({ locked }) {
   const { t } = useTranslation('common');
   const locale = useLocale();
   const pathname = usePathname() || '/';
-  const searchParams = useSearchParams();
+  const [searchParams] = useSearchParams();
   const router = useRouter();
 
   const switchTo = (code) => {

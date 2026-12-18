@@ -2,12 +2,12 @@
 
 import { Action } from '@/components/glass/buttons';
 import { EmptyState } from '@/components/glass/data';
-import Link from 'next/link';
 import { Compass } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { useLocale } from '@/components/locale-context';
+import { Link } from '@/lib/router';
 
-export default function NotFound() {
+export function NotFoundPage() {
   const { t } = useTranslation('common');
   const locale = useLocale();
   return (

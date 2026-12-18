@@ -2,7 +2,7 @@
 
 import { createContext, use, useContext, useEffect, useMemo } from 'react';
 import { I18nextProvider } from 'react-i18next';
-import { usePathname } from 'next/navigation';
+import { useLocation } from 'react-router';
 import { createTranslations } from '@/i18n';
 import { dictionary, sectionName } from '@/i18n/resources';
 import {
@@ -16,7 +16,7 @@ import {
 const LocaleContext = createContext(DEFAULT_LOCALE);
 
 export function LocaleProvider({ locale, messages, children }) {
-  const pathname = usePathname();
+  const pathname = useLocation().pathname || '/';
   const effective = localeFromPathname(pathname) || normalizeLocale(locale);
 
   const section = sectionName(stripLocale(pathname).split('/')[1]);

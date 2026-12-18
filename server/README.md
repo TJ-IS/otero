@@ -1,6 +1,6 @@
 # Otero Go 后端
 
-Go 是 Otero 唯一常驻 API 进程，提供公开数据、题录检索、作者条目、全文与 PDF 读取、引用导出、语料统计、钱包鉴权、完整工作台写路径、PDF 导入/识别、CrossRef 补全、LLM 抽取/校准/对话，以及 Admin 运维接口。数据库迁移和 seed 由 Node 脚本执行。Next.js 与 Liquid Glass 前端的启动方式见 [web-mui/README.md](../web-mui/README.md)。逐字节契约快照需要匹配的基线数据库。
+Go 是 Otero 唯一常驻 API 进程，提供公开数据、题录检索、作者条目、全文与 PDF 读取、引用导出、语料统计、钱包鉴权、完整工作台写路径、PDF 导入/识别、CrossRef 补全、LLM 抽取/校准/对话，以及 Admin 运维接口。数据库迁移和 seed 由 Node 脚本执行。React Router 与 Liquid Glass 前端的启动方式见 [web-mui/README.md](../web-mui/README.md)。逐字节契约快照需要匹配的基线数据库。
 
 ## 结构
 

@@ -6,7 +6,7 @@ import { Progress, EmptyState, ErrorState } from '@/components/glass/data';
 import { Action, QueryField } from '@/components/glass/actions';
 import { toast } from '@ui-sdk/core/toast';
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { useSearchParams } from '@/lib/router';
+import { useNavigate, useSearchParams } from '@/lib/router';
 import { useTranslation } from 'react-i18next';
 import { ArrowRight } from 'lucide-react';
 import { useInfiniteItems } from '@/hooks/useInfiniteItems';
@@ -17,6 +17,7 @@ import { SearchLanding } from './SearchLanding';
 
 export const SearchPage = memo(function SearchPage() {
   const { t } = useTranslation('common');
+  const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const submitted = searchParams.get('q')?.trim() || '';
   const [focus, setFocus] = useState(false);
@@ -35,7 +36,8 @@ export const SearchPage = memo(function SearchPage() {
     if (next) url.searchParams.set('q', next);
     else url.searchParams.delete('q');
     url.searchParams.delete('item');
-    window.history.replaceState(null, '', url);
+    if (url.href !== window.location.href)
+      navigate(url.pathname + url.search + url.hash, { replace: true, scroll: false });
   }
 
   return submitted ? (
@@ -47,6 +49,7 @@ export const SearchPage = memo(function SearchPage() {
 
 function SearchResults({ submitted, onSubmit }) {
   const { t } = useTranslation(['library', 'common']);
+  const navigate = useNavigate();
   const [input, setInput] = useState(submitted);
   const sentinelRef = useRef(null);
   const composing = useRef(false);
@@ -76,14 +79,18 @@ function SearchResults({ submitted, onSubmit }) {
     }
   }, [loading, items]);
 
-  const selectItem = useCallback((key) => {
-    setSelectedKey(key);
-    setDetailOpen(Boolean(key));
-    const url = new URL(window.location.href);
-    if (key) url.searchParams.set('item', key);
-    else url.searchParams.delete('item');
-    window.history.replaceState(null, '', url);
-  }, []);
+  const selectItem = useCallback(
+    (key) => {
+      setSelectedKey(key);
+      setDetailOpen(Boolean(key));
+      const url = new URL(window.location.href);
+      if (key) url.searchParams.set('item', key);
+      else url.searchParams.delete('item');
+      if (url.href !== window.location.href)
+        navigate(url.pathname + url.search + url.hash, { replace: true, scroll: false });
+    },
+    [navigate],
+  );
 
   const onSelect = useCallback(
     (key) => {

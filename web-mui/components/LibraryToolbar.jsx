@@ -215,6 +215,11 @@ export const LibraryToolbar = memo(function LibraryToolbar({
   const [logOpen, setLogOpen] = useState(false);
   const [confirming, setConfirming] = useState(false);
   const [batchParsing, setBatchParsing] = useState(false);
+  const pendingSearches = useRef(new Set());
+  const filterContext = useRef({
+    journal: filter?.journal,
+    collection: filter?.collection,
+  });
   const navigate = useNavigate();
   const { canEdit } = useAuth();
   const title = filterTitle(filter, undefined, t);
@@ -229,14 +234,28 @@ export const LibraryToolbar = memo(function LibraryToolbar({
   useEffect(() => {
     if (composing || locked || searchValue === (filter?.search || '')) return;
     const timer = setTimeout(() => {
+      pendingSearches.current.add(searchValue);
       onSearch(searchValue);
     }, 300);
     return () => clearTimeout(timer);
   }, [composing, locked, searchValue, filter?.search, onSearch]);
 
   useEffect(() => {
-    setSearchValue(filter?.search || '');
-  }, [filter?.journal, filter?.collection, filter?.search]);
+    const previous = filterContext.current;
+    const contextChanged =
+      previous.journal !== filter?.journal || previous.collection !== filter?.collection;
+    filterContext.current = {
+      journal: filter?.journal,
+      collection: filter?.collection,
+    };
+    const nextSearch = filter?.search || '';
+    if (!contextChanged && pendingSearches.current.has(nextSearch)) {
+      pendingSearches.current.delete(nextSearch);
+      return;
+    }
+    pendingSearches.current.clear();
+    setSearchValue(nextSearch);
+  }, [filter?.collection, filter?.journal, filter?.search]);
 
   const handleFiles = async (files) => {
     for (const file of files) {

@@ -1,7 +1,7 @@
 'use client';
 
 import { createContext, useContext, useEffect, useLayoutEffect, useMemo, useRef } from 'react';
-import { usePathname, useRouter, useSearchParams } from 'next/navigation';
+import { useLocation, useNavigate, useSearchParams } from 'react-router';
 import { useTranslation } from 'react-i18next';
 import { useAuth } from '@/contexts/AuthContext';
 import { api, setRequestScope } from '@/api/client';
@@ -26,7 +26,8 @@ const ScopeContext = createContext(null);
 export const useScope = () => useContext(ScopeContext);
 
 export function ScopeProvider({ children, initialScope, catalog }) {
-  const params = useSearchParams();
+  const navigate = useNavigate();
+  const [params] = useSearchParams();
   const { canEdit, ready, address } = useAuth();
   const previous = useRef(initialScope === 'maintenance' ? DEFAULT_SCOPE : initialScope);
   const requested = params.get('scope') || initialScope;
@@ -56,9 +57,12 @@ export function ScopeProvider({ children, initialScope, catalog }) {
     if (requested !== scope.code) {
       const url = new URL(location.href);
       url.searchParams.set('scope', scope.code);
-      window.history.replaceState(null, '', url);
+      navigate(url.pathname + url.search + url.hash, {
+        replace: true,
+        preventScrollReset: true,
+      });
     }
-  }, [requested, scope.code, ready, canEdit]);
+  }, [requested, scope.code, ready, canEdit, navigate]);
   if (requested === 'maintenance' && !ready) return null;
   return (
     <ScopeContext.Provider value={{ scope, options, journals: scope.journals }}>
@@ -73,8 +77,8 @@ export function ScopeMenu() {
   const { scope, options } = useScope();
   const { dirty } = usePageActions();
   const { t } = useTranslation('common');
-  const pathname = usePathname();
-  const router = useRouter();
+  const pathname = useLocation().pathname || '/';
+  const navigate = useNavigate();
   const pending = useRef(null);
   useEffect(() => () => pending.current?.abort(), [pathname, dirty]);
 
@@ -115,7 +119,9 @@ export function ScopeMenu() {
       toast.info(t('scope.outside'));
     }
     if (!controller.signal.aborted)
-      router.push(url.pathname + url.search + url.hash, { scroll: false });
+      navigate(url.pathname + url.search + url.hash, {
+        preventScrollReset: true,
+      });
   }
 
   const label = scopeLabel(scope, t);

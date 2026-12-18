@@ -1,6 +1,4 @@
-export const dynamic = 'force-dynamic';
-
-export default function robots() {
+export function loader() {
   const origin = process.env.PUBLIC_BASE_URL || 'https://ais-basket.xyz';
   const disallow = [
     '/*/admin',
@@ -22,11 +20,14 @@ export default function robots() {
     'GoogleOther',
     'Bingbot',
   ];
-  return {
-    rules: [
-      ...agents.map((userAgent) => ({ userAgent, allow: '/', disallow })),
-      { userAgent: 'CCBot', disallow: '/' },
-    ],
-    sitemap: `${origin}/sitemap.xml`,
-  };
+  const rules = [
+    ...agents.map(
+      (userAgent) =>
+        `User-agent: ${userAgent}\nAllow: /\n${disallow.map((path) => `Disallow: ${path}`).join('\n')}`,
+    ),
+    'User-agent: CCBot\nDisallow: /',
+  ];
+  return new Response(`${rules.join('\n\n')}\n\nSitemap: ${origin}/sitemap.xml\n`, {
+    headers: { 'Content-Type': 'text/plain; charset=utf-8' },
+  });
 }

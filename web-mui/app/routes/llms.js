@@ -1,8 +1,4 @@
-import { NextResponse } from 'next/server';
-
-export const dynamic = 'force-dynamic';
-
-export function GET() {
+export function loader() {
   const origin = process.env.PUBLIC_BASE_URL || 'https://ais-basket.xyz';
   const body = `# Otero
 
@@ -29,5 +25,5 @@ All public endpoints are GET-only. Pass the same \`scope\` with every request. T
 
 - [Sitemap](${origin}/sitemap.xml)
 `;
-  return new NextResponse(body, { headers: { 'Content-Type': 'text/plain; charset=utf-8' } });
+  return new Response(body, { headers: { 'Content-Type': 'text/plain; charset=utf-8' } });
 }

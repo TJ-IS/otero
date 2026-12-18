@@ -11,8 +11,9 @@ deps
 web-mui/node_modules
 web-mui/.next
 web-mui/.next-dev
+web-mui/.react-router
+web-mui/build
 artifacts
 web-mui/tsconfig.tsbuildinfo
-web-mui/next-env.d.ts
 *.md
 .DS_Store

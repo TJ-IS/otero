@@ -12,7 +12,7 @@ import { headingId } from '@/lib/fulltext';
 import { buildReferenceIndex, rehypeCitations, tokenizeCitations } from '@/lib/citations';
 import { CitationRef } from './CitationRef';
 
-// KaTeX CSS — imported once for this view. Next.js bundles it.
+// KaTeX CSS — imported once for this view. Vite bundles it.
 import 'katex/dist/katex.min.css';
 
 const MathMarkdown = lazy(() =>
