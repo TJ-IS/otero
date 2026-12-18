@@ -1,6 +1,15 @@
-import { overviewStats, timelineStats, facetsSQL, journalMissingPdfDoisSQL } from './metrics.js';
+import { config } from '../config.js';
+import {
+  overviewStats,
+  timelineStats,
+  facetsSQL,
+  journalMissingPdfDoisSQL,
+  resourceConditions,
+  hasPdfSQL,
+  pdfAttachmentsSQL,
+} from './metrics.js';
 import { query, queryOne } from '../db/connection.js';
-import { appendDoiRequiredForArticles, fieldIdByName } from './itemRepo.js';
+import { appendDoiRequiredForArticles, fieldIdByName, stagedHits } from './itemRepo.js';
 import { journalNames, journalCondition } from '../catalog/scope.js';
 
 export async function getJournalMissingPdfDois(journal) {
@@ -13,7 +22,7 @@ export async function getJournalMissingPdfDois(journal) {
 }
 
 async function buildOpenWhere(
-  { q, journal, journals, yearFrom, yearTo, type } = {},
+  { q, journal, journals, yearFrom, yearTo, type, hasPdf, hasFullText, yearStatus } = {},
   { joinedDOI = false } = {},
 ) {
   const params = [];
@@ -21,6 +30,7 @@ async function buildOpenWhere(
     'i.deleted = 0',
     'i."parentItemID" IS NULL',
     journalCondition(params, { journal, journals }),
+    ...resourceConditions({ hasPdf, hasFullText, yearStatus }),
   ];
 
   if (type) {
@@ -54,7 +64,10 @@ async function buildOpenWhere(
   }
 
   const needle = q == null ? '' : String(q).trim();
-  if (needle) where.push(await openSearchFilter(needle, params));
+  if (needle && config.searchPipeline === 'staged') {
+    const hits = await stagedHits(needle, params);
+    where.push(`i."itemID" IN (SELECT "itemID" FROM (${hits.sql}) hits)`);
+  } else if (needle) where.push(await openSearchFilter(needle, params));
   if (!joinedDOI) await appendDoiRequiredForArticles(where, params, params.length + 1);
   return { sql: where.join(' AND '), params };
 }
@@ -99,7 +112,14 @@ async function openSearchFilter(needle, params) {
 
 export async function getOpenFacets(filters = {}) {
   const { sql, params } = await buildOpenWhere(filters, { joinedDOI: true });
-  const bundled = await queryOne(facetsSQL.replace('/*filters*/', sql), params);
+  const pdf =
+    config.searchPipeline === 'staged' && String(filters.q ?? '').trim()
+      ? `EXISTS (SELECT 1 ${pdfAttachmentsSQL} AND a."parentItemID"=i."itemID")`
+      : hasPdfSQL;
+  const bundled = await queryOne(
+    facetsSQL.replace('/*filters*/', sql).replace('/*pdf*/', pdf),
+    params,
+  );
 
   const fieldRows = bundled?.fieldRows || [];
   const typeRows = bundled?.typeRows || [];

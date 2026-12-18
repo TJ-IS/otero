@@ -58,8 +58,13 @@ func (s *Store) GetOpenFacets(ctx context.Context, f Filters) (*Facets, error) {
 	}
 
 	p := &queryParams{}
-	filters := buildOpenWhere(ctx, f, ids, p, true)
-	query := strings.NewReplacer("/*filters*/", filters, "/*year*/", publicationYearSQL, "/*pdf*/", pdfPredicate).Replace(facetsSQL)
+	filters := s.buildOpenWhere(ctx, f, ids, p, true)
+	pdf := pdfPredicate
+	if f.Q != "" && !s.legacySearch {
+		// Probe the attachment index only for matching papers.
+		pdf = `EXISTS (SELECT 1 ` + pdfAttachmentsSQL + ` AND a."parentItemID"=i."itemID")`
+	}
+	query := strings.NewReplacer("/*filters*/", filters, "/*year*/", publicationYearSQL, "/*pdf*/", pdf).Replace(facetsSQL)
 
 	var fieldRowsRaw, typeRowsRaw, availRaw []byte
 	err = s.pool.QueryRow(ctx, query, p.values...).Scan(&fieldRowsRaw, &typeRowsRaw, &availRaw)
@@ -138,5 +143,5 @@ func (s *Store) GetOpenTimeline(ctx context.Context, f Filters) (*Timeline, erro
 		return nil, err
 	}
 	p := &queryParams{}
-	return s.timeline(ctx, buildOpenWhere(ctx, f, ids, p, false), p)
+	return s.timeline(ctx, s.buildOpenWhere(ctx, f, ids, p, false), p)
 }

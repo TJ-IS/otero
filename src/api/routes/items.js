@@ -101,6 +101,10 @@ itemsRouter.get(
     }
     const items = (
       await Items.listAll({
+        exportAll: true,
+        hasPdf: req.query.hasPdf,
+        hasFullText: req.query.hasFullText,
+        yearStatus: req.query.yearStatus,
         type,
         journal,
         search,

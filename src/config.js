@@ -70,8 +70,18 @@ export function parseMineruTokens(env = process.env) {
 }
 
 const mineruTokens = parseMineruTokens();
+const searchPipeline = process.env.OTERO_SEARCH_PIPELINE || 'staged';
+if (!['staged', 'legacy'].includes(searchPipeline)) {
+  throw new Error('OTERO_SEARCH_PIPELINE must be staged or legacy');
+}
+const randomPageCost = Number(process.env.OTERO_PG_RANDOM_PAGE_COST || 1.1);
+if (!Number.isFinite(randomPageCost) || randomPageCost <= 0) {
+  throw new Error('OTERO_PG_RANDOM_PAGE_COST must be a positive number');
+}
 
 export const config = {
+  searchPipeline,
+  randomPageCost,
   projectRoot,
   dataDir: path.join(projectRoot, 'data'),
   /** PostgreSQL connection string (required). */

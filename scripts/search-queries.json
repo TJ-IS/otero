@@ -1,0 +1,124 @@
+[
+  { "id": "doi-1", "params": { "q": "10.2307/249008" }, "core": true, "target": "10.2307/249008" },
+  {
+    "id": "url-1",
+    "params": { "q": "https://doi.org/10.2307/249008" },
+    "target": "10.2307/249008"
+  },
+  {
+    "id": "title-1",
+    "params": {
+      "q": "Perceived Usefulness, Perceived Ease of Use, and User Acceptance of Information Technology"
+    },
+    "core": true,
+    "target": "10.2307/249008"
+  },
+  { "id": "doi-2", "params": { "q": "10.2307/30036540" }, "target": "10.2307/30036540" },
+  {
+    "id": "url-2",
+    "params": { "q": "https://doi.org/10.2307/30036540" },
+    "target": "10.2307/30036540"
+  },
+  {
+    "id": "title-2",
+    "params": { "q": "User Acceptance of Information Technology:  Toward a Unified View" },
+    "target": "10.2307/30036540"
+  },
+  { "id": "doi-3", "params": { "q": "10.1287/isre.2.3.192" }, "target": "10.1287/isre.2.3.192" },
+  {
+    "id": "url-3",
+    "params": { "q": "https://doi.org/10.1287/isre.2.3.192" },
+    "target": "10.1287/isre.2.3.192"
+  },
+  {
+    "id": "title-3",
+    "params": {
+      "q": "Development of an Instrument to Measure the Perceptions of Adopting an Information Technology Innovation"
+    },
+    "target": "10.1287/isre.2.3.192"
+  },
+  {
+    "id": "doi-4",
+    "params": { "q": "10.1177/02683962231219516" },
+    "target": "10.1177/02683962231219516"
+  },
+  {
+    "id": "url-4",
+    "params": { "q": "https://doi.org/10.1177/02683962231219516" },
+    "target": "10.1177/02683962231219516"
+  },
+  {
+    "id": "title-4",
+    "params": {
+      "q": "Proactive digital workplace transformation: Unpacking identity change mechanisms in remote-first organisations"
+    },
+    "target": "10.1177/02683962231219516"
+  },
+  {
+    "id": "doi-5",
+    "params": { "q": "10.1177/02683962231219514" },
+    "target": "10.1177/02683962231219514"
+  },
+  {
+    "id": "url-5",
+    "params": { "q": "https://doi.org/10.1177/02683962231219514" },
+    "target": "10.1177/02683962231219514"
+  },
+  {
+    "id": "title-5",
+    "params": { "q": "Towards a context-sensitive conceptualisation of digital transformation" },
+    "target": "10.1177/02683962231219514"
+  },
+  {
+    "id": "doi-6",
+    "params": { "q": "10.1016/j.jsis.2022.101733" },
+    "target": "10.1016/j.jsis.2022.101733"
+  },
+  {
+    "id": "url-6",
+    "params": { "q": "https://doi.org/10.1016/j.jsis.2022.101733" },
+    "target": "10.1016/j.jsis.2022.101733"
+  },
+  {
+    "id": "title-6",
+    "params": { "q": "Orchestrating the digital transformation of a business ecosystem" },
+    "target": "10.1016/j.jsis.2022.101733"
+  },
+  { "id": "resolve", "params": { "doi": "10.2307/249008" }, "path": "items/by-doi", "core": true },
+  { "id": "topic20", "params": { "q": "digital transformation", "pageSize": 20 }, "core": true },
+  { "id": "topic50", "params": { "q": "digital transformation", "pageSize": 50 }, "core": true },
+  { "id": "combined", "params": { "q": "blockchain" }, "path": "search", "core": true },
+  { "id": "zero", "params": { "q": "数字化转型" }, "core": true },
+  { "id": "facets", "params": { "q": "digital transformation" }, "path": "facets", "core": true },
+  { "id": "browse", "params": { "pageSize": 20 }, "core": true },
+  { "id": "term-25", "params": { "q": "Fred Davis" } },
+  { "id": "term-26", "params": { "q": "Davis" } },
+  { "id": "term-27", "params": { "q": "Venkatesh" } },
+  { "id": "term-28", "params": { "q": "UTAUT" } },
+  { "id": "term-29", "params": { "q": "TAM" } },
+  { "id": "term-30", "params": { "q": "technology acceptance model" } },
+  { "id": "term-31", "params": { "q": "information systems" } },
+  { "id": "term-32", "params": { "q": "blockchain" } },
+  { "id": "term-33", "params": { "q": "information technology" } },
+  { "id": "term-34", "params": { "q": "digital platforms" } },
+  { "id": "term-35", "params": { "q": "machine learning" } },
+  { "id": "term-36", "params": { "q": "electronic commerce" } },
+  { "id": "term-37", "params": { "q": "behavioral intention" } },
+  { "id": "term-38", "params": { "q": "privacy" } },
+  { "id": "term-39", "params": { "q": "platform governance" } },
+  { "id": "term-40", "params": { "q": "workplace transformation" } },
+  { "id": "term-41", "params": { "q": "data governance" } },
+  { "id": "term-42", "params": { "q": "zznomatch20261218" } },
+  { "id": "term-43", "params": { "q": "%" } },
+  { "id": "term-44", "params": { "q": "_" } },
+  { "id": "term-45", "params": { "q": "(TAM)" } },
+  { "id": "term-46", "params": { "q": "\"cloud computing\"" } },
+  { "id": "term-47", "params": { "q": "Davis & Venkatesh" } },
+  { "id": "term-48", "params": { "q": "A/B testing" } },
+  { "id": "term-49", "params": { "q": "10.2307/249008." } },
+  { "id": "year", "params": { "q": "digital transformation", "year": 2020 } },
+  { "id": "range", "params": { "q": "digital transformation", "yearFrom": 2015, "yearTo": 2024 } },
+  { "id": "journal", "params": { "q": "technology", "journal": "MIS Quarterly" } },
+  { "id": "author", "params": { "q": "Davis" }, "path": "authors" },
+  { "id": "page2", "params": { "q": "digital transformation", "page": 2, "pageSize": 20 } }
+]

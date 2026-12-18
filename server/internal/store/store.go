@@ -4,6 +4,9 @@ package store
 import (
 	"context"
 	"fmt"
+	"math"
+	"os"
+	"strconv"
 	"sync/atomic"
 
 	"github.com/jackc/pgx/v5"
@@ -20,9 +23,10 @@ type database interface {
 }
 
 type Store struct {
-	pool        database
-	connections *pgxpool.Pool
-	revision    atomic.Uint64
+	pool         database
+	connections  *pgxpool.Pool
+	legacySearch bool
+	revision     atomic.Uint64
 }
 
 // New opens a pool and verifies connectivity.
@@ -31,9 +35,24 @@ func New(ctx context.Context, dsn string) (*Store, error) {
 	if err != nil {
 		return nil, fmt.Errorf("parse DATABASE_URL: %w", err)
 	}
-	// Match the Node pool: remote links drop, so do not hold idle sockets forever.
+	mode := os.Getenv("OTERO_SEARCH_PIPELINE")
+	if mode != "" && mode != "staged" && mode != "legacy" {
+		return nil, fmt.Errorf("OTERO_SEARCH_PIPELINE must be staged or legacy")
+	}
+	cost := 1.1
+	if raw := os.Getenv("OTERO_PG_RANDOM_PAGE_COST"); raw != "" {
+		cost, err = strconv.ParseFloat(raw, 64)
+		if err != nil || math.IsInf(cost, 0) || math.IsNaN(cost) || cost <= 0 {
+			return nil, fmt.Errorf("OTERO_PG_RANDOM_PAGE_COST must be a positive number")
+		}
+	}
 	cfg.MaxConns = 10
 	cfg.ConnConfig.RuntimeParams["search_path"] = "public"
+	// Apply to each physical connection, including replacements after a reconnect.
+	cfg.AfterConnect = func(ctx context.Context, conn *pgx.Conn) error {
+		_, err := conn.Exec(ctx, `SELECT set_config('random_page_cost', $1, false)`, strconv.FormatFloat(cost, 'f', -1, 64))
+		return err
+	}
 
 	pool, err := pgxpool.NewWithConfig(ctx, cfg)
 	if err != nil {
@@ -43,7 +62,7 @@ func New(ctx context.Context, dsn string) (*Store, error) {
 		pool.Close()
 		return nil, fmt.Errorf("ping database: %w", err)
 	}
-	return &Store{pool: pool, connections: pool}, nil
+	return &Store{pool: pool, connections: pool, legacySearch: mode == "legacy"}, nil
 }
 
 // Close releases the pool.

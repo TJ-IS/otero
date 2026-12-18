@@ -1,3 +1,4 @@
+import { config } from '../config.js';
 import { query, queryOne } from '../db/connection.js';
 import {
   creatorTypeIdByName,
@@ -272,11 +273,10 @@ export async function searchAuthors({
   const like = `%${needle}%`;
   const likeParam = p++;
   params.push(like);
-  const nameMatch = `(
-    COALESCE(c."firstName",'') || ' ' || COALESCE(c."lastName",'') ILIKE $${likeParam}
-    OR c."lastName" ILIKE $${likeParam}
-    OR c."firstName" ILIKE $${likeParam}
-  )`;
+  let nameMatch = `(COALESCE(c."firstName",'') || ' ' || COALESCE(c."lastName",'')) ILIKE $${likeParam}`;
+  if (config.searchPipeline === 'legacy') {
+    nameMatch = `(${nameMatch} OR c."lastName" ILIKE $${likeParam} OR c."firstName" ILIKE $${likeParam})`;
+  }
 
   const itemWhere = where.join(' AND ');
 

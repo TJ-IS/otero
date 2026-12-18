@@ -1,6 +1,7 @@
 package store
 
 import (
+	"context"
 	"regexp"
 	"strings"
 )
@@ -223,4 +224,46 @@ func ToRisBatch(items []ItemJSON) string {
 		parts[i] = ToRis(it)
 	}
 	return strings.Join(parts, "\n\n")
+}
+
+// ExportItems formats batches as the result is read. A staged keyword export
+// uses one query so all its pages see exactly the same candidate set.
+func (s *Store) ExportItems(ctx context.Context, opts ListItemsOptions, format string) (string, int, error) {
+	encode := ToBibtexBatch
+	if format == "ris" {
+		encode = ToRisBatch
+	}
+	var content strings.Builder
+	count := 0
+	appendBatch := func(items []ItemJSON) {
+		if count > 0 {
+			content.WriteString("\n\n")
+		}
+		content.WriteString(encode(items))
+		count += len(items)
+	}
+	opts.Filters.PageSize = 200
+	opts.TopLevelOnly = true
+	if strings.TrimSpace(opts.Search) != "" && !s.legacySearch {
+		opts.Filters.Page = 1
+		opts.exportBatch = appendBatch
+		_, err := s.listItemsCore(ctx, opts)
+		if err != nil {
+			return "", 0, err
+		}
+		return content.String(), count, nil
+	}
+	for opts.Filters.Page = 1; ; opts.Filters.Page++ {
+		result, err := s.listItemsCore(ctx, opts)
+		if err != nil {
+			return "", 0, err
+		}
+		if len(result.Items) > 0 {
+			appendBatch(result.Items)
+		}
+		if opts.Filters.Page >= result.TotalPages {
+			break
+		}
+	}
+	return content.String(), count, nil
 }

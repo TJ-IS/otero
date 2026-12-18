@@ -7,9 +7,6 @@ import (
 	"github.com/TJ-IS/otero-go/internal/store"
 )
 
-// exportPageSize matches the Node implementation's 200-per-page batching.
-const exportPageSize = 200
-
 func (s *Server) getArticlesExport(w http.ResponseWriter, r *http.Request) {
 	q := queryMap(r)
 
@@ -31,60 +28,12 @@ func (s *Server) getArticlesExport(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// The export always pages at 200 and sorts by date, ignoring page/pageSize.
-	opts := store.ListItemsOptions{
-		Filters: store.Filters{
-			Journal:  f.Journal,
-			Journals: f.Journals,
-			YearFrom: f.YearFrom,
-			YearTo:   f.YearTo,
-			Type:     f.Type,
-			Page:     1,
-			PageSize: exportPageSize,
-			Q:        f.Q,
-		},
-		Search: f.Q,
-
-		RequireDOIForArticles: true,
-	}
-
-	first, err := s.store.ListOpenArticles(r.Context(), opts)
+	content, count, err := s.store.ExportItems(r.Context(), store.ListItemsOptions{
+		Filters: f, Search: f.Q, RequireDOIForArticles: true, SortField: "date",
+	}, format)
 	if err != nil {
 		s.writeInternal(w, err)
 		return
-	}
-
-	parts := make([]string, 0, first.TotalPages)
-	appendPage := func(page *store.ArticlePage) {
-		if len(page.Items) == 0 {
-			return
-		}
-		if format == "ris" {
-			parts = append(parts, store.ToRisBatch(page.Items))
-		} else {
-			parts = append(parts, store.ToBibtexBatch(page.Items))
-		}
-	}
-	appendPage(first)
-
-	for pageNo := 2; pageNo <= first.TotalPages; pageNo++ {
-		opts.Filters.Page = pageNo
-		page, err := s.store.ListOpenArticles(r.Context(), opts)
-		if err != nil {
-			s.writeInternal(w, err)
-			return
-		}
-		appendPage(page)
-	}
-
-	content := strings.Join(parts, "\n\n")
-	count := 0
-	for _, p := range parts {
-		// Count entries by their record separators to fill X-Export-Count.
-		count += strings.Count(p, "\n\n") + 1
-	}
-	if len(parts) == 0 {
-		count = 0
 	}
 
 	ext := "bib"

@@ -20,6 +20,22 @@ function arg(name, fallback) {
 const reference = arg('reference', 'http://127.0.0.1:8091').replace(/\/$/, '');
 const target = arg('target', 'http://127.0.0.1:8090').replace(/\/$/, '');
 const verbose = args.includes('--verbose');
+const openReadOnly = args.includes('--open-read-only');
+
+const searchCases = [
+  'articles?q=Parity%20Alpha',
+  'articles?q=Parity&resources=1',
+  'articles?q=Body%20text',
+  'articles?q=https%3A%2F%2Fdoi.org%2F10.9999%2Fparity-alpha',
+  'items/by-doi?doi=10.9999%2Fparity-alpha',
+  'articles?q=Parity&pageSize=1&page=2',
+  'articles?q=Parity&pageSize=1&page=99',
+  'search?q=Parity&yearFrom=2021',
+  'facets?q=Parity&hasFullText=1',
+  'stats/timeline?q=Parity&hasFullText=0',
+  'articles/export?q=Parity&format=bibtex',
+  'articles/export?q=Parity&format=ris&hasFullText=1',
+].map((endpoint) => ({ path: `/api/open/v1/${endpoint}&scope=all`, status: 200 }));
 
 // Anvil account #0. Public test material; never use it for real funds.
 const testKey =
@@ -46,6 +62,7 @@ const cases = [
   { path: '/api/open/v1/stats/timeline' },
   { path: '/api/open/v1/authors?pageSize=2' },
   { path: '/api/open/v1/search?q=blockchain' },
+  ...searchCases,
   { path: '/api/open/v1/items/UNKNOWNKEY' },
   { path: '/api/open/v1/items/UNKNOWNKEY/markdown' },
   { path: '/api/open/v1/SKILL.md' },
@@ -191,6 +208,13 @@ function firstDifference(expected, actual) {
 }
 
 async function main() {
+  if (openReadOnly) {
+    return compareCases([
+      { path: '/api/open/v1/scopes', status: 200 },
+      { path: '/api/open/v1/journals?scope=all', status: 200 },
+      ...searchCases,
+    ]);
+  }
   const session = await login(reference);
   const me = await requestJSON(target, '/api/auth/me', {
     headers: { authorization: `Bearer ${session.token}` },
@@ -302,8 +326,12 @@ async function main() {
     cases.push({ ...testCase, path, body });
   }
 
+  return compareCases(cases, session);
+}
+
+async function compareCases(selectedCases, session) {
   const failures = [];
-  for (const testCase of cases) {
+  for (const testCase of selectedCases) {
     const options = {
       method: testCase.method,
       token: testCase.auth ? session.token : undefined,
@@ -323,6 +351,9 @@ async function main() {
     }
 
     const problems = [];
+    if (testCase.status && expected.status !== testCase.status) {
+      problems.push(`reference status ${expected.status} != ${testCase.status}`);
+    }
     if (expected.status !== actual.status) {
       problems.push(`status ${actual.status} != ${expected.status}`);
     }
@@ -348,7 +379,9 @@ async function main() {
   }
 
   console.log('');
-  console.log(`Node/Go parity: ${cases.length - failures.length}/${cases.length} passed`);
+  console.log(
+    `Node/Go parity: ${selectedCases.length - failures.length}/${selectedCases.length} passed`,
+  );
   console.log(`Reference: ${reference}`);
   console.log(`Target:    ${target}`);
   if (failures.length) {

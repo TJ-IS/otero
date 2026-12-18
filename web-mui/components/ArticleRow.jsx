@@ -32,9 +32,12 @@ export const ArticleRow = memo(function ArticleRow({
   const title = itemTitle(item, t);
   const journal = fields.publicationTitle || fields.proceedingsTitle;
   const year = yearOf(fields.date);
+  const abstract = fields.abstractNote?.trim();
   const snippet =
     showSnippet &&
-    ((item.fulltextHit && item.fulltextSnippet) || snippetAround(fields.abstractNote, query));
+    (snippetAround(abstract, query) ||
+      (item.fulltextHit && item.fulltextSnippet) ||
+      (abstract?.length > 160 ? `${abstract.slice(0, 160)}…` : abstract));
   return (
     <RecordRow
       className={showSnippet ? 'search-row' : undefined}

@@ -35,8 +35,8 @@ type ItemJSON struct {
 	ParentItemID *int           `json:"parentItemID"`
 	Fields       *OrderedObject `json:"fields"`
 	Creators     []Creator      `json:"creators"`
+	Resources    *ItemResources `json:"resources,omitempty"`
 	*SearchMatch
-	Resources *ItemResources `json:"resources,omitempty"`
 }
 
 // SearchMatch is included only when a full-text hit or snippet exists.
@@ -96,6 +96,7 @@ type ListItemsOptions struct {
 	IncludeDeleted bool
 	TopLevelOnly   bool
 	LibraryRows    bool
+	exportBatch    func([]ItemJSON)
 	CreatorID      *int
 	Collection     string
 	// SortField/SortDir default to dateModified/desc on the internal API; the
@@ -316,9 +317,10 @@ func (s *Store) listItemsCore(ctx context.Context, opts ListItemsOptions) (*Arti
 			dir, dir, dir)
 	}
 
-	var cte, searchJoin, orderSQL, prepageOrderSQL string
+	var cte, searchJoin, q, orderSQL, prepageOrderSQL string
+	staged := search != "" && !s.legacySearch
 	if search != "" {
-		cte, searchJoin = rankSearchHitsCte(search, ids, p)
+		cte, searchJoin, q = s.searchJoin(search, ids, p)
 		orderSQL = `sh.rank DESC, i."dateModified" ` + dir + `, i."itemID" ` + dir
 		prepageOrderSQL = `i.search_rank DESC, i."dateModified" ` + dir + `, i."itemID" ` + dir
 	} else {
@@ -367,12 +369,22 @@ func (s *Store) listItemsCore(ctx context.Context, opts ListItemsOptions) (*Arti
 	whereSQL := "TRUE " + conjunction(where)
 	scopeJoins := strings.Join(joins, "\n")
 
-	limitParam := p.add(pageSize)
+	countSQL := fmt.Sprintf(`SELECT COUNT(*)::int FROM items i %s %s WHERE %s`, searchJoin, scopeJoins, whereSQL)
+	if cte != "" {
+		countSQL = "WITH " + cte + " " + countSQL
+	}
+	countParams := p.values
+	var limit any = pageSize
+	if opts.exportBatch != nil {
+		// LIMIT NULL lets the export read a single snapshot in batches.
+		limit = nil
+	}
+	limitParam := p.add(limit)
 	offsetParam := p.add(offset)
 
-	// ts_headline CTE段：仅搜索时生效，参数在 CTE 之后追加。
+	// The legacy path builds a snippet for every row on the page.
 	var ftsSelect, headlineJoin string
-	if search != "" && !libraryRows {
+	if search != "" && !staged && !libraryRows {
 		qIdx := p.add(search)
 		ftsSelect = `,
        ft_hit."fulltextSnippet" AS "fulltextSnippet",
@@ -404,7 +416,7 @@ func (s *Store) listItemsCore(ctx context.Context, opts ListItemsOptions) (*Arti
 	// Metadata, creators and snippets are only hydrated for the requested page.
 	prefix := "WITH "
 	rankColumns, pageRank := "", ""
-	if search != "" {
+	if cte != "" {
 		prefix += cte + ", "
 		rankColumns = ", sh.rank AS search_rank"
 		pageRank = ", p.search_rank"
@@ -413,7 +425,11 @@ func (s *Store) listItemsCore(ctx context.Context, opts ListItemsOptions) (*Arti
 	if libraryRows {
 		hydration = libraryJoins
 	}
-	sql := fmt.Sprintf(`%s page_ids AS MATERIALIZED (
+	var sql string
+	if staged {
+		sql = stagedPage(searchJoin+" "+scopeJoins, whereSQL, q, dir, limitParam, offsetParam, hydration, !libraryRows && opts.exportBatch == nil)
+	} else {
+		sql = fmt.Sprintf(`%s page_ids AS MATERIALIZED (
   SELECT i."itemID", COUNT(*) OVER()::int AS _total %s
   FROM items i %s %s WHERE %s
   ORDER BY %s LIMIT %s OFFSET %s
@@ -424,6 +440,7 @@ func (s *Store) listItemsCore(ctx context.Context, opts ListItemsOptions) (*Arti
    COALESCE(fields_agg.fields,'{}'::json) AS fields,
    COALESCE(creators_agg.creators,'[]'::json) AS creators %s
  FROM page_items i %s %s ORDER BY %s`, prefix, rankColumns, searchJoin, scopeJoins, whereSQL, orderSQL, limitParam, offsetParam, pageRank, ftsSelect, hydration, headlineJoin, prepageOrderSQL)
+	}
 
 	rows, err := s.pool.Query(ctx, sql, p.values...)
 	if err != nil {
@@ -440,21 +457,25 @@ func (s *Store) listItemsCore(ctx context.Context, opts ListItemsOptions) (*Arti
 		}
 		total = t
 		out = append(out, it)
+		if opts.exportBatch != nil && len(out) == pageSize {
+			opts.exportBatch(out)
+			out = out[:0]
+		}
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err
 	}
 
-	// When the page is past the end no rows come back, so the window COUNT in
-	// the CTE never materialises. The Node implementation still reports the
-	// real total here, so fall back to a separate count that uses only the
-	// scope params (page/limit params are appended after scopeParamCount).
-	if len(out) == 0 {
-		// Rebuild the count query from scratch: reusing the list params is
-		// unsafe because the search path appends CTE/headline params after the
-		// scope ones, so a prefix slice would not line up with the SQL.
-		total, err = s.countOpenArticles(ctx, opts, ids)
-		if err != nil {
+	if opts.exportBatch != nil {
+		if len(out) > 0 {
+			opts.exportBatch(out)
+		}
+		return &ArticlePage{Total: total}, nil
+	}
+	// An empty first page already establishes the total. A later empty page
+	// needs a count with the original filters, without rank or snippet work.
+	if len(out) == 0 && offset > 0 {
+		if err := s.pool.QueryRow(ctx, countSQL, countParams...).Scan(&total); err != nil {
 			return nil, err
 		}
 	}
@@ -579,10 +600,6 @@ func scanItemRow(rows pgx.Rows) (ItemJSON, int, error) {
 	return it, int(num("_total")), nil
 }
 
-// countOpenArticles recomputes the total for a filter set without pagination.
-//
-// It exists because a page past the end returns no rows, which means the
-// window COUNT in the list query never runs.
 func conjunction(where []string) string {
 	if len(where) == 0 {
 		return ""
@@ -592,94 +609,6 @@ func conjunction(where []string) string {
 
 func creatorItemPredicate(placeholder string) string {
 	return fmt.Sprintf(`EXISTS (SELECT 1 FROM "itemCreators" ic WHERE ic."itemID" = i."itemID" AND ic."creatorID" = %s)`, placeholder)
-}
-
-func (s *Store) countOpenArticles(ctx context.Context, opts ListItemsOptions, ids *SchemaIDs) (int, error) {
-	// Reuse the list path with pageSize 1 and page 1, then ask for the total
-	// only when the caller needs it. Simplest correct approach: run the count
-	// via a dedicated statement mirroring the list's scope.
-	p := &queryParams{}
-	where := []string{}
-	if !opts.IncludeDeleted {
-		where = append(where, "i.deleted = 0")
-	}
-	if opts.TopLevelOnly {
-		where = append(where, `i."parentItemID" IS NULL`)
-	}
-	if opts.CreatorID != nil {
-		where = append(where, creatorItemPredicate(p.add(*opts.CreatorID)))
-	}
-	if opts.Collection != "" {
-		where = append(where, fmt.Sprintf(`EXISTS (
-      SELECT 1 FROM "collectionItems" ci
-      JOIN collections c ON c."collectionID" = ci."collectionID"
-      WHERE ci."itemID" = i."itemID" AND c.key = %s
-    )`, p.add(opts.Collection)))
-	}
-	joins := []string{}
-
-	if opts.Filters.Type != "" {
-		var typeID int
-		err := s.pool.QueryRow(ctx, `SELECT "itemTypeID" FROM "itemTypes" WHERE "typeName" = $1`, opts.Filters.Type).Scan(&typeID)
-		if err != nil {
-			return 0, nil
-		}
-		where = append(where, fmt.Sprintf(`i."itemTypeID" = %s`, p.add(typeID)))
-	}
-
-	f := opts.Filters
-	where = append(where, journalPredicate(ctx, p, f), resourceFilters(f))
-	if f.YearFrom != nil || f.YearTo != nil {
-		if ids.Date == 0 {
-			return 0, nil
-		}
-		dParam := p.add(ids.Date)
-		yearExpr := `SUBSTRING(scope_yv.value FROM '(1[5-9][0-9]{2}|20[0-9]{2})')`
-		conds := []string{}
-		if f.YearFrom != nil {
-			conds = append(conds, fmt.Sprintf(`%s::int >= %s`, yearExpr, p.add(*f.YearFrom)))
-		}
-		if f.YearTo != nil {
-			conds = append(conds, fmt.Sprintf(`%s::int <= %s`, yearExpr, p.add(*f.YearTo)))
-		}
-		joins = append(joins,
-			fmt.Sprintf(`JOIN "itemData" scope_yd ON scope_yd."itemID" = i."itemID" AND scope_yd."fieldID" = %s`, dParam),
-			fmt.Sprintf(`JOIN "itemDataValues" scope_yv ON scope_yv."valueID" = scope_yd."valueID" AND %s`, strings.Join(conds, " AND ")))
-	}
-	if opts.RequireDOIForArticles && ids.JournalArticle != 0 && ids.DOI != 0 {
-		typeParam := p.add(ids.JournalArticle)
-		doiParam := p.add(ids.DOI)
-		joins = append(joins,
-			fmt.Sprintf(`LEFT JOIN "itemData" scope_doi ON scope_doi."itemID" = i."itemID" AND scope_doi."fieldID" = %s`, doiParam),
-			`LEFT JOIN "itemDataValues" scope_doiv ON scope_doiv."valueID" = scope_doi."valueID"`)
-		where = append(where, fmt.Sprintf(`(
-        i."itemTypeID" <> %s
-        OR (scope_doiv.value IS NOT NULL AND BTRIM(scope_doiv.value) <> '')
-      )`, typeParam))
-	}
-
-	search := strings.TrimSpace(opts.Search)
-	cte := ""
-	if search != "" {
-		var join string
-		cte, join = rankSearchHitsCte(search, ids, p)
-		joins = append(joins, join)
-	}
-
-	prefix := ""
-	if cte != "" {
-		prefix = "WITH " + cte
-	}
-	sql := fmt.Sprintf(`%s
-    SELECT COUNT(*)::int FROM items i
-    %s
-    WHERE TRUE %s`, prefix, strings.Join(joins, "\n"), conjunction(where))
-
-	var total int
-	if err := s.pool.QueryRow(ctx, sql, p.values...).Scan(&total); err != nil {
-		return 0, err
-	}
-	return total, nil
 }
 
 // atoiDefault is a small helper used by handlers

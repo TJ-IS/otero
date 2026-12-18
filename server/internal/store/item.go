@@ -150,6 +150,10 @@ func (s *Store) GetItemByDoi(ctx context.Context, doi string) (*ItemJSON, error)
 	doiParam := p.add(ids.DOI)
 	keyParam := p.add(strings.ToLower(doi))
 	scope := journalPredicate(ctx, p, Filters{})
+	if !s.legacySearch {
+		// Use the existing GIN prefilter before normalizing the remaining values.
+		scope += " AND v.value ILIKE " + p.add("%"+doi+"%") + " ESCAPE ''"
+	}
 	findSQL := fmt.Sprintf(`
     SELECT i."itemID"
     FROM items i
@@ -164,7 +168,7 @@ func (s *Store) GetItemByDoi(ctx context.Context, doi string) (*ItemJSON, error)
             'i'
           )) = %s
       AND %s
-    ORDER BY i."dateModified" DESC LIMIT 1`, doiParam, keyParam, scope)
+    ORDER BY i."dateModified" DESC, i."itemID" DESC LIMIT 1`, doiParam, keyParam, scope)
 
 	var itemID int
 	if err := s.pool.QueryRow(ctx, findSQL, p.values...).Scan(&itemID); err != nil {

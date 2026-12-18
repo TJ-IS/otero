@@ -137,9 +137,6 @@ openRouter.get('/articles', async (req, res) => {
       await searchOpenArticles({
         q: req.query.q,
         ...filters,
-        hasPdf: req.query.hasPdf,
-        hasFullText: req.query.hasFullText,
-        yearStatus: req.query.yearStatus,
       }),
     );
   } catch (err) {

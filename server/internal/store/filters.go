@@ -31,8 +31,7 @@ type Filters struct {
 	Type                            string
 	Page                            int
 	PageSize                        int
-	// Q is the trimmed free-text query. Separate from the structured filters
-	// because the facets/timeline paths drop it when using the hit-side CTE.
+	// Q is the trimmed free-text query shared by articles, facets and timeline.
 	Q string
 }
 
@@ -65,7 +64,7 @@ func parsePositiveInt(raw string) (int, bool) {
 //
 // query is the already-decoded query string map.
 func (scope *Scope) ParseFilters(query map[string]string) (Filters, error) {
-	f := Filters{Page: 1, PageSize: 20}
+	f := Filters{Page: 1, PageSize: 20, HasPDF: query["hasPdf"], HasFullText: query["hasFullText"], YearStatus: query["yearStatus"]}
 
 	journalRaw := strings.TrimSpace(query["journal"])
 	journalsRaw := strings.TrimSpace(query["journals"])

@@ -8,6 +8,9 @@ function load(name) {
     'utf8',
   );
 }
+export const searchHitsSQL = load('search_hits');
+export const searchPageSQL = load('search_page');
+export const searchSnippetSQL = load('search_snippet');
 export const pdfAttachmentsSQL = load('pdf_attachments');
 export const hasPdfSQL = `i."itemID" IN (SELECT a."parentItemID" ${pdfAttachmentsSQL})`;
 export const yearSQL = load('year');
@@ -17,7 +20,7 @@ export const journalYearsSQL = load('journal_years')
 export const journalMissingPdfDoisSQL = load('journal_missing_pdf_dois')
   .replace('/*year*/', yearSQL)
   .replace('/*pdf*/', hasPdfSQL);
-export const facetsSQL = load('facets').replace('/*year*/', yearSQL).replace('/*pdf*/', hasPdfSQL);
+export const facetsSQL = load('facets').replace('/*year*/', yearSQL);
 const overview = load('overview').replace('/*pdf*/', hasPdfSQL);
 const timeline = load('timeline').replace('/*year*/', yearSQL);
 

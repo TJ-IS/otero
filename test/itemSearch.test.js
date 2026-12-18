@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import request from 'supertest';
 import { prepareTestDb, closeDb } from './helpers/pg.js';
 import { buildApp } from '../src/api/server.js';
+import { config } from '../src/config.js';
 import { Item, Items } from '../src/models/Item.js';
 import { execute, nowUtc } from '../src/db/connection.js';
 import { upsertFullText } from '../src/repositories/fulltextRepo.js';
@@ -15,6 +16,7 @@ let app;
 
 async function makeItem({
   title,
+  abstract,
   journal = JOURNAL_WHITELIST[0],
   date = '2024',
   doi,
@@ -23,6 +25,7 @@ async function makeItem({
   const item = new Item();
   await item.setItemType('journalArticle');
   item.setField('title', title || tag);
+  if (abstract) item.setField('abstractNote', abstract);
   item.setField('publicationTitle', journal);
   item.setField('date', date);
   if (doi !== null) {
@@ -135,4 +138,73 @@ test('open articles browse by date and search stay consistent', async () => {
   assert.ok(noQ.body.total > 0);
   assert.ok(noQ.body.items.length <= 5);
   assert.ok(noQ.body.items.every((it) => it.key && it.fields));
+});
+
+test('metadata, body, pagination, facets and exports agree on the same papers', async () => {
+  const q = `${uniqueToken}rank`;
+  const exact = await makeItem({ title: q.toUpperCase() });
+  const partial = await makeItem({ title: `Research on ${q}` });
+  const author = await makeItem({ creator: { firstName: q, lastName: 'Researcher' } });
+  const abstract = await makeItem({ abstract: `Our study addresses ${q}.` });
+  const doi = await makeItem({ doi: `10.9999/${q}` });
+  const body = await makeItem({ title: `Body only ${tag}` });
+  await makeItem({ title: q, doi: null });
+  await indexPlainText(exact.id, `Discussion of ${q} in full text.`);
+  await indexPlainText(body.id, `This passage discusses ${q} in depth.`);
+  const get = async (path, params = {}) =>
+    request(app)
+      .get(`/api/open/v1/${path}`)
+      .query({ q, scope: 'all', ...params })
+      .expect(200);
+  const { body: result } = await get('articles');
+  const keys = result.items.map((item) => item.key);
+  assert.equal(result.total, 6);
+  const mixed = result.items.find((item) => item.key === exact.key);
+  assert.equal(mixed.fulltextHit, true);
+  if (config.searchPipeline === 'staged') {
+    assert.deepEqual(keys, [exact.key, partial.key, author.key, abstract.key, doi.key, body.key]);
+    assert.equal(mixed.fulltextSnippet, null);
+    assert.match(result.items.at(-1).fulltextSnippet, new RegExp(q));
+    assert.equal(result.items[1].fulltextSnippet, undefined);
+  } else {
+    assert.match(mixed.fulltextSnippet, new RegExp(q));
+  }
+  const last = await get('search', { page: 3, pageSize: 2 });
+  assert.deepEqual(
+    last.body.articles.items.map((item) => item.key),
+    keys.slice(4),
+  );
+  const overflow = await get('articles', { page: 4, pageSize: 2 });
+  assert.deepEqual(overflow.body, { items: [], total: 6, page: 4, pageSize: 2, totalPages: 3 });
+  const filters = { hasFullText: 1, year: 2024 };
+  const facets = await get('facets', filters);
+  assert.equal(facets.body.availability.withDoi, 2);
+  const timeline = await get('stats/timeline', filters);
+  assert.deepEqual(timeline.body.years, [{ year: 2024, count: 2 }]);
+  const exported = await get('articles/export', { ...filters, format: 'ris', pageSize: 1 });
+  assert.equal(exported.headers['x-export-count'], '2');
+  assert.equal(exported.text.match(/^TY {2}- /gm)?.length, 2);
+});
+
+test('staged lookup promotes the DOI or whitespace-normalized title without dropping references', async (t) => {
+  if (config.searchPipeline !== 'staged') return t.skip('staged ranking only');
+  const doi = `10.9999/${uniqueToken}direct`;
+  const url = `https://dx.doi.org/${doi}`;
+  const target = await makeItem({ title: `${uniqueToken}   Study`, doi });
+  const reference = await makeItem({ title: `References to ${url}` });
+  for (const q of [doi, url.toUpperCase(), `${doi}.`, `${uniqueToken} study`]) {
+    const { body } = await request(app)
+      .get('/api/open/v1/articles')
+      .query({ q, scope: 'all' })
+      .expect(200);
+    assert.equal(body.items[0].key, target.key);
+    if (q === doi || q === url.toUpperCase()) {
+      assert.deepEqual(
+        body.items.map((item) => item.key),
+        [target.key, reference.key],
+      );
+    }
+    const keys = await Items.listKeys({ search: q, basketOnly: true, requireDoiForArticles: true });
+    assert.deepEqual(keys.sort(), body.items.map((item) => item.key).sort());
+  }
 });

@@ -117,11 +117,10 @@ func (s *Store) SearchAuthors(ctx context.Context, needle string, f Filters, req
 	itemWhere := strings.Join(append(where, joins...), " AND ")
 
 	likeParam := p.add("%" + needle + "%")
-	nameMatch := fmt.Sprintf(`(
-    COALESCE(c."firstName",'') || ' ' || COALESCE(c."lastName",'') ILIKE %s
-    OR c."lastName" ILIKE %s
-    OR c."firstName" ILIKE %s
-  )`, likeParam, likeParam, likeParam)
+	nameMatch := `(COALESCE(c."firstName",'') || ' ' || COALESCE(c."lastName",'')) ILIKE ` + likeParam
+	if s.legacySearch {
+		nameMatch = "(" + nameMatch + ` OR c."lastName" ILIKE ` + likeParam + ` OR c."firstName" ILIKE ` + likeParam + ")"
+	}
 
 	countSQL := fmt.Sprintf(`
     SELECT COUNT(*)::int AS cnt FROM (

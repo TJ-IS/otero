@@ -1,4 +1,11 @@
-import { resourceConditions, pdfAttachmentsSQL } from './metrics.js';
+import { config } from '../config.js';
+import {
+  resourceConditions,
+  pdfAttachmentsSQL,
+  searchHitsSQL,
+  searchPageSQL,
+  searchSnippetSQL,
+} from './metrics.js';
 import {
   journalCondition,
   journalNames,
@@ -284,6 +291,59 @@ async function appendSlimSortJoins(sortSpec, params, p, itemAlias = 'i') {
   return { sql: joins.join('\n'), p };
 }
 
+// Use the same three templates as the production Go service. Substitutions
+// are fixed SQL fragments or placeholder numbers, never query text.
+export async function stagedHits(search, params) {
+  await loadCaches();
+  const bind = (value) => `$${params.push(value)}`;
+  const q = bind(search);
+  const title = search.replace(/\s+/g, ' ');
+  const doi = normalizeDoi(search) ?? '';
+  const titleLike =
+    title.includes(' ') || title !== search ? bind(`%${title.replaceAll(' ', '%')}%`) : 'NULL';
+  const doiLike =
+    doi !== search && doi.startsWith('10.') && doi.includes('/') ? bind(`%${doi}%`) : 'NULL';
+  const sql = searchHitsSQL
+    .replaceAll('/*q*/', q)
+    .replaceAll('/*like*/', bind(`%${search}%`))
+    .replaceAll('/*title*/', bind(fieldCache.get('title') ?? 0))
+    .replaceAll('/*abstract*/', bind(fieldCache.get('abstractNote') ?? 0))
+    .replaceAll('/*journal*/', bind(fieldCache.get('publicationTitle') ?? 0))
+    .replaceAll('/*doi*/', bind(fieldCache.get('DOI') ?? 0))
+    .replaceAll('/*normalizedDOI*/', bind(doi))
+    .replaceAll('/*normalizedTitle*/', bind(title))
+    .replaceAll('/*titleLike*/', titleLike)
+    .replaceAll('/*doiLike*/', doiLike);
+  return { sql, q };
+}
+
+async function stagedPage(filter, page, pageSize, dir, exportAll) {
+  const { params, searchQuery, where, joins } = filter;
+  const { sql: hits, q } = await stagedHits(searchQuery, params);
+  const join = `JOIN (${hits}) sh ON sh."itemID"=i."itemID" ${joins.join('\n')}`;
+  const filters = where.join(' AND ');
+  const offset = (page - 1) * pageSize;
+  const sql = searchPageSQL
+    .replace('/*joins*/', join)
+    .replace('/*filters*/', filters)
+    .replace('/*hydrate*/', ITEM_HYDRATE_JOINS)
+    .replace('/*snippet*/', exportAll ? '' : searchSnippetSQL)
+    .replaceAll('/*q*/', q)
+    .replaceAll('/*dir*/', dir)
+    .replaceAll('/*limit*/', `$${params.length + 1}`)
+    .replaceAll('/*offset*/', `$${params.length + 2}`);
+  const items = await query(sql, [...params, exportAll ? null : pageSize, offset]);
+  let total = items[0]?._total ?? 0;
+  if (offset && !items.length) {
+    const count = await queryOne(
+      `SELECT count(*)::int AS cnt FROM items i ${join} WHERE ${filters}`,
+      params,
+    );
+    total = count.cnt;
+  }
+  return { items, total, page, pageSize, totalPages: exportAll ? 1 : Math.ceil(total / pageSize) };
+}
+
 /**
  * Match itemIDs by the same three predicates as the previous EXISTS search:
  * metadata ILIKE, author ILIKE, or full-text tsvector. Rank comes only from
@@ -559,6 +619,7 @@ export async function listItems({
   pageSize = 100,
   sortField = 'dateModified',
   sortDir = 'desc',
+  exportAll = false,
 } = {}) {
   const validPage = Math.max(1, parseInt(page, 10) || 1);
   const validPageSize = Math.min(200, Math.max(1, parseInt(pageSize, 10) || 100));
@@ -583,6 +644,9 @@ export async function listItems({
     joinScope: true,
   });
   if (!filter) return empty;
+  if (filter.searchQuery && config.searchPipeline === 'staged') {
+    return stagedPage(filter, validPage, validPageSize, validSortDir, exportAll);
+  }
   const { where, params: scopeParams, searchQuery, joins } = filter;
   const whereSql = where.join(' AND ');
   const scopeJoins = joins.join('\n');
@@ -758,7 +822,10 @@ export async function listItemKeys({
   const { where, params, searchQuery, joins } = filter;
   let searchHitsCte = '';
   let searchJoin = '';
-  if (searchQuery) {
+  if (searchQuery && config.searchPipeline === 'staged') {
+    const hits = await stagedHits(searchQuery, params);
+    searchJoin = `JOIN (${hits.sql}) sh ON sh."itemID"=i."itemID"`;
+  } else if (searchQuery) {
     const hits = await appendSearchHitsCte(searchQuery, params, filter.p);
     searchHitsCte = `WITH ${hits.cte} `;
     searchJoin = hits.join;
@@ -784,7 +851,10 @@ export async function findItemByDoi(doi) {
   // Also match DOI values that still carry a doi.org URL prefix in storage.
   const key = normalized.toLowerCase();
   const params = [doiFieldId, key];
-  const scope = journalCondition(params);
+  let scope = journalCondition(params);
+  if (config.searchPipeline === 'staged') {
+    scope += ` AND v.value ILIKE $${params.push(`%${normalized}%`)} ESCAPE ''`;
+  }
   return queryOne(
     `
     SELECT i.*
@@ -800,7 +870,7 @@ export async function findItemByDoi(doi) {
             'i'
           )) = $2
       AND ${scope}
-    ORDER BY i."dateModified" DESC
+    ORDER BY i."dateModified" DESC, i."itemID" DESC
     LIMIT 1
   `,
     params,

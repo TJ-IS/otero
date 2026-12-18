@@ -345,15 +345,7 @@ func (s *Server) exportInternalItems(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	opts := store.ListItemsOptions{
-		Filters: store.Filters{
-			Journal:  f.Journal,
-			YearFrom: f.YearFrom,
-			YearTo:   f.YearTo,
-			Type:     f.Type,
-			Page:     1,
-			PageSize: 200,
-			Q:        f.Q,
-		},
+		Filters:               f,
 		Search:                f.Q,
 		Collection:            r.URL.Query().Get("collection"),
 		RequireDOIForArticles: !isEditor,
@@ -369,29 +361,14 @@ func (s *Server) exportInternalItems(w http.ResponseWriter, r *http.Request) {
 		contentType = "application/x-research-info-systems"
 	}
 
-	var parts []string
-	for page := 1; ; page++ {
-		opts.Filters.Page = page
-		result, err := s.store.ListInternalItems(r.Context(), opts)
-		if err != nil {
-			s.writeInternal(w, err)
-			return
-		}
-		if len(result.Items) == 0 {
-			break
-		}
-		if format == "ris" {
-			parts = append(parts, store.ToRisBatch(result.Items))
-		} else {
-			parts = append(parts, store.ToBibtexBatch(result.Items))
-		}
-		if page >= result.TotalPages {
-			break
-		}
+	content, _, err := s.store.ExportItems(r.Context(), opts, format)
+	if err != nil {
+		s.writeInternal(w, err)
+		return
 	}
 	w.Header().Set("Content-Type", contentType)
 	w.Header().Set("Content-Disposition", `attachment; filename="otero-export.`+ext+`"`)
-	_, _ = w.Write([]byte(strings.Join(parts, "\n\n")))
+	_, _ = w.Write([]byte(content))
 }
 
 func (s *Server) listCollections(w http.ResponseWriter, r *http.Request) {

@@ -34,7 +34,7 @@ export async function initializeClient(client) {
   // Default random_page_cost=4 makes GIN/trgm look more expensive than a
   // sequential sweep of toasted tsvectors. This corpus lives on SSD-backed
   // hosted Postgres; 1.1 lets the planner use itemFullText_tsv_gin.
-  await client.query('SET random_page_cost = 1.1');
+  await client.query(`SET random_page_cost = ${config.randomPageCost}`);
 }
 
 /** UTC timestamp string matching historical SQLite datetime('now') format. */

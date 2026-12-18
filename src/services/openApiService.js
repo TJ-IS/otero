@@ -113,6 +113,9 @@ export function parseOpenFilters(query = {}) {
     type: type || undefined,
     page,
     pageSize,
+    hasPdf: query.hasPdf,
+    hasFullText: query.hasFullText,
+    yearStatus: query.yearStatus,
     basketOnly: true,
     requireDoiForArticles: true,
   };
@@ -352,6 +355,10 @@ export async function exportOpenArticles({ format = 'bibtex', q, ...filters }) {
     requireDoiForArticles: true,
     includeDeleted: false,
     pageSize: 200,
+    exportAll: true,
+    hasPdf: filters.hasPdf,
+    hasFullText: filters.hasFullText,
+    yearStatus: filters.yearStatus,
     sortField: 'date',
     sortDir: 'desc',
   };

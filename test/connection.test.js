@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
+import { config } from '../src/config.js';
 import { databaseConnectionOptions, initializeClient } from '../src/db/connection.js';
 
 test('new database clients explicitly select the public schema', async () => {
@@ -9,7 +10,10 @@ test('new database clients explicitly select the public schema', async () => {
 
   await initializeClient(client);
 
-  assert.deepEqual(queries, ['SET search_path TO public', 'SET random_page_cost = 1.1']);
+  assert.deepEqual(queries, [
+    'SET search_path TO public',
+    `SET random_page_cost = ${config.randomPageCost}`,
+  ]);
 });
 
 test('sslmode=require keeps the current verify-full behavior explicitly', () => {

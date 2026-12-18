@@ -477,7 +477,7 @@ func (s *Store) ListInternalItemKeys(ctx context.Context, opts ListItemsOptions)
 	cte := ""
 	if search != "" {
 		var join string
-		cte, join = rankSearchHitsCte(search, ids, p)
+		cte, join, _ = s.searchJoin(search, ids, p)
 		joins = append(joins, join)
 	}
 	prefix := ""

@@ -27,10 +27,11 @@ type SchemaIDs struct {
 	SearchFieldIDs   []int
 
 	// Sortable field IDs (ITEM_SORT_FIELDS.prepageFields).
-	Title  int
-	Volume int
-	Issue  int
-	Pages  int
+	Title    int
+	Abstract int
+	Volume   int
+	Issue    int
+	Pages    int
 }
 
 // LoadSchemaIDs resolves the field/itemType IDs used by the open API.
@@ -63,6 +64,7 @@ func (s *Store) LoadSchemaIDs(ctx context.Context) (*SchemaIDs, error) {
 	ids.Date = byName["date"]
 	ids.DOI = byName["DOI"]
 	ids.Title = byName["title"]
+	ids.Abstract = byName["abstractNote"]
 	ids.Volume = byName["volume"]
 	ids.Issue = byName["issue"]
 	ids.Pages = byName["pages"]
@@ -81,7 +83,7 @@ func (s *Store) LoadSchemaIDs(ctx context.Context) (*SchemaIDs, error) {
 }
 
 // Facets use their DOI join for both visibility and availability counts.
-func buildOpenWhere(ctx context.Context, f Filters, ids *SchemaIDs, p *queryParams, joinedDOI bool) string {
+func (s *Store) buildOpenWhere(ctx context.Context, f Filters, ids *SchemaIDs, p *queryParams, joinedDOI bool) string {
 	where := make([]string, 0, 8)
 
 	where = append(where, "i.deleted = 0", `i."parentItemID" IS NULL`)
@@ -118,8 +120,14 @@ func buildOpenWhere(ctx context.Context, f Filters, ids *SchemaIDs, p *queryPara
     )`, strings.Join(clauses, " AND ")))
 	}
 
+	where = append(where, resourceFilters(f))
 	if f.Q != "" {
-		where = append(where, openSearchFilter(f.Q, ids, p))
+		if s.legacySearch {
+			where = append(where, openSearchFilter(f.Q, ids, p))
+		} else {
+			hits, _ := stagedHits(f.Q, ids, p)
+			where = append(where, `i."itemID" IN (SELECT "itemID" FROM (`+hits+`) hits)`)
+		}
 	}
 
 	// appendDoiRequiredForArticles: journalArticle rows must carry a DOI.
