@@ -15,7 +15,7 @@ import (
 )
 
 func TestExtractPDFReadsSampleInfoAndFirstPage(t *testing.T) {
-	sample := filepath.Join("..", "..", "..", "test", "fixtures", "sample.pdf")
+	sample := filepath.Join("..", "testdata", "sample.pdf")
 	extraction, err := ExtractPDF(sample, 3)
 	if err != nil {
 		t.Fatal(err)
@@ -132,7 +132,7 @@ func TestRecognizeFallsBackWhenCrossrefIsUnavailable(t *testing.T) {
 		RecognizerTimeout = oldTimeout
 	})
 
-	sample := filepath.Join("..", "..", "..", "test", "fixtures", "sample.pdf")
+	sample := filepath.Join("..", "testdata", "sample.pdf")
 	extraction, err := ExtractPDF(sample, 3)
 	if err != nil {
 		t.Fatal(err)

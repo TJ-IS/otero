@@ -317,7 +317,6 @@ func (s *Store) UpdateItem(ctx context.Context, key string, in ItemMutation) (*I
 		}
 		return nil, err
 	}
-	originalType := typeID
 	if in.ItemType != "" {
 		typeID = catalog.itemTypes[in.ItemType]
 		if typeID == 0 {
@@ -351,7 +350,6 @@ func (s *Store) UpdateItem(ctx context.Context, key string, in ItemMutation) (*I
 			}
 		}
 	}
-	_ = originalType
 
 	if in.Creators != nil {
 		if err := s.setItemCreators(ctx, tx, catalog, itemID, in.Creators); err != nil {

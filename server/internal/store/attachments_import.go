@@ -7,6 +7,7 @@ import (
 
 // AttachmentInput is the persisted attachment metadata produced by import.
 type AttachmentInput struct {
+	Key         string
 	LinkMode    int
 	ContentType string
 	Path        string
@@ -24,9 +25,12 @@ func (s *Store) CreateAttachment(ctx context.Context, in AttachmentInput) (*Atta
 	if typeID == 0 {
 		return nil, fmt.Errorf("unknown itemType: document")
 	}
-	key, err := GenerateKey()
-	if err != nil {
-		return nil, err
+	key := in.Key
+	if key == "" {
+		key, err = GenerateKey()
+		if err != nil {
+			return nil, err
+		}
 	}
 	tx, err := s.pool.Begin(ctx)
 	if err != nil {

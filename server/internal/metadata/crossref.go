@@ -243,3 +243,10 @@ func NormalizeCompareValue(value string) string {
 	out = nbspPattern.ReplaceAllString(out, " ")
 	return strings.TrimSpace(spacePattern.ReplaceAllString(out, " "))
 }
+
+func CreatorTypeOrAuthor(value string) string {
+	if value == "" {
+		return "author"
+	}
+	return value
+}

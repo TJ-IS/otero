@@ -15,12 +15,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/go-chi/chi/v5"
-
 	"github.com/TJ-IS/otero-go/internal/fulltext"
 	"github.com/TJ-IS/otero-go/internal/metadata"
 	"github.com/TJ-IS/otero-go/internal/storage"
 	"github.com/TJ-IS/otero-go/internal/store"
+	"github.com/go-chi/chi/v5"
 )
 
 func integrationStore(t *testing.T) *store.Store {
@@ -120,7 +119,7 @@ func TestImportPDFIntegration(t *testing.T) {
 		metadata.RecognizerTimeout = oldTimeout
 	})
 
-	sample, err := os.Open(filepath.Join("..", "..", "..", "test", "fixtures", "sample.pdf"))
+	sample, err := os.Open(filepath.Join("..", "testdata", "sample.pdf"))
 	if err != nil {
 		t.Fatal(err)
 	}

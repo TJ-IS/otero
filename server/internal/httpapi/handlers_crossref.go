@@ -205,7 +205,7 @@ func (s *Server) postItemCrossref(w http.ResponseWriter, r *http.Request) {
 	for i, creator := range currentCreators {
 		outCurrent = append(outCurrent, crossrefCreatorSummary{
 			Index: i, Label: creatorLabel(creator), FirstName: creator.FirstName,
-			LastName: creator.LastName, CreatorType: creatorTypeOrAuthor(creator.CreatorType),
+			LastName: creator.LastName, CreatorType: metadata.CreatorTypeOrAuthor(creator.CreatorType),
 			FieldMode: creator.FieldMode,
 		})
 	}
@@ -213,7 +213,7 @@ func (s *Server) postItemCrossref(w http.ResponseWriter, r *http.Request) {
 	for i, creator := range suggestedCreators {
 		outSuggested = append(outSuggested, crossrefCreatorSummary{
 			Index: i, Label: creatorLabel(creator), FirstName: creator.FirstName,
-			LastName: creator.LastName, CreatorType: creatorTypeOrAuthor(creator.CreatorType),
+			LastName: creator.LastName, CreatorType: metadata.CreatorTypeOrAuthor(creator.CreatorType),
 			FieldMode: creator.FieldMode,
 		})
 	}
@@ -292,11 +292,4 @@ func creatorLabel(creator crossrefDraftCreator) string {
 		return creator.LastName
 	}
 	return creator.FirstName
-}
-
-func creatorTypeOrAuthor(value string) string {
-	if value == "" {
-		return "author"
-	}
-	return value
 }

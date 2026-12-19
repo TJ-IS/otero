@@ -2,24 +2,23 @@
 package main
 
 import (
-	"context"
-	"errors"
-	"fmt"
-	"log/slog"
-	"net/http"
-	"os"
-	"os/signal"
-	"path/filepath"
-	"syscall"
-	"time"
+"context"
+"errors"
+"fmt"
+"log/slog"
+"net/http"
+"os"
+"os/signal"
+"path/filepath"
+"syscall"
+"time"
 
-	"github.com/TJ-IS/otero-go/internal/cli"
-	"github.com/TJ-IS/otero-go/internal/config"
-	"github.com/TJ-IS/otero-go/internal/fulltext"
-	"github.com/TJ-IS/otero-go/internal/httpapi"
-	"github.com/TJ-IS/otero-go/internal/metadata"
-	"github.com/TJ-IS/otero-go/internal/storage"
-	"github.com/TJ-IS/otero-go/internal/store"
+"github.com/TJ-IS/otero-go/internal/cli"
+"github.com/TJ-IS/otero-go/internal/config"
+"github.com/TJ-IS/otero-go/internal/fulltext"
+"github.com/TJ-IS/otero-go/internal/httpapi"
+"github.com/TJ-IS/otero-go/internal/storage"
+"github.com/TJ-IS/otero-go/internal/store"
 )
 
 func main() {
@@ -38,13 +37,8 @@ func run(log *slog.Logger) error {
 		return serve(ctx, log, cfg, st)
 	})
 }
-func serve(ctx context.Context, log *slog.Logger, cfg *config.Config, st *store.Store) error {
-	metadata.CrossrefBaseURL = cfg.Recognizers.CrossrefURL
-	metadata.ArxivURL = cfg.Recognizers.ArxivURL
-	metadata.OpenLibraryURL = cfg.Recognizers.OpenLibraryURL
-	metadata.UserAgent = cfg.Recognizers.UserAgent
-	metadata.RecognizerTimeout = cfg.Recognizers.Timeout
 
+func serve(ctx context.Context, log *slog.Logger, cfg *config.Config, st *store.Store) error {
 	objects, err := cli.OpenStorage(cfg)
 	if err != nil {
 		return fmt.Errorf("init storage: %w", err)

@@ -18,6 +18,7 @@ import (
 	"path"
 	"path/filepath"
 	"strings"
+	"sync"
 
 	"github.com/minio/minio-go/v7"
 	"github.com/minio/minio-go/v7/pkg/credentials"
@@ -82,12 +83,13 @@ type Config struct {
 	// Overlay holds a writable local copy of selected S3 objects.
 	Overlay string
 
-	Endpoint  string
-	AccessKey string
-	SecretKey string
-	Bucket    string
-	Region    string
-	UseSSL    bool
+	Endpoint     string
+	AccessKey    string
+	SecretKey    string
+	Bucket       string
+	Region       string
+	UseSSL       bool
+	CreateBucket bool
 }
 
 // New builds the configured backend.
@@ -274,8 +276,10 @@ func (f *filesystem) DeletePrefix(ctx context.Context, prefix string) error {
 }
 
 type s3Store struct {
-	client *minio.Client
-	bucket string
+	client       *minio.Client
+	bucket       string
+	bootstrap    sync.Mutex
+	createBucket bool
 }
 
 func newS3(cfg Config) (*s3Store, error) {
@@ -287,7 +291,7 @@ func newS3(cfg Config) (*s3Store, error) {
 	if err != nil {
 		return nil, fmt.Errorf("create s3 client: %w", err)
 	}
-	return &s3Store{client: client, bucket: cfg.Bucket}, nil
+	return &s3Store{client: client, bucket: cfg.Bucket, createBucket: cfg.CreateBucket}, nil
 }
 
 func (s *s3Store) Kind() string { return "s3" }
@@ -341,9 +345,34 @@ func (s *s3Store) BucketExists(ctx context.Context) (bool, error) {
 	return s.client.BucketExists(ctx, s.bucket)
 }
 
+// Ensure the optional local bucket exists on the first write. Failed attempts can retry.
+func (s *s3Store) ensureBucket(ctx context.Context) error {
+	s.bootstrap.Lock()
+	defer s.bootstrap.Unlock()
+	if !s.createBucket {
+		return nil
+	}
+	exists, err := s.BucketExists(ctx)
+	if err != nil {
+		return err
+	}
+	if !exists {
+		if err = s.client.MakeBucket(ctx, s.bucket, minio.MakeBucketOptions{}); err != nil {
+			if ok, _ := s.BucketExists(ctx); !ok {
+				return err
+			}
+		}
+	}
+	s.createBucket = false
+	return nil
+}
+
 func (s *s3Store) Put(ctx context.Context, objectName string, src io.Reader, size int64) error {
 	if !validObjectName(objectName) {
 		return fmt.Errorf("invalid object name")
+	}
+	if err := s.ensureBucket(ctx); err != nil {
+		return err
 	}
 	_, err := s.client.PutObject(ctx, s.bucket, objectName, src, size, minio.PutObjectOptions{})
 	return err

@@ -39,6 +39,7 @@ type Config struct {
 	S3Bucket                 string
 	S3Region                 string
 	S3UseSSL                 bool
+	S3CreateBucket           bool
 
 	MinerU      MinerUConfig
 	LLM         LLMConfig
@@ -105,8 +106,9 @@ func Load() (*Config, error) {
 		host = "127.0.0.1"
 	}
 
-	endpoint := os.Getenv("S3_ENDPOINT")
-	if port := os.Getenv("S3_PORT"); endpoint != "" && port != "" {
+	endpoint := storageEnv("ENDPOINT", "")
+	bucketPort, _ := strconv.Atoi(storageEnv("PORT", "0"))
+	if port := storageEnv("PORT", ""); endpoint != "" && port != "" {
 		if _, _, err := net.SplitHostPort(endpoint); err != nil {
 			endpoint = net.JoinHostPort(strings.Trim(endpoint, "[]"), port)
 		}
@@ -144,12 +146,13 @@ func Load() (*Config, error) {
 		StorageOverlay: os.Getenv("OTERO_STORAGE_OVERLAY_DIR"),
 		StorageRoot:    absolutePath(envOr("OTERO_STORAGE_DIR", filepath.Join(projectRoot(), "data", "storage"))),
 		S3Endpoint:     endpoint,
-		S3Port:         envInt("S3_PORT", 0),
-		S3AccessKey:    os.Getenv("S3_ACCESS_KEY"),
-		S3SecretKey:    os.Getenv("S3_SECRET_KEY"),
-		S3Bucket:       envOr("S3_BUCKET", "otero-pdfs"),
-		S3Region:       envOr("S3_REGION", "auto"),
-		S3UseSSL:       strings.EqualFold(os.Getenv("S3_USE_SSL"), "true"),
+		S3Port:         bucketPort,
+		S3AccessKey:    storageEnv("ACCESS_KEY", ""),
+		S3SecretKey:    storageEnv("SECRET_KEY", ""),
+		S3Bucket:       storageEnv("BUCKET", "otero-pdfs"),
+		S3Region:       storageEnv("REGION", "auto"),
+		S3CreateBucket: strings.EqualFold(storageEnv("CREATE_BUCKET", ""), "true"),
+		S3UseSSL:       strings.EqualFold(storageEnv("USE_SSL", ""), "true"),
 
 		MinerU: MinerUConfig{
 			Endpoint:          envOr("OTERO_MINERU_ENDPOINT", "https://mineru.net"),
@@ -181,6 +184,10 @@ func Load() (*Config, error) {
 			Timeout:        time.Duration(envInt("OTERO_RECOGNIZER_TIMEOUT_MS", 15000)) * time.Millisecond,
 		},
 	}, nil
+}
+
+func storageEnv(key, fallback string) string {
+	return envOr("S3_"+key, envOr("MINIO_"+key, fallback))
 }
 
 func envOr(key, def string) string {
