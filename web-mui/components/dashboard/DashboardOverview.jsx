@@ -114,16 +114,13 @@ const combinations = [
 function Resources({ overview }) {
   const { t, i18n } = useTranslation(['dashboard', 'item']);
   const locale = i18n.language;
-  const fulltext = overview.fulltext || {};
-  const done = fulltext.done || 0;
-  const rate = percent(done, done + (fulltext.failed || 0), locale);
   return (
     <section className="analysis-section">
       <h2>{t('overview.coverage')}</h2>
       <div className="resource-summary">
         {[
           [Paperclip, 'withPdf', overview.withPdf, '/library?hasPdf=1'],
-          [BookOpen, 'parsed', overview.withMarkdown, '/library?hasFullText=1'],
+          [BookOpen, 'withText', overview.withMarkdown, '/library?hasFullText=1'],
           [Link2, 'withDoi', overview.withDoi],
         ].map(([Icon, label, value, to]) => {
           const text = (
@@ -147,8 +144,8 @@ function Resources({ overview }) {
           <thead>
             <tr>
               <td />
-              <th scope="col">{t('overview.parsed')}</th>
-              <th scope="col">{t('overview.unparsed')}</th>
+              <th scope="col">{t('overview.withText')}</th>
+              <th scope="col">{t('overview.withoutText')}</th>
             </tr>
           </thead>
           <tbody>
@@ -173,15 +170,6 @@ function Resources({ overview }) {
           rows={(overview.itemTypes || []).map((row) => ({
             ...row,
             label: t(`item:type.${row.itemType}`, { defaultValue: row.itemType }),
-          }))}
-        />
-      </Disclosure>
-      <Disclosure title={t('overview.fulltextTitle')} summary={t('overview.rate', { rate })}>
-        <p className="muted">{t('overview.successRate', { rate })}</p>
-        <Distribution
-          rows={Object.entries(fulltext).map(([state, count]) => ({
-            count,
-            label: t(`fulltextState.${state}`, { defaultValue: state }),
           }))}
         />
       </Disclosure>

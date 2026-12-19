@@ -226,7 +226,6 @@ async function browserFixtures(cdp, session) {
   const data = new Map([
     ['/api/auth/me', { address: `0x${'1'.repeat(40)}`, canEdit: true, role: 'admin' }],
     ['/api/journals', { journals }],
-    ['/api/collections', { collections: [{ key: 'READING1', name: 'Reading list' }] }],
     [
       '/api/authors/graph',
       {
@@ -238,17 +237,7 @@ async function browserFixtures(cdp, session) {
         meta: { nodeCount: 2, edgeCount: 1 },
       },
     ],
-    [
-      '/api/admin/reconcile',
-      {
-        summary: { dbReferences: 0, r2Objects: 1, orphanInR2: 1, missingInR2: 0 },
-        missingInR2: [],
-        orphanInR2: [{ name: 'sample.pdf', size: 1024 }],
-        timestamp: '2026-01-01T00:00:00Z',
-      },
-    ],
     ['/api/items', { items: records, total: records.length, page: 1, totalPages: 1 }],
-    ['/api/items/keys', { keys: records.map((record) => record.key) }],
     [
       '/api/stats/overview',
       { ...overview, totalCreators: overview.totalAuthors, withAttachment: overview.withPdf },
@@ -300,7 +289,6 @@ async function browserFixtures(cdp, session) {
       '/api/stats/item-types',
       { itemTypes: [{ itemType: 'journalArticle', count: records.length }] },
     ],
-    ['/api/stats/fulltext', { counts: { done: records.length } }],
     [
       '/api/stats/doi-coverage',
       { targetOnly: 1, intersection: 8, collectedOnly: 1, targetTotal: 9, coveragePct: 88.9 },
@@ -329,7 +317,11 @@ async function browserFixtures(cdp, session) {
         config: {},
       },
     ],
-    ['/api/admin/duplicates', { duplicateDois: [], duplicateTitles: [], summary: {} }],
+    [
+      '/api/admin/accounts',
+      { accounts: [{ accountID: 1, role: 'admin', address: `0x${'1'.repeat(40)}` }], total: 1 },
+    ],
+    ['/api/admin/logs', { logs: [], total: 0 }],
     ['/api/activity/client', {}],
   ]);
   if (creator?.id)
@@ -367,7 +359,6 @@ async function browserFixtures(cdp, session) {
     });
     data.set(`${prefix}/export`, '@article{fixture, title={Preview}}');
   }
-  const batches = [];
   const errors = [];
   async function respond({ requestId, request }) {
     const url = new URL(request.url);
@@ -403,13 +394,7 @@ async function browserFixtures(cdp, session) {
     }
     if (pathname.endsWith('/export') && url.searchParams.get('format') === 'ris')
       result = 'TY  - JOUR';
-    if (request.method === 'POST' && pathname === '/api/fulltext/parse-batch') {
-      batches.push(request.postData);
-      result = { summary: { queued: records.length } };
-    } else if (
-      result === undefined ||
-      (request.method !== 'GET' && pathname !== '/api/activity/client')
-    ) {
+    if (result === undefined || (request.method !== 'GET' && pathname !== '/api/activity/client')) {
       errors.push(`Unexpected request ${request.method} ${pathname}`);
       return cdp.send('Fetch.failRequest', { requestId, errorReason: 'BlockedByClient' });
     }
@@ -428,12 +413,14 @@ async function browserFixtures(cdp, session) {
     }),
   );
   await cdp.send('Fetch.enable', { patterns: [{ urlPattern: '*' }] });
-  return { data, sample, creator, records, batches, errors, releaseJournals: journalGate.resolve };
+  return { data, sample, creator, records, errors, releaseJournals: journalGate.resolve };
 }
 
 async function runChecks(cdp, session) {
-  const { data, sample, creator, records, batches, errors, releaseJournals } =
-    await browserFixtures(cdp, session);
+  const { data, sample, creator, records, errors, releaseJournals } = await browserFixtures(
+    cdp,
+    session,
+  );
   cdp.on('Runtime.exceptionThrown', ({ exceptionDetails }) =>
     errors.push(exceptionDetails.exception?.description || exceptionDetails.text),
   );
@@ -453,9 +440,8 @@ async function runChecks(cdp, session) {
       };
     }`,
   });
-  await cdp.send('Emulation.setEmulatedMedia', {
-    features: [{ name: 'prefers-reduced-motion', value: 'reduce' }],
-  });
+  const reducedMotion = [{ name: 'prefers-reduced-motion', value: 'reduce' }];
+  if (!webgl) await cdp.send('Emulation.setEmulatedMedia', { features: reducedMotion });
   const viewport = (width, height) =>
     cdp.send('Emulation.setDeviceMetricsOverride', {
       width,
@@ -652,7 +638,17 @@ async function runChecks(cdp, session) {
 
     const seriesCount = `document.querySelectorAll('.trend-series .action').length`;
     await until(`${seriesCount} === 5`, 'five journals selected by default');
-    await click('.analysis-row [role=checkbox]');
+    const checkbox = '.analysis-row [role=checkbox][aria-checked=true]';
+    await waitFor(checkbox);
+    if (webgl) {
+      await waitFor(`${checkbox} > canvas[width]`);
+      await cdp.send('Emulation.setEmulatedMedia', { features: reducedMotion });
+    } else
+      assert.ok(
+        await inspect(`getComputedStyle(${element(checkbox)},'::after').content !== 'none'`),
+        'missing checkmark without WebGL',
+      );
+    await click(checkbox);
     await until(`${seriesCount} === 4`, 'comparison checkbox');
     await click('.analysis-row .record-title');
     await waitFor('.analysis-link[href*="journal="]');
@@ -820,11 +816,26 @@ async function runChecks(cdp, session) {
       ['app-search', '/en/search?q=blockchain', `.search-page ${body} .katex`],
       ['app-dashboard', '/en/dashboard', '.metric'],
       ['app-admin', '/en/admin', '.data-panel .status'],
+      ['app-accounts', '/en/admin/accounts', '.property-rows .account-address'],
+      ['app-logs', '/en/admin/logs', '.records-panel'],
       ['app-docs', '/en/docs/api', '.doc-endpoint'],
       ['app-library', '/en/library', '.record-title'],
     ]) {
       await visit(route, selector);
-      await waitFor('.preferences[data-editor]');
+      await waitFor('.preferences .options-trigger.wallet');
+      if (name === 'app-accounts') {
+        assert.equal(
+          await inspect(`${element('.property-rows tbody td:nth-child(2)')}.textContent.trim()`),
+          'Admin',
+        );
+        assert.ok(!(await inspect(element('.property-rows :is(select,[role=combobox])'))));
+        assert.deepEqual(
+          await inspect(
+            `Array.from(document.querySelectorAll('.rail a[href*="/admin"]'), link => link.pathname)`,
+          ),
+          ['/en/admin', '/en/admin/accounts', '/en/admin/logs'],
+        );
+      }
       if (name === 'app-dashboard') {
         await waitFor('.stats-refresh time');
         await click('.analysis-heading [role=radio][aria-checked=false]');
@@ -875,10 +886,7 @@ async function runChecks(cdp, session) {
     await until("location.search.includes('year=2022')", 'filter by year');
     await gone('.library-filters');
     await gone('.filter-trigger:is([data-glass-anchor], [data-glass-ready])');
-    if (webgl)
-      await cdp.send('Emulation.setEmulatedMedia', {
-        features: [{ name: 'prefers-reduced-motion', value: 'reduce' }],
-      });
+    if (webgl) await cdp.send('Emulation.setEmulatedMedia', { features: reducedMotion });
     await click('.active-filters button');
     await until("!location.search.includes('year=')", 'remove year filter');
     const input = '.library-search input';
@@ -919,9 +927,14 @@ async function runChecks(cdp, session) {
     assert.equal(await inspect(`${element('.article-preview-scroll')}.scrollTop`), 0);
     await check('app-item-detail');
     await waitFor('.article-preview-footer [role=toolbar] .export-menu');
+    await waitFor('.article-preview-footer .pdf-action');
+    assert.ok(!(await inspect(element('.edit-record, input[type=file], .editor-form'))));
     await inspect(`${element('.export-menu')}.focus()`);
     await press('End', 35);
-    await until(`document.activeElement === ${element('.edit-record')}`, 'toolbar End');
+    await until(
+      `document.activeElement === ${element('.article-preview-footer .pdf-action')}`,
+      'toolbar End',
+    );
     await press('Home', 36);
     await until(`document.activeElement === ${element('.export-menu')}`, 'toolbar Home');
     await click('.export-menu');
@@ -958,28 +971,13 @@ async function runChecks(cdp, session) {
       );
       await check('app-library-return');
     }
-    await click('.article-preview-footer .edit-record');
-    await waitFor('.editor-form');
-    await check('app-item-edit');
-    const field = '.editor-input input';
-    await inspect(`${element(field)}.select()`);
-    await cdp.send('Input.insertText', { text: 'Draft only' });
-    await waitFor('.editor-dirty');
-    await click('.rail a[href^="/en/journals?"]');
-    await viewport(390, 844);
-    await waitFor('.inspector-bar button[aria-label="Back"]');
-    assert.equal(await inspect(`${element(field)}.value`), 'Draft only');
-    await check('app-mobile-draft');
-    assert.ok(
-      await inspect(`Array.from(document.querySelectorAll('.editor-form input, .editor-form button, .editor-form textarea'))
-        .every(field => field.getBoundingClientRect().right <= innerWidth + 1)`),
-      'mobile metadata controls extend beyond the inspector',
-    );
-    await viewport(1440, 1000);
-    await waitFor('.inspector-bar button[aria-label="Close"]');
-    assert.equal(await inspect(`${element(field)}.value`), 'Draft only');
-    await click('.editor-actions [title="Cancel"]');
-    await gone('.editor-dirty');
+    for (const modifier of ['ctrlKey', 'metaKey']) {
+      assert.ok(
+        await inspect(
+          `window.dispatchEvent(new KeyboardEvent('keydown', {key:'i', ${modifier}:true, cancelable:true}))`,
+        ),
+      );
+    }
     await click('.scope-switch');
     await waitFor('.scope-menu [role=menuitemradio][aria-checked=true]');
     assert.ok(await inspect("document.querySelectorAll('.scope-choice').length >= 5"));
@@ -987,30 +985,34 @@ async function runChecks(cdp, session) {
     await press('Escape', 27);
     await gone('.scope-menu');
     await click('.inspector-bar button');
-    await gone('.editor-form');
-    const firstTab = '.segments [role=radio]:first-of-type';
-    const secondTab = '.segments [role=radio]:nth-of-type(2)';
-    await visit('/en/admin/duplicates', `${firstTab}[aria-checked=true]`);
-    await click(secondTab);
-    await waitFor(`${secondTab}[aria-checked=true]`);
-    await waitFor('input[placeholder="Author last name"]');
-    await waitFor('input[placeholder="Title"]');
-    await check('app-admin-duplicates-tabs');
-    await inspect(`${element(secondTab)}.focus()`);
-    await press('ArrowLeft', 37);
-    await waitFor(`${firstTab}[aria-checked=true]`);
-    const checkbox = '.tick [role=checkbox]';
+    await gone('.article-preview');
+    const prefix = `/api/items/${records[0].key}`;
+    const attachments = data.get(`${prefix}/attachments`);
+    data.set(`${prefix}/attachments`, {
+      attachments: [
+        ...attachments.attachments,
+        { key: 'TESTSUPP', contentType: 'application/pdf', path: 'files/Supplement.pdf' },
+      ],
+    });
+    await visit('/en/library', '.article-preview-footer .options-trigger.pdf-action');
+    await click('.article-preview-footer .pdf-action');
+    await waitFor('.options [role=menuitem]:nth-of-type(2)');
+    assert.deepEqual(
+      await inspect(
+        `Array.from(document.querySelectorAll('.options [role=menuitem]'), item => item.textContent.trim())`,
+      ),
+      ['Fixture.pdf', 'Supplement.pdf'],
+    );
+    await check('app-pdf-attachments');
+    await press('Escape', 27);
+    await gone('.options [role=menuitem]');
+    data.set(`${prefix}/attachments`, attachments);
+    for (const route of ['duplicates', 'reconcile', 'trash']) {
+      const response = await fetch(`${base}/en/admin/${route}`, { redirect: 'error' });
+      assert.equal(response.status, 404, `removed admin page ${route}`);
+      await response.body.cancel();
+    }
     if (webgl) await cdp.send('Emulation.setEmulatedMedia', { features: [] });
-    await visit('/en/admin/reconcile', checkbox);
-    await click(checkbox);
-    await waitFor(`${checkbox}[aria-checked=true]`);
-    if (webgl) await waitFor(`${checkbox} > canvas[width]`);
-    else
-      assert.ok(
-        await inspect(`getComputedStyle(${element(checkbox)},'::after').content !== 'none'`),
-        'missing checkmark without WebGL',
-      );
-    await check('app-reconcile-checkbox');
     await viewport(390, 844);
     const darkFeatures = [
       { name: 'prefers-reduced-motion', value: 'reduce' },
@@ -1033,7 +1035,7 @@ async function runChecks(cdp, session) {
     await switchShelf('ais', 11);
     await viewport(390, 844);
     await visit('/en/search', 'html.dark .spotlight input');
-    await waitFor('.preferences[data-editor]');
+    await waitFor('.preferences .options-trigger.wallet');
     await inspect(`${element(spotlight)}.focus()`);
     await cdp.send('Input.insertText', { text: 'MISQ' });
     await waitFor(`${choices}:nth-child(2)`);
@@ -1077,7 +1079,7 @@ async function runChecks(cdp, session) {
     }
     await check('app-mobile-dark-journals');
     await visit('/en/docs/api?scope=all', '.docs-nav');
-    await waitFor('.preferences[data-editor]');
+    await waitFor('.preferences .options-trigger.wallet');
     await inspect(
       `${element('.workspace-body')}.scrollTo(0, document.querySelector('.workspace-body').scrollHeight)`,
     );
@@ -1138,7 +1140,7 @@ async function runChecks(cdp, session) {
     );
     await check('app-mobile-graph-filters');
     await cdp.send('Emulation.setEmulatedMedia', {
-      features: [{ name: 'prefers-reduced-motion', value: 'reduce' }],
+      features: reducedMotion,
     });
     await viewport(1440, 1000);
     if (records.length >= 2) {
@@ -1196,31 +1198,10 @@ async function runChecks(cdp, session) {
       await check('app-reader-late-outline');
       data.set(textPath, originalText);
       data.set(structurePath, originalStructure);
-      const chatKey = JSON.stringify(`otero.chat.${sample.key}`);
-      await inspect(
-        `localStorage.setItem(${chatKey},JSON.stringify([{id:'smoke-1',role:'user',parts:[{type:'text',text:'smoke test'}]}]))`,
-      );
       await visit(`/en/items/${sample.key}`, '.item-header h1');
       assert.equal(await inspect(`${element('.item-header h1')}.textContent`), sample.fields.title);
       await check('app-item');
-      await click('.chat-launcher');
-      await waitFor('.chat-message[data-role=user][data-glass-host] .chat-message-body');
-      await waitFor('.chat-input[aria-label="Ask about this paper"]');
-      await check('app-item-chat-history');
-      const clear = '.chat-header-actions button[title="Clear conversation"]';
-      const alert = '[role=alertdialog]';
-      await click(clear);
-      await waitFor(alert);
-      await check('app-item-chat-confirm');
-      await press('Escape', 27);
-      await gone(alert);
-      await click(clear);
-      await click(`${alert} button`);
-      await gone(alert);
-      assert.ok(
-        await inspect(`localStorage.getItem(${chatKey}).includes('smoke test')`),
-        'cancelling removed conversation',
-      );
+      assert.ok(!(await inspect(element('.chat-launcher, #item-assistant-panel'))));
       if (creator?.id) {
         await visit(`/en/authors/${creator.id}`, '.author-profile h1');
         await check('app-author');
@@ -1241,24 +1222,13 @@ async function runChecks(cdp, session) {
       await click('[role=menuitem]:last-child');
       await until(`scrollY > 0 && ${headingVisible('#references')}`, 'mobile outline navigation');
       await check('app-mobile-outline');
-      await visit(`/zh-CN/items/${sample.key}`, '.chat-launcher');
-      await click('.chat-launcher');
-      await waitFor('.chat-sheet .chat-input[aria-label="向论文助手提问"]');
-      await until(
-        `${element('.chat-sheet .chat-message-meta')}?.textContent.includes('你')`,
-        'Chinese chat label',
-      );
-      assert.ok(
-        await inspect(
-          `getComputedStyle(${element('.chat-sheet .chat-frame')}).backgroundColor === getComputedStyle(document.body).backgroundColor`,
-        ),
-        'mobile chat needs an opaque reading surface',
-      );
-      await check('app-mobile-chat-zh');
+      await visit(`/zh-CN/items/${sample.key}`, '.item-fulltext .katex');
+      await checkMobileToolbar();
+      await check('app-mobile-reader-zh');
     } else console.log('SKIP reader and author routes (no public record)');
     await viewport(440, 956);
     await visit('/en/library', '.record-title');
-    await waitFor('.library-options');
+    await waitFor('.library-heading-actions [aria-label="Refresh list"]');
     assert.ok(
       await inspect(`(() => {
         const dock = document.querySelector('.dock').getBoundingClientRect();
@@ -1321,24 +1291,9 @@ async function runChecks(cdp, session) {
     await checkGlassOverflow();
     await click('.inspector-bar button');
     await gone('.article-preview');
-    await click('.library-options');
-    await waitFor('[role=menuitem]');
-    await inspect(
-      "Array.from(document.querySelectorAll('[role=menuitem]')).find(item=>item.textContent.includes('Batch parse full text')).click()",
-    );
-    const slider = '[role=alertdialog] [role=slider]';
-    await waitFor(slider);
-    assert.equal(batches.length, 0);
-    await check('app-mobile-confirm');
-    await inspect(`${element(slider)}.focus()`);
-    await press('End', 35);
-    await waitFor(`${slider}[aria-valuetext="Request complete"]`);
-    assert.equal(batches.length, 1);
-    assert.deepEqual(
-      JSON.parse(batches[0]).keys,
-      records.map((record) => record.key),
-    );
-    await check('app-mobile-confirm-success');
+    await click('.library-heading-actions [aria-label="Refresh list"]');
+    await waitFor('.record-title');
+    await check('app-mobile-refresh');
   } catch (error) {
     await capture('failure');
     throw error;
@@ -1348,7 +1303,7 @@ async function runChecks(cdp, session) {
 async function main() {
   const session = requireAuth ? await login() : null;
   console.log(
-    `UI smoke: ${session ? 'verified wallet' : 'local role fixture'}, simulated private data and mutations`,
+    `UI smoke: ${session ? 'verified wallet' : 'local role fixture'}, simulated private data, read-only controls`,
   );
   const chromePath = findChrome();
   const profile = mkdtempSync(path.join(tmpdir(), 'otero-chrome-'));

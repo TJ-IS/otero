@@ -150,7 +150,7 @@ export const ItemTable = memo(function ItemTable({
 
   const hasActiveFilter = Object.values(filter).some(Boolean);
   const searchQuery = filter?.search || '';
-  const emptyMessage = hasActiveFilter ? t('table.emptyFiltered') : t('table.emptyImport');
+  const emptyMessage = hasActiveFilter ? t('table.emptyFiltered') : t('table.empty');
   const colCount = 5;
 
   const virtualItems = virtualizer.getVirtualItems();

@@ -7,7 +7,7 @@ import { ArticleImage, ImageLightbox } from './ArticleImage';
 import { GlassTabs } from '@/components/liquid-glass/glass-tabs';
 import { toast } from '@ui-sdk/core/toast';
 import { copyText } from '@/lib/clipboard';
-import { lazy, memo, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { memo, useCallback, useEffect, useMemo, useState } from 'react';
 import { useParams, Link } from '@/lib/router';
 import { useTranslation } from 'react-i18next';
 import {
@@ -25,7 +25,6 @@ import {
   BarChart3,
   Quote,
   List,
-  Sparkles,
 } from 'lucide-react';
 import DOMPurify from 'dompurify';
 import { api } from '@/api/client';
@@ -46,8 +45,6 @@ import { useAuth } from '@/contexts/AuthContext';
 import { ReaderToc } from './ReaderToc';
 import { scrollToReference } from './CitationRef';
 
-const ChatPanel = lazy(() => import('./ChatPanel').then((m) => ({ default: m.ChatPanel })));
-
 /** Drop OCR noise from publisher stamp (single letters, JSTOR boilerplate fragments). */
 function cleanStampLines(lines = []) {
   const cleaned = lines
@@ -64,23 +61,6 @@ function cleanStampLines(lines = []) {
   const citation = cleaned.filter((l) => /\bVol\.?\s*\d+/i.test(l) || /\bpp\.?\s*\d/i.test(l));
   if (citation.length) return citation.slice(0, 2);
   return cleaned.slice(0, 2);
-}
-
-function StateBadge({ state }) {
-  const { t } = useTranslation('item');
-  const map = {
-    idle: 'secondary',
-    pending: 'secondary',
-    running: 'secondary',
-    converting: 'secondary',
-    done: 'default',
-    failed: 'destructive',
-  };
-  return (
-    <Status variant={map[state] || 'secondary'}>
-      {t(`fulltextStatus.${state}`, { defaultValue: state })}
-    </Status>
-  );
 }
 
 function AssetCard({ imgUrl, caption, pageIdx, onPreview, children }) {
@@ -157,8 +137,6 @@ export const ItemPage = memo(function ItemPage({ initialItem, initialScope }) {
   const narrowReader = useMediaQuery('(max-width: 400px)');
   const [showDetails, setShowDetails] = useState(false);
   const [exportFormat, setExportFormat] = useState(null);
-  const [chatOpen, setChatOpen] = useState(false);
-  const [chatMounted, setChatMounted] = useState(false);
   const [copied, setCopied] = useState(false);
   const [pdfOpening, setPdfOpening] = useState(false);
   const [assetTab, setAssetTab] = useState('figures');
@@ -179,27 +157,15 @@ export const ItemPage = memo(function ItemPage({ initialItem, initialScope }) {
     { enabled: isAuthenticated },
   );
   const fulltext = useFulltext(key, scope.code);
-  const { data: row, active: isActive, state } = fulltext;
-  const prefetchStructure = ready && state === 'loading' && item?.resources?.fullText;
-  const {
-    data: structureData,
-    loading: fetchingStructure,
-    refresh: refreshStructure,
-  } = useAsync(
+  const hasStructure = fulltext.data?.state === 'done';
+  const prefetchStructure = ready && fulltext.loading && item?.resources?.fullText;
+  const { data: structureData, loading: fetchingStructure } = useAsync(
     (signal) => api.getFulltextStructure(key, { signal, scope: scope.code }),
     [key, scope.code],
-    { enabled: state === 'done' || Boolean(prefetchStructure) },
+    { enabled: hasStructure || Boolean(prefetchStructure) },
   );
-  // The first completed version belongs to the parallel request. A later
-  // replacement can go straight from done to done without a polling state.
-  const completed = useRef(null);
-  useEffect(() => {
-    const previous = completed.current;
-    completed.current = state === 'done' ? row?.completedAt : null;
-    if (previous && completed.current && previous !== completed.current) refreshStructure();
-  }, [state, row?.completedAt, refreshStructure]);
-  const structure = state === 'done' ? structureData : null;
-  const structureLoading = state === 'done' && fetchingStructure;
+  const structure = hasStructure ? structureData : null;
+  const structureLoading = hasStructure && fetchingStructure;
 
   const seoTitle = item
     ? t('common:seo.itemTitle', { title: itemTitle(item, t) })
@@ -427,26 +393,6 @@ export const ItemPage = memo(function ItemPage({ initialItem, initialScope }) {
             </GlassButtonGroupItem>
           )}
         </ToolbarGroup>
-        <Action
-          type="button"
-          compact
-          onClick={() => {
-            setChatMounted(true);
-            setChatOpen(!chatOpen);
-          }}
-          className="chat-launcher"
-          aria-label={t('chat.title')}
-          title={t('chat.title')}
-          aria-expanded={chatOpen}
-          aria-controls="item-assistant-panel"
-        >
-          <Sparkles className="size-4" />
-        </Action>
-        {chatMounted && (
-          <Suspense fallback={<Progress />}>
-            <ChatPanel itemKey={key} open={chatOpen} setOpen={setChatOpen} />
-          </Suspense>
-        )}
         <OptionsMenu
           label={t('common:moreActions')}
           icon={<Ellipsis size={18} />}
@@ -478,7 +424,7 @@ export const ItemPage = memo(function ItemPage({ initialItem, initialScope }) {
       <div className="item-layout">
         {!structureLoading && outline.length > 0 && (
           <aside className="item-toc">
-            <ReaderToc chatOpen={chatOpen} outline={outline} />
+            <ReaderToc outline={outline} />
           </aside>
         )}
         <article className="item-main">
@@ -517,7 +463,11 @@ export const ItemPage = memo(function ItemPage({ initialItem, initialScope }) {
           <section id="item-details" hidden={!showDetails} className="item-metadata">
             <div className="flex flex-wrap items-center gap-2 mb-3">
               <Status variant="secondary">{typeLabel}</Status>
-              {!fulltext.error && state !== 'loading' && <StateBadge state={state} />}
+              {!fulltext.error && !fulltext.loading && (
+                <Status variant={fulltext.format ? 'default' : 'secondary'}>
+                  {t(fulltext.format ? 'common:scope.text' : 'common:scope.noText')}
+                </Status>
+              )}
               {structure?.pageCount > 0 && (
                 <span className="meta-text">
                   {t('fulltext.pagesShort', { count: structure.pageCount })}
@@ -530,7 +480,7 @@ export const ItemPage = memo(function ItemPage({ initialItem, initialScope }) {
                   <span>
                     <span className="meta-muted">{t('common:unfiled')}</span>
                     <span className="meta-separator">·</span>
-                    <span title={t('detail.stampFromMineru')}>{stampLines[0]}</span>
+                    <span title={t('detail.stamp')}>{stampLines[0]}</span>
                   </span>
                 ) : f.publicationTitle === UNFILED ? (
                   t('common:unfiled')
@@ -588,7 +538,7 @@ export const ItemPage = memo(function ItemPage({ initialItem, initialScope }) {
             </section>
           )}
 
-          {/* MinerU assets — tabbed gallery in main flow */}
+          {/* Figures, tables and references */}
           {structureLoading && <Progress label={t('page.loadingStructure')} />}
 
           {!structureLoading && assetTabs.length > 0 && (
@@ -735,14 +685,6 @@ export const ItemPage = memo(function ItemPage({ initialItem, initialScope }) {
               </h2>
               {fulltext.format === 'plainText' && (
                 <span className="meta-text">{t('fulltext.plainText')}</span>
-              )}
-              {isActive && row?.totalPages > 0 && (
-                <span className="meta-text">
-                  {t('fulltext.pages', {
-                    extracted: row.extractedPages ?? 0,
-                    total: row.totalPages,
-                  })}
-                </span>
               )}
             </div>
             <ArticleBody

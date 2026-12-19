@@ -67,8 +67,7 @@ for (const folder of ['components', 'app', 'lib', 'contexts', 'hooks']) {
     )
       issues.push(`Use the shared glass controls in ${filename}`);
     if (
-      /<(?:button|select|dialog)\b|<input(?!\s+[^>]*type="file"[^>]*hidden\b)/.test(source) ||
-      (/<textarea\b/.test(source) && filename !== 'components/glass/actions.jsx') ||
+      /<(?:button|select|dialog|input|textarea)\b/.test(source) ||
       /className="(?:grouped|panel|callout|loading-row|editor-error|reader-error)(?:\s|")/.test(
         source,
       ) ||
@@ -98,9 +97,7 @@ for (const module of [
   'layer',
   'dialog',
   'tabs',
-  'slide-to-confirm',
   'toast',
-  'badge',
 ]) {
   if (!imported.has(`glass-${module}`)) issues.push(`Unused glass-${module}`);
 }

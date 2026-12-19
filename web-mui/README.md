@@ -2,15 +2,15 @@
 
 React Router 8（Framework Mode）+ Vite 8 + React 19 使用 [OneMoreThink Liquid Glass](https://liquidglass.onemorethink.dev/docs/slide-to-confirm) 统一文献库、阅读器、仪表盘、管理台和文档。`web-mui` 是沿用的目录名。Go 提供 API；React Router 负责服务端渲染、动态 metadata、真实 `404` 与 Go API 同源代理，数据库迁移与 seed 使用 Node 脚本。
 
-| 入口                                          | 功能                                                         |
-| --------------------------------------------- | ------------------------------------------------------------ |
-| `/en`、`/zh-CN`                               | 以 `307` 跳转至对应语言的文库，保留查询参数                  |
-| `/{locale}/library`、`/{locale}/journals`     | 阅读列表、期刊与年份筛选、期刊书架                           |
-| `/{locale}/search`、`/{locale}/authors/:id`   | 全文检索、期刊联想与作者详情                                 |
-| `/{locale}/items/:key`                        | 摘要、全文、目录、图表、签名 PDF、BibTeX/RIS 与文献对话      |
-| `/{locale}/dashboard/*`                       | 覆盖率、入库统计、详细时间线、作者网络与统计、Merkle         |
-| `/{locale}/admin/*`                           | 登录钱包后按权限访问状态、账号、日志、查重、存储对账、回收站 |
-| `/{locale}/docs/api`、`/{locale}/docs/agents` | Open API 与 Agent skill 文档                                 |
+| 入口                                          | 功能                                                    |
+| --------------------------------------------- | ------------------------------------------------------- |
+| `/en`、`/zh-CN`                               | 以 `307` 跳转至对应语言的文库，保留查询参数             |
+| `/{locale}/library`、`/{locale}/journals`     | 阅读列表、期刊与年份筛选、期刊书架                      |
+| `/{locale}/search`、`/{locale}/authors/:id`   | 全文检索、期刊联想与作者详情                            |
+| `/{locale}/items/:key`                        | 摘要、全文、目录、图表、签名 PDF 与 BibTeX/RIS 引用导出 |
+| `/{locale}/dashboard/*`                       | 覆盖率、入库统计、详细时间线、作者网络与统计、Merkle    |
+| `/{locale}/admin/*`                           | 管理员登录钱包后查看系统状态、账号和日志                |
+| `/{locale}/docs/api`、`/{locale}/docs/agents` | Open API 与 Agent skill 文档                            |
 
 访问 `/` 时，服务器根据语言 cookie 和 `Accept-Language` 直接进入文库。桌面侧栏通过工具栏或 ⌘/Ctrl + B 切换。手机端使用悬浮的 Liquid Glass 底部导航，列表末项可滚动到导航上方。进入文献预览或专注阅读时，底部导航自动隐藏。
 
@@ -51,15 +51,15 @@ OTERO_GO_ORIGIN=http://127.0.0.1:8090 npm --prefix web-mui run start
 
 构建产物位于 `build/client` 与 `build/server`，`server.mjs` 提供生产 HTTP 入口，可用 `HOST`、`PORT`（默认 `0.0.0.0:3100`）调整监听地址。生产构建和启动时保持 `OTERO_GO_ORIGIN` 与 `PUBLIC_BASE_URL` 一致。
 
-本地文件存储由 Go 使用绝对 `OTERO_STORAGE_DIR`。S3/R2 沿用 `STORAGE_TYPE=s3` 和 `S3_*`。开发场景可以设置 `OTERO_STORAGE_OVERLAY_DIR`，读取从本地覆盖层回退到源桶，上传、删除和任务产物只保存在覆盖层中。存储对账比较工作台当前可见的对象列表。
+本地文件存储由 Go 使用绝对 `OTERO_STORAGE_DIR`。S3/R2 沿用 `STORAGE_TYPE=s3` 和 `S3_*`。开发场景可以设置 `OTERO_STORAGE_OVERLAY_DIR`，读取从本地覆盖层回退到源桶，上传、删除和任务产物只保存在覆盖层中。
 
-账户权限沿用当前数据库中的角色与 `OTERO_EDITOR_WHITELIST`。PDF 解析需要 `OTERO_MINERU_TOKEN`，校准、抽取和对话需要 `OPENAI_API_KEY` 以及对应的模型设置。
+网页提供只读访问。钱包登录后可打开签名 PDF，管理员还可查看管理页。账户权限由数据库角色与 `OTERO_EDITOR_WHITELIST` 决定。文献入库和全文处理通过后端工具完成。
 
 ## 组件及样式
 
 `components/liquid-glass` 按上游源码方式引入，固定在 [ce60ac1](https://github.com/bilalgursen/liquid-glass/tree/ce60ac1563d41a28db965233eeb793e6608b7774/src/components/liquid-glass)。保留上游 MIT 许可。升级时同步控件、引擎、相对导入与 `@ui-sdk` 依赖，重新验证键盘、触屏、WebGL 及降级显示。
 
-`components/glass/actions.jsx` 组合操作控件、搜索、菜单、多行输入与弹窗。`components/glass/data.jsx` 提供语义表格、指标、状态与图表提示。`SearchLanding.jsx` 使用上游 `GlassSearch`，与期刊页共用 `JournalShelf.jsx` 和 `JournalCover.jsx`。`app/glass.css` 引入基础主题和 `library.css`、`discovery.css`、`reading.css`、`workspace.css`。Tailwind 4 经 `@tailwindcss/vite` 随 Vite 编译。详细映射见 [组件清单](../plans/013-liquid-glass-migration.md)。
+`components/glass/actions.jsx` 组合操作控件、搜索、菜单与弹窗。`components/glass/data.jsx` 提供语义表格、指标、状态与图表提示。`SearchLanding.jsx` 使用上游 `GlassSearch`，与期刊页共用 `JournalShelf.jsx` 和 `JournalCover.jsx`。`app/glass.css` 引入基础主题和 `library.css`、`discovery.css`、`reading.css`、`workspace.css`。Tailwind 4 经 `@tailwindcss/vite` 随 Vite 编译。详细映射见 [组件清单](../plans/013-liquid-glass-migration.md)。
 
 `components/glass/materials.js` 管理搜索、表单、浮层、移动导航和选中项的材质。`components/glass/toolbar.jsx` 提供共享工具组、行内操作和分页。组件映射和验收步骤见 [015](../plans/015-apple-design-liquid-glass.md)，布局和阅读返回见 [014](../plans/014-library-workspace.md)。
 
@@ -84,4 +84,4 @@ npm run smoke:ui -- --base http://127.0.0.1:3100 --webgl --artifacts artifacts/g
 
 冒烟链路会检查 `/health`、`/api/open/v1/journals`、`/en`、`/zh-CN/library`、缺失条目的真实 `404`、旧 `/workbench/*` 的 `308`、`/en/docs` 重定向和 SEO 端点。
 
-`smoke:ui` 需要 Chrome 或 Chromium，可以设置 `CHROME` 指定浏览器。默认通过公开 API 读取样本，浏览器拦截私有数据与写操作并模拟编辑权限。空库会使用本地示例条目，跳过依赖真实条目的独立阅读页与作者页。CI 的 `--require-auth` 另在一次性测试库中校验钱包登录和会话恢复。滑动提交始终在浏览器拦截，测试不会启动解析任务。
+`smoke:ui` 需要 Chrome 或 Chromium，可以设置 `CHROME` 指定浏览器。默认通过公开 API 读取样本，在浏览器中模拟管理员身份和私有数据，检查只读控件、意外写请求和已移除管理页的 `404` 响应。空库会使用本地示例条目，跳过依赖真实条目的独立阅读页与作者页。CI 的 `--require-auth` 另在一次性测试库中校验钱包登录和会话恢复。

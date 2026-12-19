@@ -31,7 +31,6 @@ func TestEditorWriteGateAllowsPublicWrites(t *testing.T) {
 	}))
 
 	for _, path := range []string{
-		"/api/items/OTERO123/chat",
 		"/api/merkle/verify",
 		"/api/activity/client",
 	} {

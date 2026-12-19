@@ -238,4 +238,4 @@ Otero 借鉴「本地抽文本 → 标识符 → 外部元数据源」的思路�
 | 全文          | `src/services/fulltextService.js`、`mineruService.js`、`fulltextWorker.js` |
 | 批量 DOI 入库 | `scripts/import-downloads-to-db.mjs`                                       |
 
-可选增强（非 Zotero 路径）：`calibrateService` / `extractService` / `crossrefEnrichService` / `chatService` 用 LLM 或 Crossref 再补全。
+Otero 还可通过 `calibrateService`、`extractService` 和 `crossrefEnrichService` 调用 LLM 或 Crossref 补全题录。

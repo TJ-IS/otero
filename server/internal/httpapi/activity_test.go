@@ -30,7 +30,7 @@ func TestActivityLogCapturesMetadataAndKeepsStreaming(t *testing.T) {
 		flusher.Flush()
 	}))
 
-	request := httptest.NewRequest(http.MethodPost, "/api/items/KEY/chat?token=secret&source=reader", nil)
+	request := httptest.NewRequest(http.MethodGet, "/api/items/KEY/export?token=secret&source=reader", nil)
 	request.Header.Set("User-Agent", "activity-test")
 	request.Header.Set("X-Forwarded-For", "203.0.113.9, 10.0.0.2")
 	request = request.WithContext(withAuth(request.Context(), &authInfo{AccountID: 7, Address: "0xabc"}))
@@ -55,7 +55,7 @@ func TestActivityLogCapturesMetadataAndKeepsStreaming(t *testing.T) {
 		if got.IP != "203.0.113.9" || got.UserAgent != "activity-test" {
 			t.Fatalf("request metadata = %+v", got)
 		}
-		if got.Method != http.MethodPost || got.Path != "/api/items/KEY/chat" {
+		if got.Method != http.MethodGet || got.Path != "/api/items/KEY/export" {
 			t.Fatalf("request identity = %+v", got)
 		}
 		if got.Query != "token=secret&source=reader" {

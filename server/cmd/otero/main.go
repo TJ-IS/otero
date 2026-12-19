@@ -100,7 +100,6 @@ func run(log *slog.Logger) error {
 			Images:           cache("images"), PDFs: cache("pdfs"),
 			FullText:    fullTextService,
 			LLM:         cfg.LLM,
-			Chat:        cfg.Chat,
 			DatabaseURL: cfg.DatabaseURL,
 			StorageAdmin: httpapi.AdminStorageConfig{
 				Type: cfg.StorageType, Root: cfg.StorageRoot, Endpoint: cfg.S3Endpoint,

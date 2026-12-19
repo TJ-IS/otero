@@ -42,7 +42,6 @@ type Config struct {
 
 	MinerU      MinerUConfig
 	LLM         LLMConfig
-	Chat        ChatConfig
 	Recognizers RecognizerConfig
 }
 
@@ -74,13 +73,6 @@ type LLMConfig struct {
 	Model            string
 	Timeout          time.Duration
 	MaxMarkdownChars int
-}
-
-// ChatConfig mirrors config.chat.
-type ChatConfig struct {
-	MaxMarkdownChars   int
-	Timeout            time.Duration
-	MaxHistoryMessages int
 }
 
 // RecognizerConfig mirrors config.recognizers.
@@ -180,11 +172,6 @@ func Load() (*Config, error) {
 			Model:            envOr("OPENAI_MODEL", "deepseek-v4-flash"),
 			Timeout:          time.Duration(envInt("OTERO_LLM_TIMEOUT_MS", 90000)) * time.Millisecond,
 			MaxMarkdownChars: envInt("OTERO_LLM_MAX_CHARS", 16000),
-		},
-		Chat: ChatConfig{
-			MaxMarkdownChars:   envInt("OTERO_CHAT_MAX_CHARS", 12000),
-			Timeout:            time.Duration(envInt("OTERO_CHAT_TIMEOUT_MS", 120000)) * time.Millisecond,
-			MaxHistoryMessages: envInt("OTERO_CHAT_MAX_HISTORY", 20),
 		},
 		Recognizers: RecognizerConfig{
 			CrossrefURL:    envOr("OTERO_CROSSREF_URL", "https://api.crossref.org/works/"),

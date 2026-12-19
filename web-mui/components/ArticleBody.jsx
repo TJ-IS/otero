@@ -33,7 +33,7 @@ const PlainText = memo(function PlainText({ text }) {
 
 export function ArticleBody({ fulltext, contentRef, references, onCiteJump }) {
   const { t } = useTranslation(['item', 'common']);
-  const { data, format, loading, error, refresh, state, active } = fulltext;
+  const { data, format, loading, error, refresh } = fulltext;
   // Resolve the module before mounting the parser. A Suspense retry during
   // figure loading can otherwise parse the same long article twice.
   const renderer = useAsync(
@@ -69,17 +69,9 @@ export function ArticleBody({ fulltext, contentRef, references, onCiteJump }) {
       </div>
     );
   }
-  if (active) {
-    return (
-      <Progress
-        variant="message"
-        label={`${t(`fulltextStatus.${state}`)}… ${t('fulltext.autoRefreshShort')}`}
-      />
-    );
-  }
   return (
     <p className="article-text-status" role="status">
-      {t(state === 'failed' ? 'fulltext.parseFailed' : 'fulltext.unavailable')}
+      {t('fulltext.unavailable')}
     </p>
   );
 }

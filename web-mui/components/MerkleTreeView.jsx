@@ -8,23 +8,10 @@ import { useAsync } from '@/hooks/useAsync';
 import { api } from '@/api/client';
 import { verifyDoiProofPath } from '@/lib/merkle';
 import { AnalysisHeader, Disclosure } from './dashboard/workspace';
-import { OptionsMenu } from './glass/buttons';
-import {
-  GitBranch,
-  RefreshCw,
-  Copy,
-  ShieldX,
-  Hash,
-  Ellipsis,
-  Check,
-  X,
-  CheckCircle2,
-} from 'lucide-react';
-import { useAuth } from '@/contexts/AuthContext';
+import { GitBranch, Copy, ShieldX, Hash, Check, X, CheckCircle2 } from 'lucide-react';
 
 export function MerkleTreeView() {
   const { t } = useTranslation(['dashboard', 'common']);
-  const { canEdit } = useAuth();
   const {
     data: rootInfo,
     refresh: refreshRoot,
@@ -32,7 +19,6 @@ export function MerkleTreeView() {
     loading: rootLoading,
   } = useAsync((signal) => api.getMerkleRoot({ signal }), []);
   const [issue, setIssue] = useState('');
-  const [rebuilding, setRebuilding] = useState(false);
   const [doiInput, setDoiInput] = useState('');
   const [result, setResult] = useState(null);
   const [verifying, setVerifying] = useState(false);
@@ -71,26 +57,6 @@ export function MerkleTreeView() {
     }
   }, [doiInput, t, verifying, rootInfo, refreshRoot]);
 
-  const handleRebuild = async () => {
-    if (!canEdit) {
-      toast.error(t('common:connectWhitelistFirst'));
-      return;
-    }
-    try {
-      setRebuilding(true);
-      setResult(null);
-      setIssue('');
-      setClientVerification(null);
-      await api.rebuildMerkleTree();
-      refreshRoot();
-      toast.success(t('merkle.rebuilt'));
-    } catch (err) {
-      toast.error(t('merkle.rebuildFailed', { message: err.message }));
-    } finally {
-      setRebuilding(false);
-    }
-  };
-
   function changeQuery(value) {
     setDoiInput(value);
     setResult(null);
@@ -100,24 +66,8 @@ export function MerkleTreeView() {
 
   return (
     <div className="analysis merkle-view">
-      <AnalysisHeader title={t('nav.merkle')}>
-        {canEdit && (
-          <OptionsMenu
-            label={t('common:moreActions')}
-            icon={<Ellipsis />}
-            items={[
-              {
-                label: t('merkle.rebuildTitle'),
-                icon: <RefreshCw />,
-                disabled: rebuilding || verifying,
-                onSelect: handleRebuild,
-              },
-            ]}
-          />
-        )}
-      </AnalysisHeader>
+      <AnalysisHeader title={t('nav.merkle')} />
       <h2>{t('merkle.verify')}</h2>
-      {rebuilding && <Progress label={t('merkle.rebuildTitle')} />}
       <DataPanel>
         <form
           className="toolbar doi-filter"
@@ -141,7 +91,7 @@ export function MerkleTreeView() {
           <Action
             primary
             type="submit"
-            disabled={!doiInput.trim() || rebuilding || verifying}
+            disabled={!doiInput.trim() || verifying}
             loading={verifying}
           >
             {t('merkle.verify')}

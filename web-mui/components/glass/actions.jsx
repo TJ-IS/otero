@@ -3,7 +3,6 @@
 import { Search, X } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { GlassInput as Input } from '../liquid-glass/glass-input';
-import { GlassCard } from '../liquid-glass/glass-card';
 import { GlassDialogClose, GlassDialogContent } from '../liquid-glass/glass-dialog';
 import { Checkbox } from '../liquid-glass/controls/Checkbox';
 import { useAppTheme } from '../theme-provider';
@@ -41,14 +40,6 @@ export function QueryField({ className, onKeyDown, ...props }) {
       }}
       {...props}
     />
-  );
-}
-
-export function NoteField({ className, ...props }) {
-  return (
-    <GlassCard className="note-field rounded-2xl" {...formGlass}>
-      <textarea className={className} {...props} />
-    </GlassCard>
   );
 }
 

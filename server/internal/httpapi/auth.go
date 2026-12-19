@@ -60,8 +60,7 @@ func (s *Server) requireEditor(next http.HandlerFunc) http.HandlerFunc {
 }
 
 // editorWriteGate mirrors the Node middleware: every mutating /api request is
-// editor-only except the auth, activity beacon, Merkle verification, and chat
-// endpoints.
+// editor-only except for authentication, activity logging and Merkle verification.
 func (s *Server) editorWriteGate(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.Method {
@@ -76,22 +75,12 @@ func (s *Server) editorWriteGate(next http.Handler) http.Handler {
 		}
 		if strings.HasPrefix(path, "/api/auth") ||
 			strings.HasPrefix(path, "/api/merkle/verify") ||
-			strings.HasPrefix(path, "/api/activity") ||
-			isPublicChatWrite(path) {
+			strings.HasPrefix(path, "/api/activity") {
 			next.ServeHTTP(w, r)
 			return
 		}
 		s.requireEditor(next.ServeHTTP)(w, r)
 	})
-}
-
-func isPublicChatWrite(path string) bool {
-	rest, ok := strings.CutPrefix(path, "/api/items/")
-	if !ok {
-		return false
-	}
-	parts := strings.Split(rest, "/")
-	return len(parts) == 2 && parts[0] != "" && parts[1] == "chat"
 }
 
 // getNonce serves GET /api/auth/nonce.

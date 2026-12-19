@@ -17,9 +17,7 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
-	"github.com/TJ-IS/otero-go/internal/config"
 	"github.com/TJ-IS/otero-go/internal/fulltext"
-	"github.com/TJ-IS/otero-go/internal/llm"
 	"github.com/TJ-IS/otero-go/internal/metadata"
 	"github.com/TJ-IS/otero-go/internal/storage"
 	"github.com/TJ-IS/otero-go/internal/store"
@@ -53,9 +51,6 @@ func integrationServer(t *testing.T, st *store.Store) (*Server, storage.Store) {
 		log:             slog.New(slog.DiscardHandler),
 		objects:         objects,
 		content:         fulltext.Reader{DB: st, Objects: objects},
-		llm:             llm.New("", "", "", time.Second),
-		llmCfg:          config.LLMConfig{},
-		chatCfg:         config.ChatConfig{MaxMarkdownChars: 12000, MaxHistoryMessages: 20},
 		editorWhitelist: []string{"0x0000000000000000000000000000000000000001"},
 		storageAdmin:    AdminStorageConfig{Type: "filesystem", Root: root},
 		startedAt:       time.Now(),
@@ -270,49 +265,6 @@ func TestCrossrefIntegration(t *testing.T) {
 	server.postItemCrossref(response, missing)
 	if response.Code != http.StatusNotFound {
 		t.Fatalf("unknown item status = %d: %s", response.Code, response.Body)
-	}
-}
-
-func TestChatIntegrationVisibilityAndErrors(t *testing.T) {
-	st := integrationStore(t)
-	ctx := integrationContext(t)
-	server, _ := integrationServer(t, st)
-	chat := server.resolveScope(http.HandlerFunc(server.postItemChat))
-	item := createIntegrationItem(t, ctx, st, "journalArticle", map[string]string{
-		"title":            "Unfiled private paper",
-		"publicationTitle": "MIS Quarterly",
-	})
-
-	anonymous := routeRequest(
-		httptest.NewRequest(http.MethodPost, "/api/items/"+item.Key+"/chat",
-			strings.NewReader(`{"messages":[{"role":"user","parts":[{"type":"text","text":"hi"}]}]}`)),
-		item.Key)
-	response := httptest.NewRecorder()
-	chat.ServeHTTP(response, anonymous)
-	if response.Code != http.StatusNotFound {
-		t.Fatalf("anonymous private chat status = %d: %s", response.Code, response.Body)
-	}
-
-	editor := routeRequest(
-		editorRequest(http.MethodPost, "/api/items/"+item.Key+"/chat",
-			strings.NewReader(`{"messages":[]}`)),
-		item.Key)
-	response = httptest.NewRecorder()
-	chat.ServeHTTP(response, editor)
-	if response.Code != http.StatusBadRequest ||
-		response.Body.String() != `{"error":"messages required"}` {
-		t.Fatalf("empty messages = %d %s", response.Code, response.Body)
-	}
-
-	editor = routeRequest(
-		editorRequest(http.MethodPost, "/api/items/"+item.Key+"/chat",
-			strings.NewReader(`{"messages":[{"role":"user","parts":[{"type":"text","text":"hi"}]}]}`)),
-		item.Key)
-	response = httptest.NewRecorder()
-	chat.ServeHTTP(response, editor)
-	if response.Code != http.StatusInternalServerError ||
-		response.Body.String() != `{"error":"internal error"}` {
-		t.Fatalf("unconfigured chat = %d %s", response.Code, response.Body)
 	}
 }
 

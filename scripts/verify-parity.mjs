@@ -265,7 +265,6 @@ async function main() {
     { path: '/api/items/{itemKey}/fulltext', method: 'DELETE', auth: true },
     { path: '/api/items/{itemKey}/extract', method: 'POST', auth: true, body: '{}' },
     { path: '/api/items/{itemKey}/calibrate', method: 'POST', auth: true, body: '{}' },
-    { path: '/api/items/{itemKey}/chat', method: 'POST', body: '{}' },
     {
       path: '/api/fulltext/parse-batch',
       method: 'POST',
@@ -289,17 +288,12 @@ async function main() {
     );
   }
   if (replacements.noDoiKey) {
-    dynamicCases.push(
-      { path: '/api/items/{noDoiKey}/crossref', method: 'POST', auth: true, body: '{}' },
-      { path: '/api/items/{noDoiKey}/chat', method: 'POST', body: '{}' },
-      {
-        path: '/api/items/{noDoiKey}/chat',
-        method: 'POST',
-        body: JSON.stringify({
-          messages: [{ role: 'user', parts: [{ type: 'text', text: 'private?' }] }],
-        }),
-      },
-    );
+    dynamicCases.push({
+      path: '/api/items/{noDoiKey}/crossref',
+      method: 'POST',
+      auth: true,
+      body: '{}',
+    });
   }
   if (replacements.doi) {
     dynamicCases.push({ path: '/api/merkle/exists?doi={doi}' });

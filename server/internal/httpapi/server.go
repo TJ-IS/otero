@@ -38,7 +38,6 @@ type Server struct {
 	fullText        *fulltext.Service
 	llm             *llm.Client
 	llmCfg          config.LLMConfig
-	chatCfg         config.ChatConfig
 	databaseURL     string
 	storageAdmin    AdminStorageConfig
 	startedAt       time.Time
@@ -62,7 +61,6 @@ type Options struct {
 	Images, PDFs     *storage.Cache
 	FullText         *fulltext.Service
 	LLM              config.LLMConfig
-	Chat             config.ChatConfig
 	DatabaseURL      string
 	StorageAdmin     AdminStorageConfig
 }
@@ -87,7 +85,6 @@ func New(st *store.Store, log *slog.Logger, opts Options) http.Handler {
 		fullText:        opts.FullText,
 		llm:             llm.New(opts.LLM.BaseURL, opts.LLM.APIKey, opts.LLM.Model, opts.LLM.Timeout),
 		llmCfg:          opts.LLM,
-		chatCfg:         opts.Chat,
 		databaseURL:     opts.DatabaseURL,
 		storageAdmin:    opts.StorageAdmin,
 		startedAt:       time.Now(),

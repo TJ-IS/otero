@@ -21,26 +21,10 @@ const AccountsPanel = lazy(() =>
 const LogsPanel = lazy(() =>
   import('@/components/admin/LogsPanel').then((m) => ({ default: m.LogsPanel })),
 );
-const DuplicatesPanel = lazy(() =>
-  import('@/components/admin/DuplicatesPanel').then((m) => ({
-    default: m.DuplicatesPanel,
-  })),
-);
-const StorageReconciliationPanel = lazy(() =>
-  import('@/components/admin/StorageReconciliationPanel').then((m) => ({
-    default: m.StorageReconciliationPanel,
-  })),
-);
-const TrashPanel = lazy(() =>
-  import('@/components/admin/TrashPanel').then((m) => ({ default: m.TrashPanel })),
-);
 const ADMIN_ROUTES = {
   '': SystemStatusPanel,
   accounts: AccountsPanel,
   logs: LogsPanel,
-  duplicates: DuplicatesPanel,
-  reconcile: StorageReconciliationPanel,
-  trash: TrashPanel,
 };
 
 function Forbidden() {

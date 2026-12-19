@@ -8,7 +8,7 @@ import { api, setRequestScope } from '@/api/client';
 import { DEFAULT_SCOPE, SCOPE_COOKIE, EDITOR_HINT_COOKIE, scopeLabel } from '@/lib/scope';
 import { stripLocale } from '@/lib/locales';
 import { BrowseHistoryProvider } from './browse-history';
-import { PageActionsProvider, usePageActions } from './page-actions';
+import { PageActionsProvider } from './page-actions';
 import { toast } from '@ui-sdk/core/toast';
 import { FolderOpen, ChevronDown, Check } from 'lucide-react';
 import {
@@ -75,20 +75,15 @@ export function ScopeProvider({ children, initialScope, catalog }) {
 
 export function ScopeMenu() {
   const { scope, options } = useScope();
-  const { dirty } = usePageActions();
   const { t } = useTranslation('common');
   const pathname = useLocation().pathname || '/';
   const navigate = useNavigate();
   const pending = useRef(null);
-  useEffect(() => () => pending.current?.abort(), [pathname, dirty]);
+  useEffect(() => () => pending.current?.abort(), [pathname]);
 
   async function select(code) {
     pending.current?.abort();
     if (code === scope.code) return;
-    if (dirty) {
-      toast.info(t('unsavedChangesToast'), { description: t('unsavedSwitchToastDesc') });
-      return;
-    }
     const next = options.find((entry) => entry.code === code);
     const url = new URL(window.location.href);
     const query = url.searchParams;

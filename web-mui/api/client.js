@@ -49,7 +49,7 @@ async function req(path, opts = {}) {
     headers.Authorization = `Bearer ${authToken}`;
   }
   const { scope = currentScope, ...options } = opts;
-  if (/^\/api\/(items|journals|stats|authors|collections|merkle)(?:[/?]|$)/.test(path)) {
+  if (/^\/api\/(items|journals|stats|authors|merkle)(?:[/?]|$)/.test(path)) {
     path = scopedRequest(path, scope);
     if (!options.method)
       options.signal = options.signal
@@ -62,9 +62,6 @@ async function req(path, opts = {}) {
     request.signal = request.signal ? AbortSignal.any([request.signal, timeout]) : timeout;
   }
   const res = await fetch(path, { ...request, headers });
-  if (res.ok && request.method && /^\/api\/(items|collections|fulltext)(?:[/?]|$)/.test(path)) {
-    clearBrowseCache();
-  }
   if (captureTime) captureTime(res.headers.get('X-Stats-Generated-At'));
   if (!res.ok) {
     let detail;
@@ -97,7 +94,7 @@ async function readForBrowsing(path, options) {
   }
 
   const value = await req(path, options);
-  // Polling must see every transition, including a new extraction after a failure.
+  // Cache only complete texts so a later visit can pick up newly available content.
   if (options.signal?.aborted || !value || typeof value !== 'object') return value;
   if ('state' in value && (value.state !== 'done' || value.errMsg)) return value;
   if ((value.markdown?.length || 0) + (value.plainText?.length || 0) > 1_000_000) return value;
@@ -164,32 +161,6 @@ export const api = {
     const read = reuse && page === 1 ? readForBrowsing : req;
     return read(`/api/items?${qs.toString()}`, { signal });
   },
-  listItemKeys({
-    type,
-    journal,
-    collection,
-    search,
-    year,
-    yearFrom,
-    yearTo,
-    hasPdf,
-    hasFullText,
-    yearStatus,
-    includeDeleted = false,
-  } = {}) {
-    const qs = new URLSearchParams({ resources: '1' });
-    for (const [field, value] of Object.entries({ hasPdf, hasFullText, yearStatus }))
-      if (value != null && value !== '') qs.set(field, String(value));
-    if (type) qs.set('type', type);
-    if (journal) qs.set('journal', journal);
-    if (collection) qs.set('collection', collection);
-    if (search) qs.set('search', search);
-    if (year != null && year !== '') qs.set('year', String(year));
-    if (yearFrom != null && yearFrom !== '') qs.set('yearFrom', String(yearFrom));
-    if (yearTo != null && yearTo !== '') qs.set('yearTo', String(yearTo));
-    if (includeDeleted) qs.set('includeDeleted', 'true');
-    return req(`/api/items/keys?${qs.toString()}`).then((r) => r.keys);
-  },
   fetchItemExport(key, format = 'bibtex', options) {
     return req(`/api/items/${key}/export?format=${format}`, options);
   },
@@ -224,34 +195,6 @@ export const api = {
     return req('/api/activity/client', { method: 'POST', body: JSON.stringify({ path }) }).catch(
       () => null,
     );
-  },
-  createItem(body) {
-    return req('/api/items', { method: 'POST', body: JSON.stringify(body) });
-  },
-  updateItem(key, body, scope) {
-    return req(`/api/items/${key}`, { scope, method: 'PATCH', body: JSON.stringify(body) });
-  },
-  deleteItem(key, permanent = false, scope) {
-    const qs = permanent ? '?permanent=true' : '';
-    return req(`/api/items/${key}${qs}`, { scope, method: 'DELETE' });
-  },
-
-  // Collections
-  listCollections(options) {
-    return req('/api/collections', options).then((r) => r.collections);
-  },
-  createCollection({ name, parentKey }) {
-    return req('/api/collections', { method: 'POST', body: JSON.stringify({ name, parentKey }) });
-  },
-  deleteCollection(key, permanent = false) {
-    const qs = permanent ? '?permanent=true' : '';
-    return req(`/api/collections/${key}${qs}`, { method: 'DELETE' });
-  },
-  addItemToCollection(collectionKey, itemKey) {
-    return req(`/api/collections/${collectionKey}/items`, {
-      method: 'POST',
-      body: JSON.stringify({ itemKey }),
-    });
   },
 
   // Journals
@@ -299,24 +242,7 @@ export const api = {
     return req(`/api/stats/doi-coverage/missing?${qs}`, { signal });
   },
 
-  // Import
-  uploadPdf(file) {
-    const fd = new FormData();
-    fd.append('pdf', file);
-    const headers = {};
-    if (authToken) headers.Authorization = `Bearer ${authToken}`;
-    return fetch('/api/import/pdf', { method: 'POST', headers, body: fd }).then(async (res) => {
-      const json = await res.json();
-      if (!res.ok) throw new Error(json.error || 'upload failed');
-      return json;
-    });
-  },
-
-  // Full-text (MinerU)
-  parseFulltext(key, { force = false, scope } = {}) {
-    const qs = force ? '?force=true' : '';
-    return req(`/api/items/${key}/fulltext/parse${qs}`, { scope, method: 'POST' });
-  },
+  // Full text
   getFulltext(key, { reuse = false, ...options } = {}) {
     const read = reuse ? readForBrowsing : req;
     return read(`/api/items/${key}/fulltext?compact=1`, options);
@@ -324,68 +250,15 @@ export const api = {
   getFulltextStructure(key, options) {
     return req(`/api/items/${key}/fulltext/structure`, options);
   },
-  deleteFulltext(key, scope) {
-    return req(`/api/items/${key}/fulltext`, { scope, method: 'DELETE' });
-  },
-  parseFulltextBatch(keys) {
-    return req('/api/fulltext/parse-batch', { method: 'POST', body: JSON.stringify({ keys }) });
-  },
-  retryFailedFulltext() {
-    return req('/api/fulltext/retry-failed', { method: 'POST' });
-  },
-  listFulltextPending({ signal, filter = 'all', page = 1, pageSize = 50 } = {}) {
-    const qs = new URLSearchParams({ filter, page: String(page), pageSize: String(pageSize) });
-    return req(`/api/fulltext/pending?compact=1&${qs}`, { signal });
-  },
-  calibrateItem(key, scope) {
-    return req(`/api/items/${key}/calibrate`, { scope, method: 'POST' });
-  },
-  enrichFromCrossref(key, { doi, fields, creators, itemType, scope } = {}) {
-    return req(`/api/items/${key}/crossref`, {
-      scope,
-      method: 'POST',
-      body: JSON.stringify({ doi, fields, creators, itemType }),
-    });
-  },
 
   // Admin
   getAdminStatus(options) {
     return req('/api/admin/status', options);
   },
-  getAdminTrash({ signal, page = 1, pageSize = 50 } = {}) {
-    const qs = new URLSearchParams({ page: String(page), pageSize: String(pageSize) });
-    return req(`/api/admin/trash?${qs.toString()}`, { signal });
-  },
-  emptyAdminTrash() {
-    return req('/api/admin/trash', { method: 'DELETE' });
-  },
-  getAdminDuplicates(options) {
-    return req('/api/admin/duplicates', options);
-  },
-  checkAdminDuplicates({ signal, doi, title, author, limit } = {}) {
-    const qs = new URLSearchParams();
-    if (doi) qs.set('doi', doi);
-    if (title) qs.set('title', title);
-    if (author) qs.set('author', author);
-    if (limit) qs.set('limit', String(limit));
-    return req(`/api/admin/duplicates?${qs.toString()}`, { signal });
-  },
-  getAdminReconcile({ signal, force = false } = {}) {
-    return req(`/api/admin/reconcile${force ? '?force=1' : ''}`, { signal, timeoutMs: 180000 });
-  },
-  deleteAdminOrphanObjects(names) {
-    return req('/api/admin/reconcile/delete', { method: 'POST', body: JSON.stringify({ names }) });
-  },
   getAdminAccounts({ signal, page = 1, pageSize = 50, q } = {}) {
     const qs = new URLSearchParams({ page: String(page), pageSize: String(pageSize) });
     if (q) qs.set('q', q);
     return req(`/api/admin/accounts?${qs.toString()}`, { signal });
-  },
-  patchAdminAccount(address, role) {
-    return req(`/api/admin/accounts/${encodeURIComponent(address)}`, {
-      method: 'PATCH',
-      body: JSON.stringify({ role }),
-    });
   },
   getAdminLogs({ signal, page = 1, pageSize = 50, address, action, path, from, to } = {}) {
     const qs = new URLSearchParams({ page: String(page), pageSize: String(pageSize) });
@@ -403,8 +276,5 @@ export const api = {
   },
   checkMerkleExists(doi) {
     return req(`/api/merkle/exists?doi=${encodeURIComponent(doi)}`);
-  },
-  rebuildMerkleTree() {
-    return req('/api/merkle/rebuild', { method: 'POST' });
   },
 };

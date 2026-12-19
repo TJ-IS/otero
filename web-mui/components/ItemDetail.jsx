@@ -1,4 +1,4 @@
-import { lazy, memo, Suspense, useEffect, useState } from 'react';
+import { memo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { api } from '@/api/client';
 import { useAuth } from '@/contexts/AuthContext';
@@ -10,16 +10,11 @@ import { toast } from '@ui-sdk/core/toast';
 import { CitationExport } from './CitationExport';
 import { ItemPublicCard } from './ItemPublicCard';
 
-const ItemEditor = lazy(() => import('./ItemEditor'));
-
 export const ItemDetail = memo(function ItemDetail({
   itemKey,
   scope,
   previewItem,
   initialAbstractOpen,
-  onDeleted,
-  onChanged,
-  onDirtyChange,
 }) {
   const { t } = useTranslation(['item', 'common']);
   const { canEdit, ready, isAuthenticated } = useAuth();
@@ -40,19 +35,12 @@ export const ItemDetail = memo(function ItemDetail({
   );
   const fulltext = useFulltext(itemKey, scope);
 
-  const [editing, setEditing] = useState(false);
-  const [activePdfKey, setActivePdfKey] = useState(null);
+  const pdfs = (attachments || []).filter(isPdfAttachment);
   const [exportFormat, openExport] = useState(null);
 
-  useEffect(() => {
-    const pdfs = (attachments || []).filter(isPdfAttachment);
-    setActivePdfKey(pdfs[0]?.key || null);
-  }, [attachments]);
-
-  const openSignedPdf = async () => {
-    if (!itemKey || !activePdfKey) return;
+  const openSignedPdf = async (attachment) => {
     try {
-      const result = await api.getItemPdfUrl(itemKey, { scope, attachment: activePdfKey });
+      const result = await api.getItemPdfUrl(itemKey, { scope, attachment });
       const url = result.absoluteUrl || result.url;
       if (url) window.open(url, '_blank', 'noopener,noreferrer');
     } catch (err) {
@@ -60,7 +48,7 @@ export const ItemDetail = memo(function ItemDetail({
     }
   };
 
-  if (!ready || (loading && (!previewItem || editing))) {
+  if (!ready || (loading && !previewItem)) {
     return <Progress />;
   }
   if (error)
@@ -71,35 +59,15 @@ export const ItemDetail = memo(function ItemDetail({
 
   return (
     <>
-      {canEdit && editing ? (
-        <Suspense fallback={<Progress />}>
-          <ItemEditor
-            item={item}
-            scope={scope}
-            attachments={attachments}
-            activePdfKey={activePdfKey}
-            setActivePdfKey={setActivePdfKey}
-            openSignedPdf={openSignedPdf}
-            openExport={openExport}
-            fulltext={fulltext}
-            refresh={refresh}
-            onPreview={() => setEditing(false)}
-            onDeleted={onDeleted}
-            onChanged={onChanged}
-            onDirtyChange={onDirtyChange}
-          />
-        </Suspense>
-      ) : (
-        <ItemPublicCard
-          scope={scope}
-          item={item || previewItem}
-          fulltext={fulltext}
-          initialAbstractOpen={initialAbstractOpen}
-          onOpenPdf={isAuthenticated && activePdfKey ? openSignedPdf : null}
-          onEdit={canEdit && item ? () => setEditing(true) : null}
-          onExport={openExport}
-        />
-      )}
+      <ItemPublicCard
+        scope={scope}
+        item={item || previewItem}
+        fulltext={fulltext}
+        initialAbstractOpen={initialAbstractOpen}
+        pdfs={canEdit ? pdfs : pdfs.slice(0, 1)}
+        onOpenPdf={openSignedPdf}
+        onExport={openExport}
+      />
       <CitationExport scope={scope} itemKey={itemKey} format={exportFormat} onChange={openExport} />
     </>
   );

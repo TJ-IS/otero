@@ -6,7 +6,7 @@ import { toast } from '@ui-sdk/core/toast';
 import { Action, OptionsMenu } from './glass/buttons';
 import { useAuth } from '@/contexts/AuthContext';
 
-export function WalletButton({ locked }) {
+export function WalletButton() {
   const { t } = useTranslation('common');
   const { address, canEdit, connecting, login, logout } = useAuth();
   if (!address)
@@ -29,7 +29,7 @@ export function WalletButton({ locked }) {
       icon={<Wallet size={18} />}
       className="wallet"
       items={[
-        { label: canEdit ? `${short} · ${t('editAllowed')}` : short, disabled: true },
+        { label: canEdit ? `${short} · ${t('adminRole')}` : short, disabled: true },
         'separator',
         {
           label: t('copyAddress'),
@@ -46,7 +46,6 @@ export function WalletButton({ locked }) {
         {
           label: t('disconnectWallet'),
           icon: <LogOut size={16} />,
-          disabled: locked,
           destructive: true,
           onSelect: logout,
         },

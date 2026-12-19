@@ -3,17 +3,14 @@ import {
   BookMarked,
   CalendarRange,
   Code2,
-  Copy,
   Gauge,
   GitBranch,
-  HardDrive,
   LibraryBig,
   Network,
   Newspaper,
   ScrollText,
   Search,
   Shield,
-  Trash2,
   Users,
 } from 'lucide-react';
 
@@ -36,9 +33,6 @@ export function buildNavigation(t, canEdit) {
     { label: t('admin:nav.status'), href: '/admin', icon: Gauge },
     { label: t('admin:nav.accounts'), href: '/admin/accounts', icon: Users },
     { label: t('admin:nav.logs'), href: '/admin/logs', icon: ScrollText },
-    { label: t('admin:nav.duplicates'), href: '/admin/duplicates', icon: Copy },
-    { label: t('admin:nav.reconcile'), href: '/admin/reconcile', icon: HardDrive },
-    { label: t('admin:nav.trash'), href: '/admin/trash', icon: Trash2 },
   ];
 
   return [

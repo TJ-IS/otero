@@ -62,7 +62,7 @@ services:
       - OTERO_MINERU_TOKEN=<MINERU_TOKEN>
       - OTERO_MINERU_MODEL=vlm
 
-      # ---------- LLM（题录校准 / 字段抽取 / 条目对话） ----------
+      # ---------- LLM（题录校准 / 字段抽取） ----------
       - OPENAI_API_KEY=<OPENAI_API_KEY>
       - OPENAI_BASE_URL=https://api.deepseek.com/v1
       - OPENAI_MODEL=deepseek-v4-flash

@@ -64,7 +64,7 @@ function JournalTable({ rows, onShow }) {
             'journals.colJournal',
             'journals.colCount',
             'overview.withPdf',
-            'overview.parsed',
+            'overview.withText',
             'missingPdf.column',
           ].map((key) => (
             <th scope="col" key={key}>

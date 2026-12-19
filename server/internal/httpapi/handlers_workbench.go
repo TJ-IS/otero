@@ -31,7 +31,6 @@ func (s *Server) registerWorkbenchRoutes(r chi.Router) {
 		r.Post("/{key}/extract", s.postItemExtract)
 		r.Post("/{key}/extract/apply", s.postItemExtractApply)
 		r.Post("/{key}/calibrate", s.postItemCalibrate)
-		r.Post("/{key}/chat", s.postItemChat)
 		r.Get("/{key}/attachments", s.getInternalItemAttachments)
 		r.Get("/{key}/pdf-url", s.getInternalItemPDFURL)
 		r.Get("/{key}/fulltext", s.getInternalFullText)

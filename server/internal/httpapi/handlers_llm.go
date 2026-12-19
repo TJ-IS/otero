@@ -5,13 +5,11 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
 	"net/http"
 	"regexp"
 	"strconv"
 	"strings"
 
-	"github.com/TJ-IS/otero-go/internal/llm"
 	"github.com/TJ-IS/otero-go/internal/store"
 )
 
@@ -81,7 +79,6 @@ var (
 	markdownHeading    = regexp.MustCompile(`^#{1,6}\s+`)
 	surroundQuotes     = regexp.MustCompile(`^["'“”‘’「『]+|["'“”‘’」』]+$`)
 	fallbackName       = regexp.MustCompile(`\b[A-Z][a-z]+(?:[- ][A-Z][a-z]+)+\b`)
-	chatYear           = regexp.MustCompile(`\b(1[5-9]|20)\d{2}\b`)
 	fallbackHeading    = regexp.MustCompile(`^#{1,3}\s+`)
 	thePrefix          = regexp.MustCompile(`^the\s+`)
 )
@@ -1015,211 +1012,4 @@ func constrainCalibrationFields(
 		fieldsOut = append(fieldsOut, field)
 	}
 	return fieldsOut
-}
-
-func creatorDisplay(creator store.Creator) string {
-	if creator.FieldMode == 1 || creator.FirstName == "" {
-		return creator.LastName
-	}
-	if creator.LastName == "" {
-		return creator.FirstName
-	}
-	return creator.LastName + ", " + creator.FirstName
-}
-
-func volumeIssuePages(fields *store.OrderedObject) string {
-	volume, _ := fields.Get("volume")
-	issue, _ := fields.Get("issue")
-	pages, _ := fields.Get("pages")
-	volume = strings.TrimSpace(volume)
-	issue = strings.TrimSpace(issue)
-	pages = strings.TrimSpace(pages)
-	vi := ""
-	if volume != "" {
-		vi = volume
-	}
-	if issue != "" {
-		if vi != "" {
-			vi += "(" + issue + ")"
-		} else {
-			vi = "(" + issue + ")"
-		}
-	}
-	if vi != "" && pages != "" {
-		return vi + ": " + pages
-	}
-	if vi != "" {
-		return vi
-	}
-	return pages
-}
-
-func (s *Server) buildPaperContext(r *http.Request, key string) (string, error) {
-	item, err := s.store.GetInternalItemByKey(r.Context(), key)
-	if err != nil {
-		return "", fmt.Errorf("条目未找到")
-	}
-	title, _ := item.Fields.Get("title")
-	if title == "" {
-		title = "(无标题)"
-	}
-	pub, _ := item.Fields.Get("publicationTitle")
-	if pub == "" {
-		pub = "未知"
-	}
-	date, _ := item.Fields.Get("date")
-	year := "未知"
-	if match := chatYear.FindString(date); match != "" {
-		year = match
-	}
-	doi, _ := item.Fields.Get("DOI")
-	if doi == "" {
-		doi = "无"
-	}
-	authorLabels := make([]string, 0, len(item.Creators))
-	for _, creator := range item.Creators {
-		if label := creatorDisplay(creator); label != "" {
-			authorLabels = append(authorLabels, label)
-		}
-	}
-	authors := "未知"
-	if len(authorLabels) > 0 {
-		authors = strings.Join(authorLabels, "; ")
-	}
-	vip := volumeIssuePages(item.Fields)
-	if vip == "" {
-		vip = "未知"
-	}
-	metaLines := []string{
-		"标题: " + title,
-		"作者: " + authors,
-		"期刊/来源: " + pub,
-		"年份: " + year,
-		"卷期页码: " + vip,
-		"DOI: " + doi,
-	}
-	fulltextBlock := "（全文尚未解析，仅有摘要/元数据可用）"
-	if res, _, ok := s.loadMarkdown(r, item.Key); ok && res.Markdown != "" {
-		markdown := res.Markdown
-		if len([]rune(markdown)) > s.chatCfg.MaxMarkdownChars {
-			markdown = truncateRunes(markdown, s.chatCfg.MaxMarkdownChars) + "\n\n[...全文过长，已截断...]"
-		}
-		fulltextBlock = markdown
-	} else if abstract, _ := item.Fields.Get("abstractNote"); abstract != "" {
-		fulltextBlock = "（全文尚未解析，仅提供摘要）\n" + abstract
-	}
-	return `你是一个学术论文阅读助手，只根据下面提供的这篇论文的信息回答用户问题。如果论文信息中没有足够依据，请明确说明，不要编造内容。回答使用中文，除非用户用其他语言提问。
-
-## 论文元数据
-` + strings.Join(metaLines, "\n") + `
-
-## 论文全文（可能已截断）
-<fulltext>
-` + fulltextBlock + `
-</fulltext>`, nil
-}
-
-type uiMessage struct {
-	Role    string          `json:"role"`
-	Content json.RawMessage `json:"content"`
-	Parts   []struct {
-		Type string `json:"type"`
-		Text string `json:"text"`
-	} `json:"parts"`
-}
-
-func convertUIMessages(raw []uiMessage) []llm.Message {
-	out := make([]llm.Message, 0, len(raw))
-	for _, message := range raw {
-		role := "user"
-		switch message.Role {
-		case "assistant":
-			role = "assistant"
-		case "system":
-			role = "system"
-		}
-		text := ""
-		for _, part := range message.Parts {
-			if part.Type == "text" {
-				text += part.Text
-			}
-		}
-		if text == "" && len(message.Content) > 0 && string(message.Content) != "null" {
-			var direct string
-			if json.Unmarshal(message.Content, &direct) == nil {
-				text = direct
-			} else {
-				var parts []struct {
-					Type string `json:"type"`
-					Text string `json:"text"`
-				}
-				if json.Unmarshal(message.Content, &parts) == nil {
-					for _, part := range parts {
-						if part.Type == "text" {
-							text += part.Text
-						}
-					}
-				}
-			}
-		}
-		if text == "" {
-			continue
-		}
-		out = append(out, llm.Message{Role: role, Content: text})
-	}
-	return out
-}
-
-func (s *Server) postItemChat(w http.ResponseWriter, r *http.Request) {
-	item, err := s.store.GetInternalItemByKey(r.Context(), chiURLParam(r, "key"))
-	if err != nil {
-		s.writeItemError(w, err, "not found")
-		return
-	}
-	info := authFrom(r.Context())
-	if !store.InternalItemVisible(r.Context(), item, info != nil && info.CanEdit) {
-		writeJSON(w, http.StatusNotFound, map[string]string{"error": "not found"})
-		return
-	}
-	var body struct {
-		Messages []uiMessage `json:"messages"`
-	}
-	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
-		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "messages required"})
-		return
-	}
-	if len(body.Messages) == 0 {
-		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "messages required"})
-		return
-	}
-	system, err := s.buildPaperContext(r, item.Key)
-	if err != nil {
-		s.writeInternal(w, err)
-		return
-	}
-	if s.chatCfg.MaxHistoryMessages > 0 && len(body.Messages) > s.chatCfg.MaxHistoryMessages {
-		body.Messages = body.Messages[len(body.Messages)-s.chatCfg.MaxHistoryMessages:]
-	}
-	messages := convertUIMessages(body.Messages)
-	if !s.llm.Configured() {
-		s.log.Error("chat stream unavailable", "key", item.Key, "err", "未配置 OPENAI_API_KEY")
-		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "internal error"})
-		return
-	}
-
-	w.Header().Set("Content-Type", "text/plain; charset=utf-8")
-	w.WriteHeader(http.StatusOK)
-	flusher, _ := w.(http.Flusher)
-	err = s.llm.StreamText(r.Context(), system, messages, 0.3, func(chunk string) error {
-		if _, err := io.WriteString(w, chunk); err != nil {
-			return err
-		}
-		if flusher != nil {
-			flusher.Flush()
-		}
-		return nil
-	})
-	if err != nil && !errors.Is(err, context.Canceled) {
-		s.log.Error("chat stream", "key", item.Key, "err", err)
-	}
 }

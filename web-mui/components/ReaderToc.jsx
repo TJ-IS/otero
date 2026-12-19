@@ -22,9 +22,9 @@ function outlineDepth(item, label) {
   return Math.max(Math.min(Number(item.level) || 1, 3), 1);
 }
 
-export const ReaderToc = memo(function ReaderToc({ chatOpen, outline = [] }) {
+export const ReaderToc = memo(function ReaderToc({ outline = [] }) {
   const { t } = useTranslation('item');
-  const compact = useMediaQuery(chatOpen ? '(max-width: 1439px)' : '(max-width: 1099px)');
+  const compact = useMediaQuery('(max-width: 1099px)');
   const [activeId, setActiveId] = useState(null);
   const listRef = useRef(null);
   const selected = useRef(null);

@@ -7,7 +7,6 @@ import { memo, useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
 import { BookOpen } from 'lucide-react';
 import { useInfiniteItems } from '@/hooks/useInfiniteItems';
-import { useAuth } from '@/contexts/AuthContext';
 
 export const LibraryList = memo(function LibraryList({
   filter,
@@ -19,7 +18,6 @@ export const LibraryList = memo(function LibraryList({
   onStatusChange,
 }) {
   const { t } = useTranslation(['library', 'common']);
-  const { canEdit } = useAuth();
   const { items, total, loading, loadingMore, error, hasMore, loadMore, refresh, retry } =
     useInfiniteItems({
       filter,
@@ -51,9 +49,7 @@ export const LibraryList = memo(function LibraryList({
 
   if (!loading && items.length === 0) {
     const filtered = Object.values(filter).some(Boolean);
-    const emptyMessage = t(
-      filtered ? 'table.emptyFiltered' : canEdit ? 'table.emptyImport' : 'table.empty',
-    );
+    const emptyMessage = t(filtered ? 'table.emptyFiltered' : 'table.empty');
     return (
       <div className="list">
         <EmptyState icon={BookOpen} title={emptyMessage} />

@@ -4,7 +4,6 @@ import { useBrowseReturn } from './browse-history';
 import { ArticleList } from './ArticleList';
 import { Progress, EmptyState, ErrorState } from '@/components/glass/data';
 import { Action, QueryField } from '@/components/glass/actions';
-import { toast } from '@ui-sdk/core/toast';
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate, useSearchParams } from '@/lib/router';
 import { useTranslation } from 'react-i18next';
@@ -59,7 +58,6 @@ function SearchResults({ submitted, onSubmit }) {
   const shouldPreview = useRef(!initialKey);
   const [selectedKey, setSelectedKey] = useState(initialKey);
   const [detailOpen, setDetailOpen] = useState(Boolean(initialKey));
-  const [detailDirty, setDetailDirty] = useState(false);
 
   const filter = useMemo(() => ({ search: submitted }), [submitted]);
   const { items, total, error, loading, loadingMore, hasMore, loadMore, refresh, retry } =
@@ -81,6 +79,7 @@ function SearchResults({ submitted, onSubmit }) {
 
   const selectItem = useCallback(
     (key) => {
+      if (key === selectedKey) return;
       setSelectedKey(key);
       setDetailOpen(Boolean(key));
       const url = new URL(window.location.href);
@@ -89,37 +88,8 @@ function SearchResults({ submitted, onSubmit }) {
       if (url.href !== window.location.href)
         navigate(url.pathname + url.search + url.hash, { replace: true, scroll: false });
     },
-    [navigate],
+    [navigate, selectedKey],
   );
-
-  const onSelect = useCallback(
-    (key) => {
-      if (key === selectedKey) return;
-      if (detailDirty) {
-        toast.info(t('common:unsavedChangesToast'), {
-          description: t('common:unsavedSwitchToastDesc'),
-        });
-        return;
-      }
-      selectItem(key);
-    },
-    [selectedKey, detailDirty, t, selectItem],
-  );
-
-  const onItemDeleted = useCallback(() => {
-    selectItem(null);
-    setDetailDirty(false);
-    refresh();
-    toast.success(t('itemDeleted'));
-  }, [refresh, t, selectItem]);
-
-  const closeDetail = useCallback(() => {
-    if (detailDirty) {
-      toast.info(t('common:unsavedChangesToast'), { description: t('common:unsavedCloseDesc') });
-      return;
-    }
-    selectItem(null);
-  }, [detailDirty, t, selectItem]);
 
   useEffect(() => {
     const node = sentinelRef.current;
@@ -146,11 +116,10 @@ function SearchResults({ submitted, onSubmit }) {
             className="search-bar"
             onSubmit={(event) => {
               event.preventDefault();
-              if (!detailDirty && !composing.current) onSubmit(input);
+              if (!composing.current) onSubmit(input);
             }}
           >
             <QueryField
-              disabled={detailDirty}
               placeholder={t('search.placeholder')}
               mobilePlaceholder={t('search.mobilePlaceholder')}
               aria-label={t('search.label')}
@@ -171,7 +140,7 @@ function SearchResults({ submitted, onSubmit }) {
                 }
               }}
             />
-            {!detailDirty && input.trim() && input.trim() !== submitted && (
+            {input.trim() && input.trim() !== submitted && (
               <Action compact type="submit" primary title={t('search.label')}>
                 <ArrowRight aria-hidden />
               </Action>
@@ -198,7 +167,7 @@ function SearchResults({ submitted, onSubmit }) {
               <ArticleList
                 items={items}
                 selectedKey={selectedKey}
-                onSelect={onSelect}
+                onSelect={selectItem}
                 query={submitted}
                 showSnippet
                 restore={point}
@@ -216,19 +185,15 @@ function SearchResults({ submitted, onSubmit }) {
         </div>
       </div>
       <ArticleInspector
-        inline
         open={detailOpen && !!selectedKey}
         hasResults={items.length > 0}
-        onClose={closeDetail}
+        onClose={() => selectItem(null)}
       >
         <ItemDetail
           key={selectedKey}
           itemKey={selectedKey}
           previewItem={items.find((item) => item.key === selectedKey)}
           initialAbstractOpen={point?.key === selectedKey && point?.abstractOpen}
-          onDeleted={onItemDeleted}
-          onChanged={refresh}
-          onDirtyChange={setDetailDirty}
         />
       </ArticleInspector>
     </div>

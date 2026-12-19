@@ -2,17 +2,6 @@
 
 import { JOURNAL_META } from './journal-meta.js';
 
-export const ITEM_TYPES = [
-  'journalArticle',
-  'preprint',
-  'book',
-  'bookSection',
-  'conferencePaper',
-  'thesis',
-  'report',
-  'document',
-];
-
 // Compatibility exports for legacy AIS callers. Live journal pickers use useScope().
 export const AIS_BASKET_JOURNALS = JOURNAL_META.map(({ name }) => name);
 

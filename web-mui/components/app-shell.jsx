@@ -23,7 +23,6 @@ import {
   GlassPopoverTitle,
   GlassPopoverTrigger,
 } from './liquid-glass/glass-popover';
-import { toast } from '@ui-sdk/core/toast';
 import { WalletButton } from './WalletButton';
 import { LanguageSwitcher } from './language-switcher';
 import { ThemeMenu } from './theme-menu';
@@ -131,16 +130,16 @@ function Navigation({ groups, active, close }) {
   );
 }
 
-function Preferences({ dirty, canEdit }) {
+function Preferences() {
   const { t } = useTranslation('common');
   return (
-    <div className="preferences" data-editor={canEdit || undefined}>
+    <div className="preferences">
       <div className="preference-actions">
         <span>{t('appearance')}</span>
         <ThemeMenu />
-        <LanguageSwitcher locked={dirty} />
+        <LanguageSwitcher />
       </div>
-      <WalletButton locked={dirty} />
+      <WalletButton />
     </div>
   );
 }
@@ -148,7 +147,7 @@ function Preferences({ dirty, canEdit }) {
 export function AppShell({ children }) {
   const { t } = useTranslation(['common', 'dashboard', 'docs', 'admin']);
   const { canEdit } = useAuth();
-  const { setToolbar, dirty } = usePageActions();
+  const { setToolbar } = usePageActions();
   const history = useBrowseHistory();
   const navigate = useNavigate();
   const fullPath = useLocation().pathname || '/';
@@ -200,15 +199,9 @@ export function AppShell({ children }) {
     if (open) setMounted(true);
   }, [open]);
   function handleNavigation(event) {
-    if (!dirty) return rememberReader(event, history);
-    if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
-    const link = event.target.closest('a[href]');
-    if (!link || link.target === '_blank' || link.getAttribute('href').startsWith('#')) return;
-    event.preventDefault();
-    event.stopPropagation();
-    toast.info(t('unsavedChangesToast'), { description: t('unsavedSwitchToastDesc') });
+    rememberReader(event, history);
   }
-  const preferences = <Preferences dirty={dirty} canEdit={canEdit} />;
+  const preferences = <Preferences />;
   return (
     <div
       className="workspace"

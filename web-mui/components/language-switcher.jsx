@@ -13,7 +13,7 @@ const OPTIONS = [
   { code: 'zh-CN', labelKey: 'langZh' },
 ];
 
-export function LanguageSwitcher({ locked }) {
+export function LanguageSwitcher() {
   const { t } = useTranslation('common');
   const locale = useLocale();
   const pathname = usePathname() || '/';
@@ -37,7 +37,6 @@ export function LanguageSwitcher({ locked }) {
       icon={<Languages size={18} />}
       items={OPTIONS.map((option) => ({
         label: t(option.labelKey),
-        disabled: locked,
         checked: locale === option.code,
         onSelect: () => switchTo(option.code),
       }))}

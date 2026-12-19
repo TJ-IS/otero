@@ -1,6 +1,6 @@
 # Otero
 
-Otero 使用 PostgreSQL 保存共享题录、压缩全文和检索索引，在本地磁盘或 Cloudflare R2 保存原始 PDF 和按版本归档的 MinerU 结果。网页支持跨名单浏览、检索、仪表盘、作者图谱与钱包编辑鉴权。
+Otero 使用 PostgreSQL 保存共享题录、压缩全文和检索索引，在本地磁盘或 Cloudflare R2 保存原始 PDF 和按版本归档的 MinerU 结果。网页提供只读文库、跨名单检索、仪表盘和作者图谱。钱包登录后可按权限查看 PDF 和管理信息。
 
 ## 期刊范围
 
@@ -14,13 +14,13 @@ Otero 使用 PostgreSQL 保存共享题录、压缩全文和检索索引，在�
 - **PDF 导入**：抽取内嵌元数据与首页文本，再按 DOI / arXiv / ISBN 向 CrossRef、arXiv、OpenLibrary 补全。
 - **对象存储**：`STORAGE_TYPE=filesystem` 或 `s3`（Cloudflare R2 / 任意 S3 兼容端点）。
 - **MinerU 全文**：PDF → Markdown + 图片；批量提交、配额感知、429 退避、后台 Worker 轮询落盘。
-- **期刊筛选 / 全文阅读 / 任务日志**：按期刊浏览；Markdown 渲染；MinerU 队列状态与失败重试。
+- **期刊筛选与全文阅读**支持按期刊和年份浏览、查看全文目录和图表。
 - **仪表盘**：概览、期刊、时间线、DOI 覆盖、入库与全文统计。
 - **作者图谱**：合作网络与作者详情页。
-- **Merkle 完整性**：文献集合 Merkle 根查询、存在性证明与重建。
-- **LLM 能力**：题录校准、字段抽取、条目对话（OpenAI 兼容 API）。
+- **Merkle 完整性**支持网页查询文献集合的根和 DOI 存在性证明，重建由后端执行。
+- **LLM 能力**通过 OpenAI 兼容 API 校准题录和抽取字段。
 - **导出**：BibTeX / RIS。
-- **编辑鉴权**：以太坊钱包签名登录；白名单地址可写，其余只读。
+- **钱包鉴权**使用以太坊钱包签名登录。网页对所有角色只读，管理 API 单独校验写入权限。
 - **Docker**：单镜像运行 React Router Web 服务与 Go API，启动时由 Node 脚本执行迁移和 seed，数据库自备（PostgreSQL 18）。
 
 ## 技术栈
@@ -46,7 +46,7 @@ src/
   cli/                commander CLI
   config.js           .env + 默认值（DATABASE_URL 必填）
 server/               Go API（Open API、工作台、导入、LLM、全文、Admin）
-web-mui/              React Router + Vite + Liquid Glass 文献站与工作台
+web-mui/              React Router + Vite + Liquid Glass 只读文献站
 scripts/              parity、smoke、批量导入与维护脚本
 docs/                 设计参考与部署文档
 deps/zotero/          Zotero 参考源码（submodule）
@@ -84,7 +84,7 @@ OTERO_MINERU_POLL_MS=15000
 OTERO_MINERU_MAX_CONCURRENT=3
 OTERO_MINERU_BATCH_SIZE=200
 
-# LLM（校准 / 抽取 / 对话）
+# LLM（校准 / 抽取）
 OPENAI_API_KEY=
 OPENAI_BASE_URL=https://api.deepseek.com/v1
 OPENAI_MODEL=deepseek-v4-flash
@@ -192,7 +192,7 @@ node scripts/import-downloads-to-db.mjs --dry-run
 
 ### 全文解析
 
-- Web：条目详情「解析全文」，或 MineruTaskLog 批量提交 / 重试失败项。
+- 通过 CLI 的 `parse` 或 `parse-all` 命令提交任务。
 - API：`POST /api/fulltext/parse-batch`、`POST /api/items/:key/fulltext/parse`。
 - Worker 按 `OTERO_MINERU_POLL_MS` 轮询，回读并校验归档后发布全文。通过 Node CLI 解析时，`OTERO_GO_BIN` 可指定 `otero-go` 路径。源码开发环境缺少二进制时使用 `go run`。
 - 存量迁移、缓存配置、回滚与到期清理见[全文归档与恢复](docs/deploy.md#全文归档与恢复)。
@@ -206,28 +206,28 @@ node scripts/import-downloads-to-db.mjs --dry-run
 | `/{locale}/search`                              | 检索                              |
 | `/{locale}/items/:key`、`/{locale}/authors/:id` | 条目与作者详情                    |
 | `/{locale}/dashboard/*`                         | 概览、期刊、时间线、作者与 Merkle |
-| `/{locale}/admin/*`                             | 钱包登录后按权限访问管理功能      |
+| `/{locale}/admin/*`                             | 管理员查看系统状态、账号和日志    |
 | `/{locale}/docs/api`、`/{locale}/docs/agents`   | Open API 与 Agent skill 文档      |
 
 旧 `/workbench/*` 地址会以 `308` 永久重定向到对应的 `/{locale}/*`，查询参数保持不变。
 
 ## REST API（摘要）
 
-| 方法                  | 路径                                                          | 说明（均由 Go 提供）                                          |
-| --------------------- | ------------------------------------------------------------- | ------------------------------------------------------------- |
-| GET                   | `/health`                                                     | 健康检查                                                      |
-| GET/POST              | `/api/auth/nonce`、`/verify`、`/me`                           | 钱包登录                                                      |
-| GET/POST/PATCH/DELETE | `/api/items…`                                                 | 条目 CRUD、导出、附件列表                                     |
-| POST                  | `/api/import/pdf`                                             | multipart 上传 PDF                                            |
-| GET                   | `/api/journals`                                               | 期刊 + 待归档计数                                             |
-| GET                   | `/api/authors/graph`、`/api/authors/:id`                      | 作者                                                          |
-| GET                   | `/api/stats/*`                                                | overview、doi-coverage、years、journals、fulltext、ingestion… |
-| GET/POST/DELETE       | `/api/fulltext…`、`/api/items/:key/fulltext…`                 | 全文队列与内容                                                |
-| GET                   | `/api/attachments/:key/file`                                  | 短时签名 PDF 流（需 `exp`+`sig`）                             |
-| GET                   | `/api/attachments/:key/fulltext/*`                            | 全文静态资源                                                  |
-| POST                  | `/api/items/:key/calibrate`、`/extract`、`/chat`、`/crossref` | LLM / Crossref                                                |
-| GET/POST              | `/api/merkle/*`                                               | root / exists / verify / rebuild                              |
-| —                     | `/api/collections`                                            | 集合 CRUD                                                     |
+| 方法                  | 路径                                                 | 说明（均由 Go 提供）                                          |
+| --------------------- | ---------------------------------------------------- | ------------------------------------------------------------- |
+| GET                   | `/health`                                            | 健康检查                                                      |
+| GET/POST              | `/api/auth/nonce`、`/verify`、`/me`                  | 钱包登录                                                      |
+| GET/POST/PATCH/DELETE | `/api/items…`                                        | 条目 CRUD、导出、附件列表                                     |
+| POST                  | `/api/import/pdf`                                    | multipart 上传 PDF                                            |
+| GET                   | `/api/journals`                                      | 期刊 + 待归档计数                                             |
+| GET                   | `/api/authors/graph`、`/api/authors/:id`             | 作者                                                          |
+| GET                   | `/api/stats/*`                                       | overview、doi-coverage、years、journals、fulltext、ingestion… |
+| GET/POST/DELETE       | `/api/fulltext…`、`/api/items/:key/fulltext…`        | 全文队列与内容                                                |
+| GET                   | `/api/attachments/:key/file`                         | 短时签名 PDF 流（需 `exp`+`sig`）                             |
+| GET                   | `/api/attachments/:key/fulltext/*`                   | 全文静态资源                                                  |
+| POST                  | `/api/items/:key/calibrate`、`/extract`、`/crossref` | LLM / Crossref                                                |
+| GET/POST              | `/api/merkle/*`                                      | root / exists / verify / rebuild                              |
+| —                     | `/api/collections`                                   | 集合 CRUD                                                     |
 
 写操作需编辑者 JWT（`Authorization: Bearer …`）；未登录可读。
 

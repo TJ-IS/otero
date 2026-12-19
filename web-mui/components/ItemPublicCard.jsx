@@ -4,7 +4,7 @@ import { InlineAction, ToolbarGroup, GlassButtonGroupItem } from '@/components/g
 import { memo, useCallback, useEffect, useId, useState } from 'react';
 import { Link } from '@/lib/router';
 import { useTranslation } from 'react-i18next';
-import { ChevronDown, FileText, ListTree, Maximize2, SquarePen, Quote } from 'lucide-react';
+import { ChevronDown, FileText, ListTree, Maximize2, Quote } from 'lucide-react';
 import { itemTitle, UNFILED, yearOf } from '@/lib/items';
 import { ArticleBody } from './ArticleBody';
 import { AuthorLinks } from './AuthorLinks';
@@ -78,8 +78,8 @@ export const ItemPublicCard = memo(function ItemPublicCard({
   item,
   fulltext,
   initialAbstractOpen,
-  onEdit,
   onExport,
+  pdfs,
   onOpenPdf,
 }) {
   const { t } = useTranslation(['item', 'common']);
@@ -218,42 +218,39 @@ export const ItemPublicCard = memo(function ItemPublicCard({
             items={sections}
           />
         )}
-        {(onExport || onOpenPdf || onEdit) && (
-          <ToolbarGroup aria-label={t('common:moreActions')}>
-            {onExport && (
-              <GlassButtonGroupItem
-                className="export-menu"
-                title={t('common:cite')}
-                aria-label={t('common:cite')}
-                onClick={() => onExport('bibtex')}
-              >
-                <Quote size={16} />
-                <span className="export-label">{t('common:cite')}</span>
-              </GlassButtonGroupItem>
-            )}
-            {onOpenPdf && (
-              <GlassButtonGroupItem
-                className="pdf-action"
-                onClick={onOpenPdf}
-                aria-label="PDF"
-                title="PDF"
-              >
-                <FileText size={16} />
-                <span>PDF</span>
-              </GlassButtonGroupItem>
-            )}
-            {onEdit && (
-              <GlassButtonGroupItem
-                aria-label={t('common:editRecord')}
-                title={t('common:editRecord')}
-                className="edit-record"
-                onClick={onEdit}
-              >
-                <SquarePen size={16} />
-                <span className="edit-label">{t('common:editRecord')}</span>
-              </GlassButtonGroupItem>
-            )}
-          </ToolbarGroup>
+        <ToolbarGroup aria-label={t('common:moreActions')}>
+          <GlassButtonGroupItem
+            className="export-menu"
+            title={t('common:cite')}
+            aria-label={t('common:cite')}
+            onClick={() => onExport('bibtex')}
+          >
+            <Quote size={16} />
+            <span className="export-label">{t('common:cite')}</span>
+          </GlassButtonGroupItem>
+          {pdfs.length === 1 && (
+            <GlassButtonGroupItem
+              className="pdf-action"
+              onClick={() => onOpenPdf(pdfs[0].key)}
+              aria-label="PDF"
+              title="PDF"
+            >
+              <FileText size={16} />
+              <span>PDF</span>
+            </GlassButtonGroupItem>
+          )}
+        </ToolbarGroup>
+        {pdfs.length > 1 && (
+          <OptionsMenu
+            className="pdf-action"
+            label="PDF"
+            items={pdfs.map((pdf) => ({
+              label: pdf.path.split('/').pop() || pdf.key,
+              onSelect: () => onOpenPdf(pdf.key),
+            }))}
+          >
+            PDF <ChevronDown aria-hidden />
+          </OptionsMenu>
         )}
         <Action compact asChild title={t('detail.openDedicated')} className="expand-reader">
           <Link to={`/items/${item.key}${scope ? `?scope=${scope}` : ''}`} prefetch={false}>

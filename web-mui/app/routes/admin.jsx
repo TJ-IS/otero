@@ -2,7 +2,7 @@ import { AdminPage } from '@/components/unified/admin-page';
 import { RouteError } from '@/components/RouteError';
 import { commonT, metaTags } from '@/lib/page-metadata';
 
-const ADMIN_ROUTES = new Set(['', 'accounts', 'logs', 'duplicates', 'reconcile', 'trash']);
+const ADMIN_ROUTES = new Set(['', 'accounts', 'logs']);
 
 function routePath(params) {
   return String(params['*'] || '')

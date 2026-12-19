@@ -12,7 +12,6 @@ import { calibrateRouter } from './routes/calibrate.js';
 import { crossrefRouter } from './routes/crossref.js';
 import { extractRouter } from './routes/extract.js';
 import { merkleRouter } from './routes/merkle.js';
-import { chatRouter } from './routes/chat.js';
 import { authorsRouter } from './routes/authors.js';
 import { statsRouter } from './routes/stats.js';
 import { authRouter } from './routes/auth.js';
@@ -79,7 +78,6 @@ export function buildApp() {
   app.use('/api', crossrefRouter);
   app.use('/api', extractRouter);
   app.use('/api', merkleRouter);
-  app.use('/api', chatRouter);
 
   app.use(errorHandler);
 

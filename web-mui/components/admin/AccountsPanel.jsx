@@ -1,9 +1,6 @@
-import { useAuth } from '@/contexts/AuthContext';
 import { PageButtons } from '@/components/glass/toolbar';
 import { DataGrid, DataPanel, EmptyState, ErrorState, Status } from '@/components/glass/data';
 import { Action, QueryField } from '@/components/glass/actions';
-import { GlassSelect } from '@/components/liquid-glass/glass-select';
-import { toast } from '@/components/liquid-glass/glass-toast';
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useAsync } from '@/hooks/useAsync';
@@ -15,8 +12,6 @@ const PAGE_SIZE = 50;
 
 export function AccountsPanel() {
   const { t } = useTranslation(['admin', 'common']);
-  const { address: currentAddress, restore } = useAuth();
-  const [changing, setChanging] = useState(false);
   const [page, setPage] = useState(1);
   const [q, setQ] = useState('');
   const [draftQ, setDraftQ] = useState('');
@@ -32,22 +27,6 @@ export function AccountsPanel() {
       setPage(Math.max(1, Math.ceil(total / PAGE_SIZE)));
   }, [data, loading, error, page, total]);
   const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
-
-  async function changeRole(address, role) {
-    if (changing || loading) return;
-    setChanging(true);
-    try {
-      await api.patchAdminAccount(address, role);
-      toast.success(t('accounts.roleUpdated'));
-      if (address.toLowerCase() === currentAddress?.toLowerCase()) await restore();
-      refresh();
-    } catch (err) {
-      toast.error(err.message);
-      if (err.status === 403) await restore();
-    } finally {
-      setChanging(false);
-    }
-  }
 
   return (
     <div className="page page-stack">
@@ -121,17 +100,7 @@ export function AccountsPanel() {
                       ) : null}
                     </td>
                     <td data-label={t('accounts.colRole')}>
-                      <GlassSelect
-                        className="picker"
-                        label={t('accounts.colRole')}
-                        options={[
-                          { value: 'user', label: t('accounts.roleUser') },
-                          { value: 'admin', label: t('accounts.roleAdmin') },
-                        ]}
-                        value={account.role}
-                        disabled={account.bootstrap || changing || loading}
-                        onValueChange={(role) => changeRole(account.address, role)}
-                      />
+                      {t(account.role === 'admin' ? 'accounts.roleAdmin' : 'accounts.roleUser')}
                     </td>
                     <td
                       data-label={t('accounts.colCreated')}

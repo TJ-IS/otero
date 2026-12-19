@@ -138,11 +138,7 @@ export function editorWriteGate(req, res, next) {
   }
   const url = req.originalUrl || req.url || '';
   const publicWrites = ['/api/auth', '/api/merkle/verify', '/api/activity'];
-  const publicWritePatterns = [/^\/api\/items\/[^/]+\/chat(\?.*)?$/];
-  if (
-    publicWrites.some((prefix) => url.startsWith(prefix)) ||
-    publicWritePatterns.some((re) => re.test(url))
-  ) {
+  if (publicWrites.some((prefix) => url.startsWith(prefix))) {
     return next();
   }
   return requireEditor(req, res, next);

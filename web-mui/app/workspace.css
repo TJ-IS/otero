@@ -18,8 +18,7 @@
 .records-panel .data-scroll :is(th, td) {
   font-size: 13px;
 }
-.records-panel time,
-.duplicate-group time {
+.records-panel time {
   color: var(--subtle);
   font-size: 13px;
   font-variant-numeric: tabular-nums;
@@ -40,22 +39,6 @@
   height: 14px;
   width: 14px;
 }
-.duplicate-group li {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  gap: 4px;
-  padding: 10px 0;
-  border-top: 1px solid var(--line);
-}
-.duplicate-group li > span {
-  flex-basis: 100%;
-  line-height: 1.5;
-}
-.duplicate-group li:last-child {
-  padding-bottom: 0;
-}
 .form-bar .action,
 .doi-filter .action {
   height: var(--control-size);
@@ -70,9 +53,6 @@
 .data-scroll td .inline-link,
 button.inline-link {
   color: var(--accent);
-}
-.data-scroll .data-compact {
-  word-break: break-all;
 }
 .graph-field:has([role='slider']) > div > div:first-child {
   position: absolute;
@@ -536,9 +516,7 @@ button.inline-link {
   margin-top: 14px;
 }
 .code,
-.debug-pre,
-.fulltext-prose pre,
-.chat-prose pre {
+.fulltext-prose pre {
   white-space: pre;
   overflow: auto;
   background: var(--canvas);
@@ -549,8 +527,7 @@ button.inline-link {
   min-width: 0;
   tab-size: 2;
 }
-.export-code,
-.debug-pre {
+.export-code {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
   max-height: 55dvh;

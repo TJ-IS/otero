@@ -5,22 +5,12 @@ import {
   GlassPopoverTitle,
 } from './liquid-glass/glass-popover';
 import { PageActions } from './page-actions';
-import { Action, GlassInput, QueryField, OptionsMenu } from '@/components/glass/actions';
+import { Action, GlassInput, QueryField } from '@/components/glass/actions';
 import { Progress } from './glass/data';
-import { toast } from '@ui-sdk/core/toast';
-import { lazy, memo, Suspense, useCallback, useEffect, useRef, useState } from 'react';
+import { lazy, memo, Suspense, useEffect, useRef, useState } from 'react';
 import { useNavigate } from '@/lib/router';
 import { useTranslation } from 'react-i18next';
-import {
-  RefreshCw,
-  X,
-  ListChecks,
-  Sparkles,
-  List as ListIcon,
-  Table2,
-  ListFilter,
-  Ellipsis,
-} from 'lucide-react';
+import { RefreshCw, X, List as ListIcon, Table2, ListFilter } from 'lucide-react';
 import { api } from '@/api/client';
 import { UNFILED, filterTitle } from '@/lib/items';
 import { useAuth } from '../contexts/AuthContext';
@@ -29,16 +19,12 @@ import { useAsync } from '@/hooks/useAsync';
 const loadSelect = () => import('./liquid-glass/glass-select');
 const GlassSelect = lazy(loadSelect);
 const GlassTabs = lazy(() => import('./liquid-glass/glass-tabs'));
-const BatchParseDialog = lazy(() => import('./BatchParseDialog'));
-const MineruTaskLog = lazy(() =>
-  import('./MineruTaskLog').then((m) => ({ default: m.MineruTaskLog })),
-);
 
 function displayJournalName(name, t) {
   return name === UNFILED ? t('unfiled', { ns: 'common' }) : name;
 }
 
-const JournalPicker = memo(function JournalPicker({ locked, filter, onFilterChange, version }) {
+const JournalPicker = memo(function JournalPicker({ filter, onFilterChange, version }) {
   const { t } = useTranslation(['library', 'common']);
   const { canEdit } = useAuth();
   const { data: journals } = useAsync((signal) => api.listJournals({ signal }), [version, canEdit]);
@@ -53,7 +39,6 @@ const JournalPicker = memo(function JournalPicker({ locked, filter, onFilterChan
 
   return (
     <GlassSelect
-      disabled={locked}
       className="picker library-journal"
       label={t('journals.heading')}
       value={current}
@@ -65,7 +50,7 @@ const JournalPicker = memo(function JournalPicker({ locked, filter, onFilterChan
   );
 });
 
-function LibraryFilters({ filter, onFilterChange, locked, journalsVersion }) {
+function LibraryFilters({ filter, onFilterChange, journalsVersion }) {
   const { t } = useTranslation(['library', 'common']);
   const [open, setOpen] = useState(false);
   const [journal, setJournal] = useState(null);
@@ -94,7 +79,6 @@ function LibraryFilters({ filter, onFilterChange, locked, journalsVersion }) {
       }}
     >
       <GlassPopoverTrigger
-        disabled={locked}
         className="filter-trigger"
         onPointerEnter={loadSelect}
         onFocus={loadSelect}
@@ -115,7 +99,6 @@ function LibraryFilters({ filter, onFilterChange, locked, journalsVersion }) {
             <div className="form-field">
               <span>{t('table.journal')}</span>
               <JournalPicker
-                locked={locked}
                 filter={{ journal }}
                 onFilterChange={(next) => setJournal(next.journal)}
                 version={journalsVersion}
@@ -179,7 +162,7 @@ function LibraryFilters({ filter, onFilterChange, locked, journalsVersion }) {
               >
                 {t('common:reset')}
               </Action>
-              <Action primary size="sm" type="submit" disabled={!valid || locked}>
+              <Action primary size="sm" type="submit" disabled={!valid}>
                 {t('common:apply')}
               </Action>
             </div>
@@ -191,54 +174,36 @@ function LibraryFilters({ filter, onFilterChange, locked, journalsVersion }) {
 }
 
 export const LibraryToolbar = memo(function LibraryToolbar({
-  locked,
   filter,
-  onImported,
   refreshItems,
   onSearch,
   onFilterChange,
   journalsVersion,
-  fileInputRef: externalRef,
-  onSelectItem,
   total,
   loading,
-  tools,
   viewMode,
   onViewModeChange,
   canUseTable,
 }) {
   const { t } = useTranslation(['library', 'common']);
-  const internalRef = useRef(null);
-  const fileInput = externalRef || internalRef;
   const [searchValue, setSearchValue] = useState(filter?.search || '');
   const [composing, setComposing] = useState(false);
-  const [logOpen, setLogOpen] = useState(false);
-  const [confirming, setConfirming] = useState(false);
-  const [batchParsing, setBatchParsing] = useState(false);
   const pendingSearches = useRef(new Set());
   const filterContext = useRef({
     journal: filter?.journal,
     collection: filter?.collection,
   });
   const navigate = useNavigate();
-  const { canEdit } = useAuth();
   const title = filterTitle(filter, undefined, t);
 
   useEffect(() => {
-    if (!canEdit) {
-      setLogOpen(false);
-      setConfirming(false);
-    }
-  }, [canEdit]);
-
-  useEffect(() => {
-    if (composing || locked || searchValue === (filter?.search || '')) return;
+    if (composing || searchValue === (filter?.search || '')) return;
     const timer = setTimeout(() => {
       pendingSearches.current.add(searchValue);
       onSearch(searchValue);
     }, 300);
     return () => clearTimeout(timer);
-  }, [composing, locked, searchValue, filter?.search, onSearch]);
+  }, [composing, searchValue, filter?.search, onSearch]);
 
   useEffect(() => {
     const previous = filterContext.current;
@@ -257,65 +222,6 @@ export const LibraryToolbar = memo(function LibraryToolbar({
     setSearchValue(nextSearch);
   }, [filter?.collection, filter?.journal, filter?.search]);
 
-  const handleFiles = async (files) => {
-    for (const file of files) {
-      const toastId = toast.loading(t('import.loading', { name: file.name }));
-      try {
-        const result = await api.uploadPdf(file);
-        onImported(result, toastId);
-      } catch (error) {
-        toast.error(t('import.failed', { message: error.message }), { id: toastId });
-      }
-    }
-  };
-
-  const onFileInputChange = async (event) => {
-    const files = Array.from(event.target.files || []);
-    if (!files.length) return;
-    event.target.value = '';
-    await handleFiles(files);
-  };
-
-  const batchParseAll = useCallback(async () => {
-    if (!canEdit) {
-      toast.error(t('common:connectWhitelistFirst'));
-      return;
-    }
-    if (!total || batchParsing) return;
-    setBatchParsing(true);
-    const toastId = toast.loading(t('table.collecting'));
-    try {
-      const keys = await api.listItemKeys(filter);
-      if (!keys.length) {
-        throw new Error(t('table.nothingToParse'));
-      }
-      toast.loading(t('table.queuing', { count: keys.length }), { id: toastId });
-      const response = await api.parseFulltextBatch(keys);
-      const summary = response.summary || {};
-      const parts = [];
-      if (summary.queued) parts.push(t('table.queued', { count: summary.queued }));
-      if (summary.skippedDone) {
-        parts.push(t('table.skippedDone', { count: summary.skippedDone }));
-      }
-      if (summary.skippedRunning) {
-        parts.push(t('table.skippedRunning', { count: summary.skippedRunning }));
-      }
-      if (summary.noPdf) parts.push(t('table.noPdf', { count: summary.noPdf }));
-      if (summary.notFound) parts.push(t('table.notFound', { count: summary.notFound }));
-      const text = parts.length ? parts.join('，') : t('table.noOp');
-      if (summary.queued > 0) {
-        toast.success(t('table.batchSuccess', { summary: text }), { id: toastId });
-      } else {
-        toast.info(t('table.batchInfo', { summary: text }), { id: toastId });
-      }
-    } catch (error) {
-      toast.error(t('table.batchFailed', { message: error.message }), { id: toastId });
-      throw error;
-    } finally {
-      setBatchParsing(false);
-    }
-  }, [canEdit, total, batchParsing, filter, t]);
-
   return (
     <header className="library-header">
       <h1 className="sr-only">{title}</h1>
@@ -323,7 +229,7 @@ export const LibraryToolbar = memo(function LibraryToolbar({
         <span className="library-count" aria-live="polite">
           {!loading && t('table.itemCount', { count: total.toLocaleString() })}
         </span>
-        <div className="library-heading-actions" inert={locked}>
+        <div className="library-heading-actions">
           {canUseTable ? (
             <Suspense fallback={null}>
               <GlassTabs
@@ -348,47 +254,19 @@ export const LibraryToolbar = memo(function LibraryToolbar({
               />
             </Suspense>
           ) : null}
-          {tools}
-          <OptionsMenu
-            className="library-options"
-            label={t('common:moreActions')}
-            icon={<Ellipsis />}
-            items={[
-              { label: t('common:refreshList'), icon: <RefreshCw />, onSelect: refreshItems },
-              ...(canEdit
-                ? [
-                    {
-                      label: t('nav.mineruLog'),
-                      icon: <ListChecks />,
-                      onSelect: () => setLogOpen(true),
-                    },
-                    {
-                      label: t('table.batchParse'),
-                      icon: <Sparkles />,
-                      disabled: batchParsing || !total || loading,
-                      onSelect: () => {
-                        setConfirming(true);
-                      },
-                    },
-                  ]
-                : []),
-            ]}
-          />
-          {canEdit && (
-            <input
-              ref={fileInput}
-              type="file"
-              accept="application/pdf"
-              multiple
-              hidden
-              onChange={onFileInputChange}
-            />
-          )}
+          <Action
+            compact
+            title={t('common:refreshList')}
+            aria-label={t('common:refreshList')}
+            onClick={refreshItems}
+            disabled={loading}
+          >
+            <RefreshCw size={16} />
+          </Action>
         </div>
       </PageActions>
       <div className="library-controls">
         <QueryField
-          disabled={locked}
           placeholder={t('search.placeholder')}
           mobilePlaceholder={t('search.mobilePlaceholder')}
           aria-label={t('search.label')}
@@ -407,7 +285,6 @@ export const LibraryToolbar = memo(function LibraryToolbar({
         <LibraryFilters
           filter={filter}
           onFilterChange={onFilterChange}
-          locked={locked}
           journalsVersion={journalsVersion}
         />
       </div>
@@ -418,7 +295,6 @@ export const LibraryToolbar = memo(function LibraryToolbar({
             <Action
               key={field}
               size="sm"
-              disabled={locked}
               title={t('common:clear') + ' · ' + filter[field]}
               onClick={() => onFilterChange({ [field]: null })}
             >
@@ -435,21 +311,6 @@ export const LibraryToolbar = memo(function LibraryToolbar({
             </Action>
           ))}
       </div>
-      {canEdit && confirming && (
-        <Suspense fallback={null}>
-          <BatchParseDialog
-            total={total}
-            onClose={() => setConfirming(false)}
-            batchParsing={batchParsing}
-            batchParseAll={batchParseAll}
-          />
-        </Suspense>
-      )}
-      {canEdit && logOpen && (
-        <Suspense fallback={null}>
-          <MineruTaskLog open={logOpen} onOpenChange={setLogOpen} onSelectItem={onSelectItem} />
-        </Suspense>
-      )}
     </header>
   );
 });
