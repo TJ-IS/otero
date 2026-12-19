@@ -923,7 +923,19 @@ async function runChecks(cdp, session) {
     );
     await visit('/en/library?search=blockchain', '.record-title');
     // The default preview is selected without an explicit item query parameter.
-    const target = records[0].key;
+    const firstPreview = `.article-preview[data-item="${records[0].key}"]`;
+    await waitFor(`${firstPreview} ${body} .katex`);
+    assert.equal(await inspect("new URLSearchParams(location.search).has('item')"), false);
+    await click('.abstract-toggle');
+    await click('.expand-reader');
+    await waitFor('.item-header');
+    await click('.return');
+    await waitFor(`${firstPreview} ${body} .katex`);
+    await waitFor('.abstract-toggle[aria-expanded=true]');
+    await click('.abstract-toggle');
+    await waitFor('.abstract-toggle[aria-expanded=false]');
+
+    const target = records.at(-1).key;
     await click(`[data-key="${target}"] .record-title`);
     await waitFor(`.article-preview[data-item="${target}"] ${body} .katex`);
     assert.equal(await inspect('location.pathname'), '/en/library');
