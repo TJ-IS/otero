@@ -193,7 +193,7 @@ CREATE TABLE IF NOT EXISTS "itemFullText" (
 );
 
 CREATE INDEX IF NOT EXISTS "itemFullText_state_idx" ON "itemFullText"(state);
--- GIN(tsv) is created in migrate.js ADDITIVE_ALTERS so existing DBs get
+-- GIN(tsv) is created in additive.sql so existing databases get
 -- the column first via ALTER TABLE ... ADD COLUMN IF NOT EXISTS.
 
 -- Versioned MinerU content. A null archive path denotes a text-only warmup

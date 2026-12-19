@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"log/slog"
 	"math"
+	"net/http"
 	"slices"
 	"strings"
 
@@ -40,10 +41,12 @@ func runMetadata(ctx context.Context, db *store.Store, cfg *config.Config, args 
 	case "repair":
 		f.StringVar(&job.phase, "phase", "all", "2 (DOI), 3 (Crossref), 4 (author fallback) or all")
 	case "extract":
+		workers = 4
 		f.Float64Var(&job.typeThreshold, "type-threshold", 0.9, "type confidence")
 		f.BoolVar(&job.overwrite, "overwrite", false, "overwrite existing fields")
 	case "enrich":
 		workers = 10
+		f.IntVar(&job.delayMS, "delay", 200, "milliseconds between Crossref batches")
 	}
 	f.Float64Var(&job.threshold, "threshold", 0.8, "minimum field confidence")
 	only := f.String("keys", "", "comma-separated item keys")
@@ -82,7 +85,14 @@ func runMetadata(ctx context.Context, db *store.Store, cfg *config.Config, args 
 	if err != nil {
 		return err
 	}
-	job.service = llm.Service{DB: db, Config: cfg.LLM, Client: llm.New(cfg.LLM.BaseURL, cfg.LLM.APIKey, cfg.LLM.Model, cfg.LLM.Timeout), Log: slog.Default(), Content: fulltext.Reader{DB: db}}
+	job.service = llm.Service{
+		DB: db, Config: cfg.LLM,
+		Client: llm.New(cfg.LLM.BaseURL, cfg.LLM.APIKey, cfg.LLM.Model, cfg.LLM.Timeout),
+		Log:    slog.Default(), Content: fulltext.Reader{DB: db},
+	}
+	if (job.action == "extract" || job.method == "llm") && !job.service.Client.Configured() {
+		return errors.New("OPENAI_API_KEY is required for LLM extraction")
+	}
 	if job.action != "enrich" {
 		job.service.Content.Objects, err = OpenStorage(cfg)
 		if err != nil {
@@ -188,12 +198,14 @@ func (j metadataJob) crossref(ctx context.Context, item *store.ItemJSON) (store.
 	current, _ := item.Fields.Get("DOI")
 	doi := metadata.RepairDOI(current)
 	phase := func(id string) bool { return j.phase == "all" || slices.Contains(strings.Split(j.phase, ","), id) }
-	if phase("2") && doi != "" && current != doi {
+	if j.action == "repair" && phase("2") && doi != "" && current != doi {
 		change.Fields.Set("DOI", doi)
 	}
-	if phase("3") && doi != "" && (j.action == "enrich" || metadata.NeedsRepair(item)) {
+	repairFields := phase("3") && (j.action == "enrich" || metadata.NeedsRepair(item))
+	recoverAuthors := j.action == "repair" && phase("4") && len(item.Creators) == 0
+	if doi != "" && (repairFields || recoverAuthors) {
 		message, err := metadata.FetchCrossref(ctx, doi)
-		if err != nil {
+		if err != nil && (j.action == "enrich" || !errors.Is(err, metadata.CrossrefStatus(http.StatusNotFound))) {
 			return change, err
 		}
 		mapped := metadata.MapCrossref(message)
@@ -207,7 +219,10 @@ func (j metadataJob) crossref(ctx context.Context, item *store.ItemJSON) (store.
 		for _, name := range candidate.Fields.Keys() {
 			value, _ := candidate.Fields.Get(name)
 			old, _ := item.Fields.Get(name)
-			if name != "DOI" && metadata.RepairField(name, old, value) {
+			if repairFields && metadata.RepairField(name, old, value) {
+				if name == "DOI" {
+					value = metadata.RepairDOI(value)
+				}
 				change.Fields.Set(name, value)
 			}
 		}
@@ -215,7 +230,7 @@ func (j metadataJob) crossref(ctx context.Context, item *store.ItemJSON) (store.
 			change.Creators = candidate.Creators
 		}
 	}
-	if phase("4") && len(item.Creators) == 0 && len(change.Creators) == 0 && j.service.Client.Configured() {
+	if recoverAuthors && len(change.Creators) == 0 && j.service.Client.Configured() {
 		row, err := j.service.DB.FullTextStatus(ctx, item.Key)
 		if err != nil {
 			return change, err

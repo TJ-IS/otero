@@ -11,11 +11,17 @@ import (
 var ErrDuplicateDOI = errors.New("DOI already present")
 
 func (s *Store) ExistingDOI(ctx context.Context, dois []string) (string, error) {
+	patterns := make([]string, len(dois))
+	for i, doi := range dois {
+		patterns[i] = "%" + doi + "%"
+	}
 	var key string
 	err := s.pool.QueryRow(ctx, `SELECT i.key FROM items i JOIN "itemData" d USING("itemID")
   JOIN fields f USING("fieldID") JOIN "itemDataValues" v USING("valueID")
   WHERE i.deleted=0 AND i."parentItemID" IS NULL AND f."fieldName"='DOI'
-  AND lower(trim(v.value))=ANY($1::text[]) LIMIT 1`, dois).Scan(&key)
+  AND v.value ILIKE ANY($2::text[])
+  AND regexp_replace(lower(trim(v.value)), '^(https?://(dx[.])?doi[.]org/|doi:[[:space:]]*)', '')=ANY($1::text[])
+  LIMIT 1`, dois, patterns).Scan(&key)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return "", nil
 	}

@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -9,6 +10,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync/atomic"
 	"testing"
 
@@ -93,13 +95,16 @@ func TestDownloadsPreviewAndDeduplication(t *testing.T) {
 		t.Fatal(err)
 	}
 	var preview auditRow
-	for i, b := range data {
-		if b == '\n' {
-			if err = json.Unmarshal(data[:i], &preview); err != nil || preview.Apply || preview.Result == nil {
-				t.Fatalf("audit %s", data)
-			}
-			return
-		}
+	if err = json.NewDecoder(bytes.NewReader(data)).Decode(&preview); err != nil || preview.Apply || preview.Result == nil {
+		t.Fatalf("audit %s", data)
 	}
-	t.Fatal("missing preview")
+	fields := store.NewOrderedObject()
+	fields.Set("DOI", "https://doi.org/"+doi)
+	if _, err = db.UpdateItem(ctx, keys[0], store.ItemMutation{Fields: fields}); err != nil {
+		t.Fatal(err)
+	}
+	existing, err := db.ExistingDOI(ctx, []string{strings.ToLower(doi)})
+	if err != nil || existing != keys[0] {
+		t.Fatalf("prior URL DOI: %q, %v", existing, err)
+	}
 }

@@ -10,6 +10,7 @@ import (
 
 func TestRepairRules(t *testing.T) {
 	for raw, want := range map[string]string{
+		"doi: 10.1234/test(1)":             "10.1234/test(1)",
 		"10.1016/i,dss,2010.07.013":        "10.1016/j.dss.2010.07.013",
 		"10.1016/i.im,2010.01.006":         "10.1016/j.im.2010.01.006",
 		"https://doi.org/10.2307/20650324": "10.2307/20650324",
@@ -38,7 +39,7 @@ func TestRepairRules(t *testing.T) {
 			t.Errorf("unexpected decision for %+v", tc)
 		}
 	}
-	if !BrokenAuthors([]store.Creator{{FirstName: "and Jonathan", LastName: "Wareham"}}) || BrokenAuthors([]store.Creator{{FirstName: "Viswanath", LastName: "Venkatesh"}}) {
+	if !BrokenAuthors([]store.Creator{{LastName: "Recker"}}) || !BrokenAuthors([]store.Creator{{FirstName: "and Jonathan", LastName: "Wareham"}}) || BrokenAuthors([]store.Creator{{FirstName: "Viswanath", LastName: "Venkatesh"}}) {
 		t.Fatal("author replacement")
 	}
 }

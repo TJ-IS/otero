@@ -68,7 +68,13 @@ var (
 	RecognizerTimeout = 15 * time.Second
 )
 
-// FetchCrossref ports recognizers/crossref.fetchByDoi().
+// CrossrefStatus distinguishes missing records from transient upstream failures.
+type CrossrefStatus int
+
+func (s CrossrefStatus) Error() string {
+	return fmt.Sprintf("crossref status %d", s)
+}
+
 func FetchCrossref(ctx context.Context, doi string) (*CrossrefMessage, error) {
 	if strings.TrimSpace(doi) == "" {
 		return nil, fmt.Errorf("doi is required")
@@ -87,7 +93,7 @@ func FetchCrossref(ctx context.Context, doi string) (*CrossrefMessage, error) {
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
-		return nil, fmt.Errorf("crossref status %d", resp.StatusCode)
+		return nil, CrossrefStatus(resp.StatusCode)
 	}
 	var body struct {
 		Message *CrossrefMessage `json:"message"`
@@ -126,7 +132,6 @@ func decodeEntities(value string) string {
 	})
 }
 
-// MapCrossref ports metadataMapper.mapCrossref().
 func MapCrossref(message *CrossrefMessage) Mapped {
 	fields := map[string]string{}
 	if message == nil {
@@ -184,8 +189,7 @@ func MapCrossref(message *CrossrefMessage) Mapped {
 	creators := []Creator{}
 	for _, author := range message.Author {
 		// CrossRef affiliation strings sometimes appear as family-only entries.
-		// metadataMapper.crossrefAuthors() skips those, so only structured
-		// given/family people become creators.
+		// Only use structured given/family names as creators.
 		if author.Family != "" && author.Given != "" {
 			creators = append(creators, Creator{
 				FirstName: author.Given, LastName: author.Family, CreatorType: "author",

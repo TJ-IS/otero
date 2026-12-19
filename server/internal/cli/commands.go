@@ -32,6 +32,7 @@ const help = `Usage: otero <command> [options]
   import-downloads [--dir DIR] [batch options]
   metadata repair [--phase 2,3,4|all] | repair-doi | enrich | extract | abstracts [--method rules|llm]
     metadata options: --keys K1,K2 --threshold N
+    enrich options: --delay MS (default 200 between batches)
     extract options: --type-threshold N --overwrite
     batch options: --dry-run (default) | --apply, --concurrency N --limit N --log PATH
   fulltext parse KEY [--wait] [--force] | parse-all [--type TYPE] [--force] | status

@@ -28,8 +28,7 @@ type Client struct {
 	HTTP    *http.Client
 }
 
-// New builds a client. The base URL is expected to include /v1, matching the
-// Node config's OPENAI_BASE_URL.
+// New expects the API version (such as /v1) in the configured base URL.
 func New(baseURL, apiKey, model string, timeout time.Duration) *Client {
 	return &Client{
 		BaseURL: strings.TrimRight(baseURL, "/"),

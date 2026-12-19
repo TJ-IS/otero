@@ -70,7 +70,7 @@ func runFulltext(ctx context.Context, db *store.Store, cfg *config.Config, args 
 	}
 	if action == "index" {
 		reader := fulltext.Reader{DB: db, Objects: objects}
-		return runJobs(ctx, keys, concurrency, func(key string) error {
+		return runJobs(ctx, keys, concurrency, 0, func(key string) error {
 			row, err := db.FullTextStatus(ctx, key)
 			if err != nil {
 				return err
@@ -94,7 +94,7 @@ func runFulltext(ctx context.Context, db *store.Store, cfg *config.Config, args 
 		return err
 	}
 	// Synchronous submission persists the remote batch before the command exits.
-	return runJobs(ctx, keys, 1, func(key string) error {
+	return runJobs(ctx, keys, 1, 0, func(key string) error {
 		result, err := service.ParseItem(ctx, key, force)
 		if err != nil {
 			return err

@@ -73,7 +73,7 @@ func downloads(ctx context.Context, db *store.Store, cfg *config.Config, args []
 		if !strings.HasPrefix(doi, "10.") || !strings.Contains(doi, "/") {
 			return nil, fmt.Errorf("invalid filename DOI %q", doi)
 		}
-		aliases := []string{strings.ToLower(metadata.NormalizeDOI(doi))}
+		aliases := []string{strings.ToLower(doi)}
 		if existing, err := db.ExistingDOI(ctx, aliases); err != nil || existing != "" {
 			return map[string]string{"existing": existing}, err
 		}
@@ -88,7 +88,9 @@ func downloads(ctx context.Context, db *store.Store, cfg *config.Config, args []
 				break
 			}
 			var network net.Error
-			if attempt == 4 || !errors.As(err, &network) && !strings.HasPrefix(err.Error(), "crossref status 5") && !strings.HasSuffix(err.Error(), "429") {
+			var status metadata.CrossrefStatus
+			retry := errors.As(err, &network) || errors.As(err, &status) && (status == 429 || status >= 500)
+			if attempt == 4 || !retry {
 				return nil, err
 			}
 			select {
@@ -101,7 +103,12 @@ func downloads(ctx context.Context, db *store.Store, cfg *config.Config, args []
 		if mapped.Fields["DOI"] == "" {
 			mapped.Fields["DOI"] = doi
 		}
-		aliases = append(aliases, strings.ToLower(metadata.NormalizeDOI(mapped.Fields["DOI"])))
+		aliases = append(aliases, strings.ToLower(strings.TrimSpace(mapped.Fields["DOI"])))
+		if aliases[1] != aliases[0] {
+			if existing, err := db.ExistingDOI(ctx, aliases); err != nil || existing != "" {
+				return map[string]string{"existing": existing}, err
+			}
+		}
 		paper := ingest.Mutation("crossref", mapped)
 		_, parent, err := ingest.Save(ctx, db, objects, path, &paper, aliases)
 		if errors.Is(err, store.ErrDuplicateDOI) {

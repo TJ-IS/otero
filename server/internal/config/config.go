@@ -67,7 +67,7 @@ type MinerUConfig struct {
 	SubmitRetryMaxMS  int
 }
 
-// LLMConfig mirrors config.llm.
+// LLMConfig controls extraction and calibration.
 type LLMConfig struct {
 	APIKey           string
 	BaseURL          string
@@ -76,7 +76,7 @@ type LLMConfig struct {
 	MaxMarkdownChars int
 }
 
-// RecognizerConfig mirrors config.recognizers.
+// RecognizerConfig sets remote PDF metadata sources and request limits.
 type RecognizerConfig struct {
 	CrossrefURL    string
 	ArxivURL       string
@@ -234,8 +234,7 @@ func environment() map[string]string {
 	return out
 }
 
-// parseMineruTokens collects primary, list, and numbered token variables in
-// the same order and with the same de-duplication as the Node implementation.
+// parseMineruTokens keeps the first occurrence of each token in rotation order.
 func parseMineruTokens(env map[string]string) []string {
 	var out []string
 	seen := make(map[string]bool)
