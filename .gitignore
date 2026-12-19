@@ -9,7 +9,6 @@ build/
 dist/
 .env
 transfer/
-1
 tmp/
 .env.test
 .env.workbench.local

@@ -1,258 +1,45 @@
 # Otero
 
-Otero 使用 PostgreSQL 保存共享题录、压缩全文和检索索引，在本地磁盘或 Cloudflare R2 保存原始 PDF 和按版本归档的 MinerU 结果。网页提供只读文库、跨名单检索、仪表盘和作者图谱。钱包登录后可按权限查看 PDF 和管理信息。
+Otero 用于检索、阅读和维护 AIS Basket、UTD24 与 FT50 的文献。读者可以按期刊、年份、作者和主题找到论文，查看可用的全文与 PDF，导出 BibTeX 或 RIS。网站提供中文和英文界面，开发者和研究代理使用只读 Open API。
 
-## 期刊范围
+## 在本地启动
 
-顶栏可选择 AIS Basket（默认 11 刊）、UTD24、FT50 或全部期刊。当前三份名单的并集为 59 刊。选择适用于所有发表年份。多个名单中的同一篇文章共享题录、附件和全文。
+准备一个可写的 PostgreSQL 18 数据库、Go 1.26 和 Node.js 22.22 或更高版本。下面的命令从仓库根目录执行。
 
-开放 API 使用 `GET /api/open/v1/scopes` 发现范围。可通过 `GET /api/open/v1/articles?scope=ft50&resources=1` 查看题录及资源状态。标准刊名、别名、ISSN 和名单版本见 `src/catalog/`。升级、扩展及回退步骤见[期刊目录运维说明](docs/journal-scopes.md)。
-
-## 功能特性
-
-- **EAV 题录**：`items` + `itemData` + `itemDataValues`，适配多种条目类型。
-- **PDF 导入**：抽取内嵌元数据与首页文本，再按 DOI / arXiv / ISBN 向 CrossRef、arXiv、OpenLibrary 补全。
-- **对象存储**：`STORAGE_TYPE=filesystem` 或 `s3`（Cloudflare R2 / 任意 S3 兼容端点）。
-- **MinerU 全文**：PDF → Markdown + 图片；批量提交、配额感知、429 退避、后台 Worker 轮询落盘。
-- **期刊筛选与全文阅读**支持按期刊和年份浏览、查看全文目录和图表。
-- **仪表盘**：概览、期刊、时间线、DOI 覆盖、入库与全文统计。
-- **作者图谱**：合作网络与作者详情页。
-- **Merkle 完整性**支持网页查询文献集合的根和 DOI 存在性证明，重建由后端执行。
-- **LLM 能力**通过 OpenAI 兼容 API 校准题录和抽取字段。
-- **导出**：BibTeX / RIS。
-- **钱包鉴权**使用以太坊钱包签名登录。网页对所有角色只读，管理 API 单独校验写入权限。
-- **Docker**：单镜像运行 React Router Web 服务与 Go API，启动时由 Node 脚本执行迁移和 seed，数据库自备（PostgreSQL 18）。
-
-## 技术栈
-
-| 层   | 技术                                                                                                       |
-| ---- | ---------------------------------------------------------------------------------------------------------- |
-| 后端 | Go 1.26 完整 API，Node.js ≥ 22.22 用于 Web 服务、数据库迁移、seed 与一次性运维脚本                         |
-| 前端 | React Router 8 Framework Mode + Vite 8 + React 19 + OneMoreThink Liquid Glass，Recharts / d3-force / KaTeX |
-| 数据 | PostgreSQL 18，对象存储 filesystem 或 Cloudflare R2                                                        |
-| 外部 | MinerU、DeepSeek/OpenAI 兼容 LLM、CrossRef / arXiv / OpenLibrary                                           |
-
-## 目录结构
-
-```
-data/                 运行时数据（gitignored）
-  storage/            STORAGE_TYPE=filesystem 时的 PDF / 全文
-src/
-  db/                 schema、migrate、seed（容器启动时由 Node 执行）
-  models/             Node 数据模型参考实现
-  repositories/       Node SQL 参考实现
-  services/           旧 Node 业务参考实现；运行期由 Go 原生实现承接
-  api/                Express 参考路由；生产容器不启动 Node API
-  cli/                commander CLI
-  config.js           .env + 默认值（DATABASE_URL 必填）
-server/               Go API（Open API、工作台、导入、LLM、全文、Admin）
-web-mui/              React Router + Vite + Liquid Glass 只读文献站
-scripts/              parity、smoke、批量导入与维护脚本
-docs/                 设计参考与部署文档
-deps/zotero/          Zotero 参考源码（submodule）
-Dockerfile / docker-compose.yml / docker-entrypoint.sh
+```sh
+cp -n .env.example .env
+npm ci
+npm --prefix web ci
+go -C server build -mod=readonly -o ../artifacts/otero ./cmd/otero
 ```
 
-根目录的 `enrich_all.mjs`、`extract_all.mjs` 和 `repair_doi_archive.mjs` 用于批量补全和修复元数据。
+在 `.env` 中填写 `DATABASE_URL`，设置独立的 `OTERO_AUTH_SECRET` 和自己的 `OTERO_EDITOR_WHITELIST`。空白名单适合只读新库。使用本地文件存储即可浏览题录。首次运行会建立表、期刊目录和字典。要看到文章，还需导入文献或恢复数据备份。
 
-## 环境变量
-
-复制 `.env.example` 为 `.env`。完整键名以 `.env.example` 和 Go 的
-`server/internal/config/config.go` 为准，常用项：
-
-```env
-# PostgreSQL 18（必填，唯一数据库配置入口）
-DATABASE_URL=postgresql://otero:otero-secret-change-me@127.0.0.1:5432/otero
-
-# 对象存储：filesystem | s3（R2 等）
-STORAGE_TYPE=s3
-S3_ENDPOINT=<ACCOUNT_ID>.r2.cloudflarestorage.com
-S3_PORT=443
-S3_USE_SSL=true
-S3_ACCESS_KEY=
-S3_SECRET_KEY=
-S3_BUCKET=otero-pdfs
-S3_REGION=auto
-S3_CREATE_BUCKET=false
-
-# MinerU
-OTERO_MINERU_TOKEN=
-# OTERO_MINERU_TOKEN_2=          # extra keys; rotate on 429 / quota
-# OTERO_MINERU_TOKENS=tokA,tokB  # or a comma-separated pool
-OTERO_MINERU_MODEL=vlm
-OTERO_MINERU_POLL_MS=15000
-OTERO_MINERU_MAX_CONCURRENT=3
-OTERO_MINERU_BATCH_SIZE=200
-
-# LLM（校准 / 抽取）
-OPENAI_API_KEY=
-OPENAI_BASE_URL=https://api.deepseek.com/v1
-OPENAI_MODEL=deepseek-v4-flash
-
-# 钱包编辑白名单（逗号分隔）与 JWT
-OTERO_EDITOR_WHITELIST=0x...
-OTERO_AUTH_SECRET=change-me-in-production
-
-# 服务监听（本地开发）
-OTERO_PORT=3000
-OTERO_HOST=127.0.0.1
+```sh
+./artifacts/otero seed
+./artifacts/otero serve --port 8090
 ```
 
-> `.env` 已在 `.gitignore` 中，勿提交真实密钥。R2 请使用 **S3 API 端点**（`*.r2.cloudflarestorage.com`），不要用公共自定义域名。
+在另一终端执行 `npm --prefix web run dev`，打开 [中文文库](http://127.0.0.1:3100/zh-CN/library) 或 [English library](http://127.0.0.1:3100/en/library)。通过代理检查服务和名单版本。
 
-## Go 与 Liquid Glass
-
-Go 后端和 React Router 提供统一的双语文献站与管理台。公共页面、文献库、仪表盘和管理页面共用 OneMoreThink Liquid Glass 控件、导航、主题与语言切换。Go 提供 API；React Router 负责服务端渲染、动态 metadata、真实 `404` 与同源代理，Vite 负责构建前端，数据库迁移和 seed 由 Node 脚本执行。启动方式见 [`web-mui/README.md`](web-mui/README.md)，组件清单见 [013](plans/013-liquid-glass-migration.md)。
-
-Go 与 React Router Web 服务启动后可用冒烟脚本验证同源入口（`/health`、Open API、双语页面、404、重定向与 SEO）：
-
-```bash
-npm run smoke -- --base http://127.0.0.1:3100
+```sh
+curl -fsS http://127.0.0.1:3100/health
+curl -fsS 'http://127.0.0.1:3100/api/open/v1/scopes?view=compact'
 ```
 
-CI 会运行 Node 测试、Go 的 test/vet/build、PostgreSQL 18 上的 Go 集成与 parity、前端 lint、组件检查、类型检查与构建、
-Docker 镜像构建，以及这条冒烟链路。逐字节契约任务需要配置
-`OTERO_CONTRACT_DATABASE_URL`、`OTERO_CONTRACT_ADMIN_TOKEN` 和
-`OTERO_CONTRACT_AUTH_SECRET` 后才会执行。
+## 按任务查找
 
-## 安装与运行
+| 任务                            | 入口                                                                                   |
+| ------------------------------- | -------------------------------------------------------------------------------------- |
+| 了解进程、请求和数据流向        | [架构](docs/architecture.md) · [Go 后端](server/README.md) · [Web 前端](web/README.md) |
+| 搭建环境、修改配置              | [开发](docs/development.md) · [配置](docs/configuration.md)                            |
+| 查询文献，接入研究代理          | [公开 API](docs/api.md) · [Agent 使用约定](AGENTS.md)                                  |
+| 从旧 npm 命令迁移，批量处理文件 | [命令对照](docs/cli.md) · [导入与修复](docs/ingestion.md)                              |
+| 管理期刊版本、升级 PostgreSQL   | [期刊名单](docs/journal-scopes.md) · [数据模型与迁移](docs/database.md)                |
+| 解析、索引、恢复全文            | [全文与归档](docs/fulltext.md)                                                         |
+| 运行检查、复测查询              | [测试](docs/testing.md) · [搜索性能](docs/search-performance.md)                       |
+| 构建镜像、部署和恢复            | [部署](docs/deploy.md)                                                                 |
 
-### 本地开发
+## 部署入口
 
-```bash
-# 先准备你自己的 PostgreSQL 18，并在 .env 中填好 DATABASE_URL
-cp .env.example .env
-npm install
-npm --prefix web-mui ci
-npm run migrate                 # 应用 schema.postgres.sql
-npm run seed                    # itemTypes / fields / creatorTypes（幂等）
-```
-
-随后按 [`web-mui/README.md`](web-mui/README.md) 启动 Go API 与 React Router 前端。
-Node 负责迁移、seed 和 React Router Web 服务；React Router 是唯一对外的 Web 入口，
-`/api`、`/.well-known` 和 `/health` 由它同源代理到 Go。
-
-测试：`DATABASE_URL=... npm test`（不会 TRUNCATE 业务表）。
-
-### Docker（一键）
-
-```bash
-# 根目录准备好 .env（含 DATABASE_URL、S3/R2、MinerU、AUTH 等；数据库由你自备）
-docker compose up -d --build
-# 宿主访问 http://localhost:4321 （映射容器 3000）
-```
-
-`./data` 挂载到容器 `/app/data`（含可选 `storage/`，不含数据库）。入口脚本会先
-`migrate` + `seed`，再启动 Go API 和 React Router Web 服务；对外只暴露 Web 服务的 `3000`
-端口。任一进程退出时容器会整体退出，交由 compose 重启。
-
-### 生产部署（Docker 镜像）
-
-服务器只需 Docker Engine + Docker Compose，**不需要 Node.js、不需要 clone 源码或在本地构建**，但需要**自备一个可访问的 PostgreSQL 18**（应用启动时自动迁移至 schema v12），连接方式由 `.env` 的 `DATABASE_URL` 提供。GitHub Actions 会把多架构镜像（`linux/amd64` + `linux/arm64`）推送到 Docker Hub 的 `sitdownkevin/otero`；服务器按自身架构自动拉取。
-
-```bash
-mkdir -p /opt/otero && cd /opt/otero
-curl -fsSLO https://raw.githubusercontent.com/TJ-IS/otero/main/docker-compose.prod.yml
-curl -fsSL https://raw.githubusercontent.com/TJ-IS/otero/main/.env.prod.example -o .env
-chmod 600 .env
-# 编辑 .env：至少填写 DATABASE_URL、OTERO_AUTH_SECRET 及各项外部服务密钥
-docker compose -f docker-compose.prod.yml up -d
-```
-
-- 数据库：不在 compose 内，由 `.env` 的 `DATABASE_URL` 指向你自备的 PostgreSQL（同机可用 `host.docker.internal`）。
-- 数据卷：`./data` 用于 filesystem 存储与运行时数据（不含数据库）。
-- 迁移：入口脚本在容器启动时自动执行 `migrate` + `seed`，无需手动操作。
-- 升级：`docker compose -f docker-compose.prod.yml pull && docker compose -f docker-compose.prod.yml up -d`。
-- 回滚：在 `.env` 中把 `OTERO_IMAGE_TAG` 固定/改回具体版本（如 `1.2.3` 或 `sha-<短 SHA>`；git tag `v1.2.3` 对应的镜像标签是 `1.2.3`）后重新 `pull` + `up -d`。
-
-完整步骤（首次部署、升级、备份、回滚注意事项）见 [`docs/deploy.md`](docs/deploy.md)。
-
-## 使用方式
-
-### CLI
-
-```bash
-npm run cli -- import path/to/a.pdf path/to/b.pdf
-npm run cli -- list
-npm run cli -- list --type journalArticle
-npm run cli -- parse <ITEM_KEY> --wait
-npm run cli -- parse-all
-npm run cli -- parse-status
-npm run cli -- serve --port 3000
-```
-
-### 批量入库（DOI 文件名）
-
-```bash
-# 默认扫描 data/downloads/{unpaywall,scihub}；文件名 = DOI 且 '/' → '_'
-node scripts/import-downloads-to-db.mjs
-node scripts/import-downloads-to-db.mjs --dir /path/to/pdfs --concurrency 4
-node scripts/import-downloads-to-db.mjs --dry-run
-```
-
-### 全文解析
-
-- 通过 CLI 的 `parse` 或 `parse-all` 命令提交任务。
-- API：`POST /api/fulltext/parse-batch`、`POST /api/items/:key/fulltext/parse`。
-- Worker 按 `OTERO_MINERU_POLL_MS` 轮询，回读并校验归档后发布全文。通过 Node CLI 解析时，`OTERO_GO_BIN` 可指定 `otero-go` 路径。源码开发环境缺少二进制时使用 `go run`。
-- 存量迁移、缓存配置、回滚与到期清理见[全文归档与恢复](docs/deploy.md#全文归档与恢复)。
-
-### Web 路由
-
-| 路径                                            | 说明                              |
-| ----------------------------------------------- | --------------------------------- |
-| `/`、`/en`、`/zh-CN`                            | 按语言跳转至文库，保留查询参数    |
-| `/{locale}/library`、`/{locale}/journals`       | 阅读列表、筛选与期刊浏览          |
-| `/{locale}/search`                              | 检索                              |
-| `/{locale}/items/:key`、`/{locale}/authors/:id` | 条目与作者详情                    |
-| `/{locale}/dashboard/*`                         | 概览、期刊、时间线、作者与 Merkle |
-| `/{locale}/admin/*`                             | 管理员查看系统状态、账号和日志    |
-| `/{locale}/docs/api`、`/{locale}/docs/agents`   | Open API 与 Agent skill 文档      |
-
-旧 `/workbench/*` 地址会以 `308` 永久重定向到对应的 `/{locale}/*`，查询参数保持不变。
-
-## REST API（摘要）
-
-| 方法                  | 路径                                                 | 说明（均由 Go 提供）                                          |
-| --------------------- | ---------------------------------------------------- | ------------------------------------------------------------- |
-| GET                   | `/health`                                            | 健康检查                                                      |
-| GET/POST              | `/api/auth/nonce`、`/verify`、`/me`                  | 钱包登录                                                      |
-| GET/POST/PATCH/DELETE | `/api/items…`                                        | 条目 CRUD、导出、附件列表                                     |
-| POST                  | `/api/import/pdf`                                    | multipart 上传 PDF                                            |
-| GET                   | `/api/journals`                                      | 期刊 + 待归档计数                                             |
-| GET                   | `/api/authors/graph`、`/api/authors/:id`             | 作者                                                          |
-| GET                   | `/api/stats/*`                                       | overview、doi-coverage、years、journals、fulltext、ingestion… |
-| GET/POST/DELETE       | `/api/fulltext…`、`/api/items/:key/fulltext…`        | 全文队列与内容                                                |
-| GET                   | `/api/attachments/:key/file`                         | 短时签名 PDF 流（需 `exp`+`sig`）                             |
-| GET                   | `/api/attachments/:key/fulltext/*`                   | 全文静态资源                                                  |
-| POST                  | `/api/items/:key/calibrate`、`/extract`、`/crossref` | LLM / Crossref                                                |
-| GET/POST              | `/api/merkle/*`                                      | root / exists / verify / rebuild                              |
-| —                     | `/api/collections`                                   | 集合 CRUD                                                     |
-
-写操作需编辑者 JWT（`Authorization: Bearer …`）；未登录可读。
-
-## Agent Skill
-
-外部 Agent 通过 skills CLI 安装只读 Open API skill（必须带协议前缀，裸域名会被当成 GitHub 仓库）：
-
-```bash
-npx skills add https://ais-basket.xyz
-npx skills update
-```
-
-发现索引：`GET /.well-known/agent-skills/index.json`。实时正文：`GET /api/open/v1/SKILL.md`。页面说明见 `/docs/agents`。自托管实例把 origin 换成自己的站点即可。
-
-## 设计文档
-
-- [`docs/zotero-data-format-analysis.md`](docs/zotero-data-format-analysis.md) — Zotero EAV / 存储模型分析（Otero schema 的设计依据）
-- [`docs/zotero-pdf-metadata-extraction.md`](docs/zotero-pdf-metadata-extraction.md) — Zotero PDF 识别流水线；文末对照 Otero 实现
-- [`transfer/RESTORE.md`](transfer/RESTORE.md) — 当前栈下的备份与恢复说明（`transfer/` 目录本身 gitignore）
-
-## 备份与数据
-
-| 组件       | 位置                                        | 备份建议                                  |
-| ---------- | ------------------------------------------- | ----------------------------------------- |
-| 题录和全文 | 自备的 PostgreSQL 18 实例                   | `pg_dump` / `pg_restore`                  |
-| PDF 和 ZIP | R2 bucket，或 `data/storage/`（filesystem） | R2 侧版本/复制；本地则打包 `data/storage` |
-
-历史「SQLite + 本地 MinIO」迁移脚本与文档已移除；勿再按旧流程操作。
+本地镜像使用 `docker compose up -d --build`，默认入口为 [localhost:4321](http://localhost:4321/)。容器中的 `DATABASE_URL` 需指向容器可达的 PostgreSQL 主机。生产镜像和面板部署分别使用 [生产 Compose](docker-compose.prod.yml) 和 [1Panel 模板](docker-compose.1panel.yml)。

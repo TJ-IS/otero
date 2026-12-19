@@ -14,8 +14,8 @@
     "test:auth-contract": "node scripts/contract/auth.mjs",
     "lint": "eslint .",
     "lint:fix": "eslint . --fix",
-    "format": "prettier --write --ignore-unknown scripts test web docs .github '*.{js,mjs,json,md,yml}'",
-    "format:check": "prettier --check --ignore-unknown scripts test web docs .github '*.{js,mjs,json,md,yml}'",
+    "format": "prettier --write --ignore-unknown scripts test web docs server/README.md .github '*.{js,mjs,json,md,yml}'",
+    "format:check": "prettier --check --ignore-unknown scripts test web docs server/README.md .github '*.{js,mjs,json,md,yml}'",
     "test:contract": "node scripts/contract/verify.mjs",
     "benchmark:search": "node scripts/benchmark/search.mjs"
   },

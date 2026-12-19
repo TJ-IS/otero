@@ -13,7 +13,7 @@
 
 services:
   otero:
-    # Pin OTERO_IMAGE_TAG (e.g. a v* tag or sha-<short>) for reproducible
+    # Pin OTERO_IMAGE_TAG (e.g. 1.2.3 or sha-<short>) for reproducible
     # deploys and easy rollbacks; `latest` is the default.
     image: sitdownkevin/otero:${OTERO_IMAGE_TAG:-latest}
     container_name: otero
