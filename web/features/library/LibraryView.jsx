@@ -63,15 +63,18 @@ export function LibraryView() {
       year: parseYearParam(searchParams.get('year')),
     };
   }, [searchParams]);
-  const initialItemKey = searchParams.get('item') || point?.key;
-  const requestedItemKey = /^[a-z0-9]{8}$/i.test(initialItemKey || '') ? initialItemKey : null;
+  const itemParam = searchParams.get('item');
+  const requestedItemKey = /^[a-z0-9]{8}$/i.test(itemParam || '') ? itemParam : null;
+  // The first desktop preview may have no item parameter. Consuming its
+  // scroll restoration point must not clear the selected article.
+  const initialItemKey = requestedItemKey || point?.key || null;
   const previousItem = useRef(requestedItemKey);
-  const [selectedKey, setSelectedKey] = useState(requestedItemKey);
+  const [selectedKey, setSelectedKey] = useState(initialItemKey);
   const [previewItem, setPreviewItem] = useState(null);
   const [itemsVersion, setItemsVersion] = useState(0);
-  const shouldPreview = useRef(!requestedItemKey);
+  const shouldPreview = useRef(!initialItemKey);
   const [tableStatus, setTableStatus] = useState({ total: 0, loading: true });
-  const [detailOpen, setDetailOpen] = useState(Boolean(requestedItemKey));
+  const [detailOpen, setDetailOpen] = useState(Boolean(initialItemKey));
 
   useEffect(() => {
     try {

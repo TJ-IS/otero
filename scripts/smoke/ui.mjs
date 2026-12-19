@@ -618,10 +618,10 @@ async function runChecks(cdp, session) {
         getComputedStyle(document.querySelector('.command-bar'), '::after').height === '2px'`,
       'delayed toolbar progress',
     );
+    await waitFor('main h1');
     assert.ok(
       await inspect(
-        `document.querySelector('main h1') &&
-          !document.querySelector('main .analysis-browser, main .journal-index') &&
+        `!document.querySelector('main .analysis-browser, main .journal-index') &&
           !document.querySelector('main .placeholder, main .progress-lines')`,
       ),
       'journal loading state should leave the content area clear',
@@ -906,7 +906,8 @@ async function runChecks(cdp, session) {
     await until(`location.search.includes('search=wen')`, 'filter after composition');
     await click('.library-search [data-glass-drop]');
     await until(
-      `!location.search.includes('search=') && document.activeElement === ${element(input)}`,
+      `!location.search.includes('search=') && ${element(input)}.value === '' &&
+         document.activeElement === ${element(input)}`,
       'clear library filter and restore focus',
     );
     await cdp.send('Input.insertText', { text: 'blockchain' });
@@ -921,7 +922,8 @@ async function runChecks(cdp, session) {
       'search from library',
     );
     await visit('/en/library?search=blockchain', '.record-title');
-    const target = records.at(-1).key;
+    // The default preview is selected without an explicit item query parameter.
+    const target = records[0].key;
     await click(`[data-key="${target}"] .record-title`);
     await waitFor(`.article-preview[data-item="${target}"] ${body} .katex`);
     assert.equal(await inspect('location.pathname'), '/en/library');
