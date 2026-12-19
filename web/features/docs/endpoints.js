@@ -1,0 +1,141 @@
+export const ENDPOINTS = [
+  {
+    id: 'scopes',
+    endpointKey: 'scopes',
+    method: 'GET',
+    path: '/api/open/v1/scopes',
+    query: 'view',
+  },
+  {
+    id: 'journals',
+    endpointKey: 'journals',
+    method: 'GET',
+    path: '/api/open/v1/journals',
+  },
+  {
+    id: 'missing-pdf-dois',
+    endpointKey: 'missingPdfDois',
+    method: 'GET',
+    path: '/api/open/v1/journals/missing-pdf-dois',
+    query: 'journal',
+  },
+  {
+    id: 'articles',
+    endpointKey: 'articles',
+    method: 'GET',
+    path: '/api/open/v1/articles',
+    query:
+      'q, searchIn, match, view, page, pageSize, journal|journals, year, yearFrom, yearTo, type, resources, hasPdf, hasFullText, yearStatus',
+  },
+  {
+    id: 'articles-export',
+    endpointKey: 'exportArticles',
+    method: 'GET',
+    path: '/api/open/v1/articles/export',
+    query:
+      'format=bibtex|ris, q, searchIn, match, journal|journals, year, yearFrom, yearTo, type, hasPdf, hasFullText, yearStatus',
+  },
+  {
+    id: 'facets',
+    endpointKey: 'facets',
+    method: 'GET',
+    path: '/api/open/v1/facets',
+    query:
+      'q, searchIn, match, journal|journals, year, yearFrom, yearTo, type, hasPdf, hasFullText, yearStatus',
+  },
+  {
+    id: 'authors',
+    endpointKey: 'authors',
+    method: 'GET',
+    path: '/api/open/v1/authors',
+    query: 'q (required), page, pageSize, journal|journals, year, yearFrom, yearTo, type',
+  },
+  {
+    id: 'author-items',
+    endpointKey: 'authorItems',
+    method: 'GET',
+    path: '/api/open/v1/authors/:id/items',
+    query: 'page, pageSize, journal|journals, year, yearFrom, yearTo, type, view, resources',
+  },
+  {
+    id: 'search',
+    endpointKey: 'search',
+    method: 'GET',
+    path: '/api/open/v1/search',
+    query:
+      'q (required), view, resources, page, pageSize, journal|journals, year, yearFrom, yearTo, type',
+  },
+  {
+    id: 'by-doi',
+    endpointKey: 'doiItem',
+    method: 'GET',
+    path: '/api/open/v1/items/by-doi',
+    query: 'doi, resources',
+  },
+  {
+    id: 'by-doi-md',
+    endpointKey: 'doiMarkdown',
+    method: 'GET',
+    path: '/api/open/v1/items/by-doi/markdown',
+    query: 'doi',
+  },
+  {
+    id: 'by-doi-pdf',
+    endpointKey: 'doiPdf',
+    method: 'GET',
+    path: '/api/open/v1/items/by-doi/pdf-url',
+    query: 'doi',
+  },
+  {
+    id: 'by-key',
+    endpointKey: 'item',
+    method: 'GET',
+    path: '/api/open/v1/items/:key',
+  },
+  {
+    id: 'by-key-md',
+    endpointKey: 'itemMarkdown',
+    method: 'GET',
+    path: '/api/open/v1/items/:key/markdown',
+  },
+  {
+    id: 'by-key-pdf',
+    endpointKey: 'itemPdf',
+    method: 'GET',
+    path: '/api/open/v1/items/:key/pdf-url',
+  },
+  {
+    id: 'by-key-structure',
+    endpointKey: 'itemStructure',
+    method: 'GET',
+    path: '/api/open/v1/items/:key/structure',
+    query: 'parts',
+  },
+  {
+    id: 'by-key-export',
+    endpointKey: 'itemExport',
+    method: 'GET',
+    path: '/api/open/v1/items/:key/export',
+    query: 'format=bibtex|ris',
+  },
+  {
+    id: 'stats-overview',
+    endpointKey: 'statsOverview',
+    method: 'GET',
+    path: '/api/open/v1/stats/overview',
+  },
+  {
+    id: 'stats-timeline',
+    endpointKey: 'statsTimeline',
+    method: 'GET',
+    path: '/api/open/v1/stats/timeline',
+    query:
+      'q, searchIn, match, journal|journals, year, yearFrom, yearTo, type, hasPdf, hasFullText, yearStatus',
+  },
+  {
+    id: 'skill',
+    endpointKey: 'skill',
+    method: 'GET',
+    path: '/api/open/v1/SKILL.md',
+  },
+];

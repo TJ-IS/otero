@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { afterEach, beforeEach, test } from 'node:test';
-import { api, clearBrowseCache, setAuthToken, setRequestScope } from '../web-mui/api/client.js';
+import { api, clearBrowseCache, setAuthToken, setRequestScope } from '../web/api/client.js';
 
 beforeEach(() => {
   globalThis.location = new URL('http://localhost/');

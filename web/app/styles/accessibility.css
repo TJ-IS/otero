@@ -1,0 +1,84 @@
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
+  :root [data-glass-host][data-glass-ready]::after {
+    content: none;
+  }
+  :root [data-glass-popup] > [data-glass-card-shadow] {
+    background: none;
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+  :root [data-glass-anchor][data-glass-morphing] > :not(canvas) {
+    filter: none;
+  }
+  :root [data-glass-anchor][data-glass-morphing] :is(svg, [data-glass-char]) {
+    opacity: 1 !important;
+  }
+  [role='radiogroup'] [data-glass-highlight] {
+    background: var(--surface);
+    box-shadow: inset 0 0 0 1px var(--accent);
+  }
+  [data-glass-popup] {
+    outline: 1px solid var(--subtle);
+  }
+  .action.primary {
+    --control-fill: var(--button);
+    --control-ink: white;
+  }
+  .action.danger {
+    --control-ink: var(--red);
+  }
+  .command-bar,
+  :root [data-glass-popup],
+  :root
+    [data-glass-host]:is(
+      .action,
+      .tool-group,
+      .dock,
+      .graph-results,
+      .graph-hover,
+      .graph-detail,
+      .graph-legend,
+      .readout,
+      .citation-tooltip,
+      [role='dialog'],
+      [role='alertdialog'],
+      [role='combobox'],
+      [data-glass-anchor],
+      :has(> input:not([type='hidden']))
+    ) {
+    background: var(--control-fill, var(--surface)) !important;
+    color: var(--control-ink, var(--ink));
+    border-color: var(--subtle) !important;
+    -webkit-backdrop-filter: none !important;
+    backdrop-filter: none !important;
+    & > canvas {
+      visibility: hidden;
+    }
+  }
+  :root [data-glass-host]:is(.record[data-selected], .dock-indicator, [aria-current]) {
+    background: color-mix(in srgb, var(--accent) 18%, var(--surface)) !important;
+    & > canvas {
+      visibility: hidden;
+    }
+  }
+}
+@media (prefers-contrast: more) {
+  :root {
+    --subtle: #38383b;
+    --line: #8e8e93;
+  }
+  .dark {
+    --subtle: #dedee0;
+    --line: #76767d;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::after,
+  *::before {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

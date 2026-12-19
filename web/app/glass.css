@@ -1,0 +1,24 @@
+@import 'tailwindcss' source(none);
+@import './styles/library.css';
+@import './styles/reading.css';
+@import './styles/workspace.css';
+@import './styles/documentation.css';
+@import './styles/author-graph.css';
+@import './styles/workspace-responsive.css';
+@import './styles/workspace-dialogs.css';
+@import './styles/discovery.css';
+@import './styles/dashboard.css';
+@import './styles/base.css';
+@import './styles/shell.css';
+@import './styles/actions.css';
+@import './styles/status.css';
+@import './styles/forms.css';
+@import './styles/dialogs.css';
+@import './styles/responsive.css';
+@import './styles/accessibility.css';
+@import './styles/scope.css';
+
+@source '../components';
+@source '../features';
+@source '../lib';
+@source './**/*.jsx';

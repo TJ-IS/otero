@@ -31,10 +31,10 @@ const nodeGlobals = {
 
 export default [
   {
-    // The frontend has its own ESLint flat config in web-mui.
+    // The frontend has its own ESLint flat config in web.
     ignores: [
       'node_modules/**',
-      'web-mui/**',
+      'web/**',
       'data/**',
       'deps/**',
       'artifacts/**',

@@ -3,7 +3,7 @@ import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 
-const root = fileURLToPath(new URL('../web-mui/', import.meta.url));
+const root = fileURLToPath(new URL('../web/', import.meta.url));
 const ts = createRequire(path.join(root, 'package.json'))('typescript');
 const issues = [];
 const imported = new Set();
@@ -47,7 +47,7 @@ for (const entry of [
 ]) {
   if (existsSync(path.join(root, entry))) issues.push(entry);
 }
-for (const folder of ['components', 'app', 'lib', 'contexts', 'hooks']) {
+for (const folder of ['components', 'features', 'app', 'lib', 'contexts', 'hooks']) {
   for (const entry of readdirSync(path.join(root, folder), { recursive: true })) {
     if (!/\.(?:jsx?|tsx?|css)$/.test(entry) || entry.startsWith('liquid-glass/')) continue;
     const filename = path.join(folder, entry);

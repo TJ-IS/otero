@@ -1,0 +1,139 @@
+.page.docs-page:has(.doc-section) {
+  max-width: 1220px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 235px;
+  gap: 40px;
+}
+.docs-nav {
+  position: sticky;
+  top: calc(var(--bar) + 24px);
+  align-self: start;
+  max-height: calc(100dvh - var(--bar) - 56px);
+  overflow: auto;
+  grid-column: 2;
+  grid-row: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  border-left: 1px solid var(--line);
+  padding-left: 16px;
+}
+.docs-nav a {
+  color: var(--subtle);
+  line-height: 1.4;
+  font-size: 13px;
+  padding: 5px 8px;
+  border-radius: 6px;
+  font-weight: 550;
+}
+.docs-nav code {
+  font-size: 12px;
+  font-weight: 400;
+}
+.docs-nav a:hover,
+.docs-nav a[aria-current],
+.docs-nav a:focus-visible {
+  background: var(--selection);
+  color: var(--accent);
+  text-decoration: none;
+}
+.doc-content {
+  min-width: 0;
+  grid-row: 1;
+  grid-column: 1;
+}
+.doc-endpoint:target .doc-path {
+  color: var(--accent);
+}
+.skill-text {
+  min-width: 0;
+  font-size: 15px;
+  line-height: 1.65;
+}
+.skill-text :not(pre) > code {
+  background: var(--wash);
+  border-radius: 4px;
+  padding: 2px 5px;
+}
+.skill-text :is(h2, h3) {
+  font-size: 18px;
+}
+.skill-text :is(ul, ol) {
+  padding-left: 22px;
+  list-style: revert;
+}
+.doc-section {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+  border-top: 1px solid var(--line);
+  padding-top: 24px;
+}
+.page:has(.doc-section) {
+  max-width: 1050px;
+}
+.doc-section .section-heading {
+  font-size: 22px;
+}
+.doc-markdown,
+.doc-description,
+.doc-list {
+  font-size: 15px;
+  line-height: 1.7;
+  max-width: 84ch;
+}
+.doc-markdown {
+  color: var(--subtle);
+}
+.doc-list {
+  padding-left: 22px;
+  list-style: disc;
+}
+.doc-list li + li {
+  margin-top: 6px;
+}
+.inline-code {
+  font-size: 13px;
+  background: var(--wash);
+  padding: 3px 6px;
+  border-radius: 6px;
+  overflow-wrap: anywhere;
+}
+.doc-endpoint {
+  padding: 24px 0;
+  border-bottom: 1px solid var(--line);
+}
+.doc-endpoint-head,
+.doc-command-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+.doc-path {
+  font-weight: 600;
+  font-size: 16px;
+}
+.doc-description {
+  margin-block: 12px;
+}
+.doc-command-row {
+  margin-top: 14px;
+}
+.code,
+.fulltext-prose pre {
+  white-space: pre;
+  overflow: auto;
+  background: var(--canvas);
+  padding: 14px 16px;
+  border-radius: 10px;
+  max-width: 100%;
+  flex: 1 1 auto;
+  min-width: 0;
+  tab-size: 2;
+}
+.export-code {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  max-height: 55dvh;
+}

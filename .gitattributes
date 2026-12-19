@@ -1,2 +1,2 @@
 contract/golden/*.golden -text whitespace=-blank-at-eol,-blank-at-eof
-web-mui/components/liquid-glass/** -text whitespace=-blank-at-eof linguist-vendored
+web/components/liquid-glass/** -text whitespace=-blank-at-eof linguist-vendored

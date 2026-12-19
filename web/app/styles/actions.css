@@ -1,0 +1,191 @@
+.action,
+.options-trigger,
+.tool-group {
+  max-width: 100%;
+  vertical-align: middle;
+  letter-spacing: -0.1px;
+  touch-action: manipulation;
+}
+.tool-group {
+  font-weight: 550;
+  color: var(--ink);
+}
+/* The glass renderer removes the host's box-shadow, including Tailwind focus rings. */
+[data-glass-host][data-glass-ready]:is(button, a, [role='combobox']):focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+.dark :is(.tool-group, .action:not(.primary, .danger)) {
+  --glass-tint: #333336;
+}
+.tool-group :is(button, a) {
+  color: inherit;
+  text-decoration: none;
+  transition:
+    background-color 140ms,
+    color 140ms;
+}
+.tool-group :is(button, a):not([aria-disabled='true']):hover {
+  background: var(--wash);
+}
+.tool-group .tool-icon {
+  padding-inline: 0;
+}
+.selection-tools {
+  flex-wrap: wrap;
+  justify-content: center;
+}
+.selection-tools button {
+  padding-inline: 10px;
+  white-space: normal;
+  height: auto;
+  min-height: 28px;
+}
+.action.primary {
+  background-color: var(--button);
+  color: white;
+}
+.action.danger {
+  background-color: color-mix(in srgb, var(--red) 12%, transparent);
+  color: var(--red);
+}
+.action:not(:disabled):hover,
+.options-trigger:not(:disabled):hover {
+  filter: brightness(0.96);
+}
+.dark :is(.action, .options-trigger):hover {
+  filter: brightness(1.13);
+}
+.symbol.action,
+.options-trigger {
+  width: var(--compact-size);
+  height: var(--compact-size);
+  padding: 0;
+}
+.action.symbol svg,
+.options-trigger svg {
+  width: 16px;
+  height: 16px;
+}
+:root [data-glass-popup] {
+  color: var(--ink);
+}
+:root[data-theme] [data-glass-popup][data-glass-off] {
+  background: color-mix(in srgb, var(--surface) 90%, transparent);
+}
+[data-glass-popup][data-glass-tone] > [data-glass-card-shadow] {
+  background: color-mix(in srgb, var(--surface) 40%, transparent);
+  -webkit-backdrop-filter: blur(7px);
+  backdrop-filter: blur(7px);
+  z-index: -1;
+}
+:root [data-glass-host]:is([role='dialog'], [role='alertdialog']),
+:is([role='dialog'], [role='alertdialog'])
+  :is([data-glass-anchor], .action:not(.primary, .danger), .glass-field) {
+  color: var(--ink);
+}
+/* Frost nested controls above the canvas, which samples the page behind the overlay. */
+:where([data-glass-popup], [role='dialog'], .graph-detail)
+  :where([data-glass-anchor], .action:not(.primary, .danger), .tool-group)[data-glass-ready]:not(
+    [data-glass-morphing]
+  )::after,
+:where(.dark [data-glass-anchor])[data-glass-ready]:not([data-glass-morphing])::after {
+  content: '';
+  position: absolute;
+  pointer-events: none;
+  z-index: -1;
+  inset: 0;
+  border-radius: inherit;
+  background: rgb(255 255 255 / 12%);
+}
+:where([data-glass-popup], [role='dialog'], .graph-detail) [data-glass-ready]::after {
+  box-shadow: inset 0 0 0 1px var(--line);
+  -webkit-backdrop-filter: blur(6px);
+  backdrop-filter: blur(6px);
+}
+.dark [data-glass-popup] [data-destructive] {
+  color: var(--red);
+}
+.options [role='menuitem'] {
+  font-size: 14px;
+}
+.options {
+  max-width: calc(100vw - 24px);
+}
+.options [data-glass-list] {
+  max-height: 60dvh;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.options [role='menuitem'] svg {
+  flex: none;
+  width: 17px;
+  height: 17px;
+}
+.navigator > header,
+.heading-tools,
+.toolbar,
+.dialog-footer,
+.dialog-toolbar,
+.dialog-footerbar,
+.form-inline,
+.inline-link,
+.section-heading,
+.form-bar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.navigator > header,
+.section-heading {
+  justify-content: space-between;
+}
+.navigator .navigation {
+  padding: 0;
+  flex: auto;
+}
+.page {
+  width: min(100%, 1280px);
+  margin: auto;
+  padding: 26px var(--gutter) 48px;
+  overflow-wrap: anywhere;
+}
+.page.wide {
+  width: 100%;
+}
+.page-stack,
+.selection-list,
+.page-section {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+.heading {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 7px 18px;
+}
+.heading p {
+  grid-column: 1/-1;
+  color: var(--subtle);
+  max-width: 76ch;
+}
+.page:has(.heading) + * {
+  min-width: 0;
+}
+.muted,
+.meta-muted,
+.meta-text,
+.small,
+.list-detail,
+.group-summary,
+.panel-description,
+.field-note,
+.selection-detail,
+.dialog-heading p,
+.state p {
+  color: var(--subtle);
+  font-size: 14px;
+}

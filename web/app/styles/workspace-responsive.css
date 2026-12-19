@@ -1,0 +1,196 @@
+@media (max-width: 1080px) {
+  .page.docs-page:has(.doc-section) {
+    --doc-navigation-height: 52px;
+    display: flex;
+    gap: 20px;
+  }
+  .docs-nav {
+    top: var(--bar);
+    z-index: 2;
+    height: var(--doc-navigation-height);
+    align-items: center;
+    background: var(--surface);
+    flex-direction: row;
+    border: 0;
+    padding: 0 0 4px;
+    max-width: 100%;
+    overflow-x: auto;
+    white-space: nowrap;
+  }
+  .docs-nav a {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    border-radius: 999px;
+  }
+  .docs-nav a:not([aria-current]) {
+    background: var(--wash);
+  }
+}
+@media (max-width: 960px) {
+  .data-scroll .property-rows,
+  .property-rows tbody,
+  .property-rows tr {
+    display: block;
+    min-width: 0;
+  }
+  .property-rows thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .property-rows tr + tr {
+    margin-top: 12px;
+    padding-top: 12px;
+    border-top: 1px solid var(--line);
+  }
+  .data-scroll .property-rows td {
+    display: grid;
+    grid-template-columns: minmax(75px, 28%) minmax(0, 1fr);
+    gap: 12px;
+    align-items: center;
+    max-width: none;
+    border: 0;
+    padding: 6px 0;
+    text-align: left;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    color: var(--ink);
+    font-size: 13px;
+  }
+  .property-rows td::before {
+    content: attr(data-label);
+    color: var(--subtle);
+    font: 500 13px/1.35 var(--font-sans);
+  }
+  .property-rows td .status {
+    grid-column: 2;
+    justify-self: start;
+    margin: 0;
+  }
+}
+@media (max-width: 767px) {
+  .stat-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .stat-grid .metric:nth-child(odd) {
+    border-left: 0;
+  }
+  .stat-grid .metric:nth-child(n + 3) {
+    border-top: 1px solid var(--line);
+  }
+  .stat-grid .metric:last-child:nth-child(odd) {
+    grid-column: 1/-1;
+  }
+  .timeline-stats .metric dd {
+    font-size: 19px;
+  }
+  .coverage-summary {
+    grid-template-columns: 1fr;
+    gap: 12px;
+  }
+  .coverage-diagram {
+    grid-area: 2/1;
+    max-width: 230px;
+  }
+  .distribution > div {
+    gap: 8px;
+  }
+  .doc-path {
+    font-size: 13px;
+  }
+  .doc-section .section-heading {
+    font-size: 18px;
+  }
+  .form-bar input {
+    font-size: 16px;
+  }
+  .records-panel .property-rows td {
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  .hash-link {
+    gap: 6px;
+  }
+  .hash-link > span:not(.proof-value) {
+    display: none;
+  }
+  .data-panel,
+  .data-panel.metric {
+    padding: 16px;
+  }
+  .panel-header,
+  .group-heading > .flex,
+  .doc-command-row {
+    flex-wrap: wrap;
+    gap: 10px;
+  }
+  .doc-command-row {
+    flex-direction: column;
+    align-items: start;
+  }
+  .doc-command-row pre {
+    width: 100%;
+  }
+  .proof-meta-row {
+    grid-template-columns: 1fr;
+  }
+  .data-scroll td,
+  .data-scroll th {
+    font-size: 13px;
+    padding: 10px;
+  }
+  .graph-header {
+    column-gap: 8px;
+    padding: 14px;
+  }
+  .graph-header .toolbar {
+    padding: 0;
+    gap: 5px;
+    flex-wrap: nowrap;
+  }
+  .data-scroll .coverage-table :is(th, td) {
+    padding: 10px 4px;
+    font-size: 12px;
+  }
+  .data-scroll .coverage-table th {
+    white-space: normal;
+  }
+  .coverage-table .journal-disclosure {
+    gap: 2px;
+  }
+  .data-scroll .coverage-table {
+    table-layout: fixed;
+  }
+  .coverage-table th:first-child {
+    width: 23%;
+  }
+  .coverage-table td[colspan] .data-panel {
+    padding: 10px 6px;
+  }
+  .coverage-table td > div {
+    min-width: 0;
+    width: 100%;
+  }
+  .graph-filters {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 18px 12px;
+  }
+  .graph-filters .graph-field:not(.w-24),
+  .graph-filters > .action {
+    grid-column: 1/-1;
+  }
+  .graph-search {
+    width: 100%;
+    min-width: 0;
+  }
+  .graph-header .toolbar .action {
+    padding: 0;
+    width: var(--control-size);
+    height: var(--control-size);
+    gap: 0;
+  }
+}

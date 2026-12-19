@@ -20,7 +20,7 @@ import { rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { privateKeyToAccount } from 'viem/accounts';
-import { JOURNAL_META } from '../web-mui/lib/journal-meta.js';
+import { JOURNAL_META } from '../web/features/journals/journal-meta.js';
 
 const args = process.argv.slice(2);
 

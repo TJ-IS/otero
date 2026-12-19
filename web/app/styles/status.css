@@ -1,0 +1,100 @@
+.kicker,
+.micro-label {
+  font-size: 13px;
+  color: var(--accent);
+  font-weight: 600;
+}
+.status {
+  font-size: 12px;
+  line-height: 1.5;
+  font-weight: 500;
+  gap: 5px;
+  align-items: center;
+  padding: 2px 9px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--subtle) 10%, var(--surface));
+  color: var(--subtle);
+  vertical-align: middle;
+}
+.status[data-tone='default'] {
+  background: color-mix(in srgb, var(--accent) 11%, var(--surface));
+  color: var(--accent);
+}
+[data-tone='destructive'],
+[data-tone='error'] {
+  color: var(--red);
+}
+[data-tone='success'] {
+  color: var(--green);
+}
+[data-tone='warning'],
+.field-note--warning {
+  color: var(--orange);
+}
+.message {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 14px 16px;
+  border-radius: 16px;
+  background: color-mix(in srgb, currentColor 8%, var(--surface));
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+.message > svg {
+  margin-top: 2px;
+}
+.message > div {
+  min-width: 0;
+  flex: 1;
+}
+.state {
+  padding: 44px 20px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  text-align: center;
+  overflow-wrap: anywhere;
+  min-height: 240px;
+  color: var(--subtle);
+}
+.state :is(h1, h2) {
+  color: var(--ink);
+  font-size: 20px;
+}
+.state p {
+  max-width: 54ch;
+}
+.state[role='alert'] .glass-symbol {
+  color: var(--red);
+  background: color-mix(in srgb, var(--red) 10%, var(--surface));
+}
+.page-state {
+  min-height: 62vh;
+}
+.progress-message {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 24px 0;
+  color: var(--subtle);
+  font-size: 14px;
+  animation: progress-reveal 150ms ease-out 500ms backwards;
+}
+.progress-message > svg {
+  flex: none;
+  color: var(--accent);
+}
+.progress-message > span {
+  display: grid;
+  gap: 4px;
+  overflow-wrap: anywhere;
+}
+@keyframes pulse {
+  50% {
+    opacity: 0.45;
+  }
+}
