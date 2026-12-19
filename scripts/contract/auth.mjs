@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // Verify the wallet login flow and failure responses against the test service.
 import { parseArgs } from 'node:util';
+import { isAddress, isAddressEqual } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
 
 const { values } = parseArgs({
@@ -62,7 +63,8 @@ async function loginFlow(base) {
     return { ok: false, detail: `verify status ${verifyRes.status}`, stage: 'verify' };
   }
   const { address, role, canEdit, token } = verifyRes.body || {};
-  if (address !== account.address) {
+  // Bootstrap accounts are stored in lowercase, while the signed message uses EIP-55.
+  if (!isAddress(address) || !isAddressEqual(address, account.address)) {
     return { ok: false, detail: `address ${address} != ${account.address}`, stage: 'verify' };
   }
   if (typeof role !== 'string' || typeof canEdit !== 'boolean' || typeof token !== 'string') {
@@ -75,11 +77,15 @@ async function loginFlow(base) {
   if (meRes.status !== 200) {
     return { ok: false, detail: `me status ${meRes.status}`, stage: 'me' };
   }
-  if (meRes.body?.address !== account.address || meRes.body?.role !== role) {
+  if (
+    meRes.body?.address !== address ||
+    meRes.body?.role !== role ||
+    meRes.body?.canEdit !== canEdit
+  ) {
     return { ok: false, detail: '/me disagrees with /verify', stage: 'me' };
   }
 
-  return { ok: true, token, role, canEdit, address: account.address };
+  return { ok: true, token, role, canEdit, address };
 }
 
 /** Negative cases that must behave identically. */
