@@ -1,13 +1,16 @@
 #!/bin/sh
 set -eu
 
+if [ "$#" -gt 0 ]; then
+  exec /app/otero-go "$@"
+fi
+
 mkdir -p /app/data/storage
 
-node src/db/migrate.js
-node src/db/seed.js
+/app/otero-go seed
 
 OTERO_HOST=127.0.0.1 OTERO_PORT=8090 \
-  /app/otero-go &
+  /app/otero-go serve &
 GO_PID=$!
 
 cleanup() {

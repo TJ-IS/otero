@@ -1,13 +1,11 @@
 node_modules
 .git
-.gitmodules
 .env*
 .run-*.sh
 web/.env*
 data
 test
 docs
-deps
 web/node_modules
 web/.react-router
 web/build

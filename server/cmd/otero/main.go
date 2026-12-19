@@ -1,24 +1,24 @@
-// Command otero runs the Go implementation of the Otero read-only API.
+// Command otero serves the API and runs maintenance commands.
 package main
 
 import (
-"context"
-"errors"
-"fmt"
-"log/slog"
-"net/http"
-"os"
-"os/signal"
-"path/filepath"
-"syscall"
-"time"
+	"context"
+	"errors"
+	"fmt"
+	"log/slog"
+	"net/http"
+	"os"
+	"os/signal"
+	"path/filepath"
+	"syscall"
+	"time"
 
-"github.com/TJ-IS/otero-go/internal/cli"
-"github.com/TJ-IS/otero-go/internal/config"
-"github.com/TJ-IS/otero-go/internal/fulltext"
-"github.com/TJ-IS/otero-go/internal/httpapi"
-"github.com/TJ-IS/otero-go/internal/storage"
-"github.com/TJ-IS/otero-go/internal/store"
+	"github.com/TJ-IS/otero-go/internal/cli"
+	"github.com/TJ-IS/otero-go/internal/config"
+	"github.com/TJ-IS/otero-go/internal/fulltext"
+	"github.com/TJ-IS/otero-go/internal/httpapi"
+	"github.com/TJ-IS/otero-go/internal/storage"
+	"github.com/TJ-IS/otero-go/internal/store"
 )
 
 func main() {

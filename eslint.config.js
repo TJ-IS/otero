@@ -36,7 +36,6 @@ export default [
       'node_modules/**',
       'web/**',
       'data/**',
-      'deps/**',
       'artifacts/**',
       'tmp/**',
       'backups/**',
@@ -49,35 +48,16 @@ export default [
   {
     files: ['**/*.js', '**/*.mjs', '**/*.cjs'],
     languageOptions: {
-      ecmaVersion: 2023,
+      ecmaVersion: 'latest',
       sourceType: 'module',
       globals: nodeGlobals,
     },
     rules: {
-      // The existing codebase predates linting; keep the first pass
-      // actionable instead of drowning in style noise.
       'no-unused-vars': [
-        'warn',
-        {
-          argsIgnorePattern: '^_',
-          varsIgnorePattern: '^_',
-          caughtErrorsIgnorePattern: '^_',
-        },
+        'error',
+        { argsIgnorePattern: '^_', varsIgnorePattern: '^_', caughtErrorsIgnorePattern: '^_' },
       ],
-      'no-empty': ['warn', { allowEmptyCatch: true }],
-      'no-unused-private-class-members': 'warn',
-      'no-useless-escape': 'warn',
-      'no-control-regex': 'warn',
-      'no-async-promise-executor': 'warn',
-      // Disabled: the flagged sites are intentional concurrency guards (e.g.
-      // "read module-level cache/in-flight promise before await, write back in
-      // finally"). Rewriting them into locks would add complexity and risk.
-      // Reviewed case by case; none is a correctness race.
-      'require-atomic-updates': 'off',
-      'no-prototype-builtins': 'warn',
-      'no-case-declarations': 'warn',
-      'no-fallthrough': 'warn',
-      'no-redeclare': 'warn',
+      'no-empty': ['error', { allowEmptyCatch: true }],
     },
   },
 ];

@@ -8,49 +8,21 @@
     "node": ">=22.22.0"
   },
   "scripts": {
-    "start": "node src/index.js",
-    "cli": "node src/cli/index.js",
-    "serve": "node src/index.js --serve",
-    "migrate": "node src/db/migrate.js",
-    "seed": "node src/db/seed.js",
-    "catalog:validate": "node src/catalog/cli.js validate",
-    "catalog:diff": "node src/catalog/cli.js diff",
-    "catalog:apply": "node src/catalog/cli.js apply",
-    "catalog:backfill": "node src/catalog/cli.js backfill",
-    "catalog:rollback": "node src/catalog/cli.js rollback",
-    "seed:parity": "node scripts/seed-parity-fixture.mjs",
     "test": "node --test --test-concurrency=1 --test-reporter=spec test/*.test.js",
-    "smoke": "node scripts/smoke-refactor.mjs",
-    "smoke:ui": "node scripts/smoke-ui.mjs",
-    "test:parity": "node scripts/verify-parity.mjs",
-    "test:auth-contract": "node scripts/verify-auth-contract.mjs",
+    "smoke": "node scripts/smoke/site.mjs",
+    "smoke:ui": "node scripts/smoke/ui.mjs",
+    "test:auth-contract": "node scripts/contract/auth.mjs",
     "lint": "eslint .",
     "lint:fix": "eslint . --fix",
-    "format": "prettier --write --ignore-unknown src scripts test web docs plans .github '*.{js,mjs,json,md,yml}'",
-    "format:check": "prettier --check --ignore-unknown src scripts test web docs plans .github '*.{js,mjs,json,md,yml}'",
-    "test:safe": "node --env-file-if-exists=.env.test --test --test-concurrency=1 --test-reporter=spec test/*.test.js"
-  },
-  "dependencies": {
-    "adm-zip": "^0.6.1",
-    "commander": "^12.1.0",
-    "express": "^4.21.0",
-    "graphology": "^0.26.0",
-    "graphology-communities-louvain": "^2.0.2",
-    "jose": "^6.2.3",
-    "minio": "^8.0.7",
-    "multer": "^1.4.5-lts.1",
-    "pdfjs-dist": "^4.7.76",
-    "pg": "^8.22.0",
-    "viem": "^2.55.0",
-    "zod": "^3.23.8"
+    "format": "prettier --write --ignore-unknown scripts test web docs .github '*.{js,mjs,json,md,yml}'",
+    "format:check": "prettier --check --ignore-unknown scripts test web docs .github '*.{js,mjs,json,md,yml}'",
+    "test:contract": "node scripts/contract/verify.mjs",
+    "benchmark:search": "node scripts/benchmark/search.mjs"
   },
   "devDependencies": {
     "@eslint/js": "^9.39.5",
     "eslint": "^9.39.5",
     "prettier": "^3.9.10",
-    "supertest": "^7.2.2"
-  },
-  "overrides": {
-    "proxy-addr": "^2.0.8"
+    "viem": "^2.55.0"
   }
 }

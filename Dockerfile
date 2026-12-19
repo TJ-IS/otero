@@ -1,23 +1,18 @@
-FROM node:22-alpine AS node-deps
-WORKDIR /app
-RUN apk add --no-cache python3 make g++
-COPY package*.json ./
-RUN npm ci --omit=dev
-
 FROM node:22-alpine AS web-deps
-WORKDIR /app/web-mui
-COPY web-mui/package*.json ./
+WORKDIR /app/web
+COPY web/package*.json ./
 RUN npm ci
 
 FROM node:22-alpine AS web-prod-deps
-WORKDIR /app/web-mui
-COPY web-mui/package*.json ./
+WORKDIR /app/web
+COPY web/package*.json ./
 RUN npm ci --omit=dev
 
 FROM node:22-alpine AS web-build
-WORKDIR /app/web-mui
-COPY --from=web-deps /app/web-mui/node_modules ./node_modules
-COPY web-mui/ ./
+WORKDIR /app/web
+COPY --from=web-deps /app/web/node_modules ./node_modules
+COPY web/ ./
+COPY server/internal/catalog/ /app/server/internal/catalog/
 COPY scripts/check-glass.mjs /app/scripts/
 RUN npm run check:ui && npm run build
 
@@ -34,18 +29,13 @@ FROM node:22-alpine
 RUN apk add --no-cache ca-certificates
 WORKDIR /app
 ENV NODE_ENV=production
-COPY --from=node-deps /app/node_modules ./node_modules
-COPY package*.json ./
-COPY src/ src/
-COPY server/internal/store/sql/ server/internal/store/sql/
-COPY server/internal/httpapi/otero-open-api/ server/internal/httpapi/otero-open-api/
 COPY target_dois.txt target_dois.txt
 COPY --from=go-build /out/otero /app/otero-go
-COPY --from=web-prod-deps /app/web-mui/node_modules ./web/node_modules
-COPY --from=web-build /app/web-mui/build ./web/build
-COPY --from=web-build /app/web-mui/public /app/web/public
-COPY web-mui/package.json web-mui/server.mjs ./web/
-RUN mkdir -p data/storage
+COPY --from=web-prod-deps /app/web/node_modules ./web/node_modules
+COPY --from=web-build /app/web/build ./web/build
+COPY --from=web-build /app/web/public /app/web/public
+COPY web/package.json web/server.mjs ./web/
+RUN mkdir -p data/storage && ln -s /app/otero-go /usr/local/bin/otero
 COPY docker-entrypoint.sh /usr/local/bin/
 RUN chmod +x /usr/local/bin/docker-entrypoint.sh
 EXPOSE 3000

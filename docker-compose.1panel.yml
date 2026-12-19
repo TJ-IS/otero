@@ -29,8 +29,8 @@ services:
     environment:
       # ---------- 运行环境（无需修改） ----------
       - NODE_ENV=production
-      - OTERO_PORT=3000
-      - OTERO_HOST=0.0.0.0
+      - PORT=3000
+      - HOST=0.0.0.0
 
       # ---------- 站点 ----------
       # 对外访问地址，用于 canonical / sitemap / OG / llms.txt，末尾不带斜杠

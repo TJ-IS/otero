@@ -32,8 +32,8 @@ services:
     # Container-specific overrides; takes precedence over env_file.
     environment:
       - NODE_ENV=production
-      - OTERO_PORT=3000
-      - OTERO_HOST=0.0.0.0
+      - PORT=3000
+      - HOST=0.0.0.0
       - PUBLIC_BASE_URL=${PUBLIC_BASE_URL:-https://ais-basket.xyz}
       # DATABASE_URL comes from .env — the database lives outside this compose file.
       # Object storage (S3_*) comes from .env — do not hard-override here.

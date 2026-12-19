@@ -16,9 +16,9 @@ concurrency:
 
 jobs:
   test:
-    name: Test
+    name: Go, web and contract tests
     runs-on: ubuntu-latest
-
+    timeout-minutes: 20
     services:
       postgres:
         image: postgres:18-alpine
@@ -36,150 +36,10 @@ jobs:
 
     env:
       DATABASE_URL: postgresql://postgres:postgres@localhost:5432/otero_test
-      # The auth test demotes a freshly promoted admin and expects another
-      # admin to remain. Seeding one bootstrap editor keeps the suite
-      # deterministic on a brand-new CI database.
-      OTERO_EDITOR_WHITELIST: '0x0000000000000000000000000000000000000001'
-      OTERO_AUTH_SECRET: ci-test-secret
-
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-
-      - name: Set up Node.js
-        uses: actions/setup-node@v4
-        with:
-          node-version: 22.22.0
-          cache: npm
-          cache-dependency-path: |
-            package-lock.json
-            web-mui/package-lock.json
-
-      - name: Install dependencies
-        run: |
-          npm ci
-          npm --prefix web-mui ci
-
-      - name: Run migrations
-        run: npm run migrate
-
-      - name: Seed schema
-        run: npm run seed
-
-      - name: Run tests
-        run: npm test
-
-  # Blocking: both linters are clean, so a new warning is a regression.
-  lint:
-    name: Lint
-    runs-on: ubuntu-latest
-
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-
-      - name: Set up Node.js
-        uses: actions/setup-node@v4
-        with:
-          node-version: 22.22.0
-          cache: npm
-          cache-dependency-path: |
-            package-lock.json
-            web-mui/package-lock.json
-
-      - name: Install backend dependencies
-        run: npm ci
-
-      - name: Install frontend dependencies
-        run: npm ci --prefix web-mui
-
-      # Run both linters even when one fails, then surface the combined
-      # status. Without this, a failing backend lint would skip the frontend.
-      - name: Lint backend and frontend
-        run: |
-          status=0
-          npm run lint || status=1
-          npm --prefix web-mui run lint || status=1
-          exit $status
-
-  # Blocking: the tree was normalised with prettier in a dedicated commit, so
-  # any new formatting drift is a genuine failure worth stopping the merge for.
-  format-check:
-    name: Format check
-    runs-on: ubuntu-latest
-
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-
-      - name: Set up Node.js
-        uses: actions/setup-node@v4
-        with:
-          node-version: 22.22.0
-          cache: npm
-
-      - name: Install dependencies
-        run: npm ci
-
-      - name: Check formatting
-        run: npm run format:check
-
-  go:
-    name: Go
-    runs-on: ubuntu-latest
-
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-
-      - name: Set up Go
-        uses: actions/setup-go@v5
-        with:
-          go-version-file: server/go.mod
-          cache-dependency-path: server/go.sum
-
-      - name: Check formatting
-        run: test -z "$(gofmt -l .)"
-        working-directory: server
-
-      - name: Test
-        run: go test -mod=readonly ./...
-        working-directory: server
-
-      - name: Vet
-        run: go vet -mod=readonly ./...
-        working-directory: server
-
-      - name: Build
-        run: go build -mod=readonly ./...
-        working-directory: server
-
-  integration:
-    name: Go integration parity
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-
-    services:
-      postgres:
-        image: postgres:18-alpine
-        env:
-          POSTGRES_USER: postgres
-          POSTGRES_PASSWORD: postgres
-          POSTGRES_DB: otero_parity
-        ports:
-          - 5432:5432
-        options: >-
-          --health-cmd "pg_isready -U postgres -d otero_parity"
-          --health-interval 5s
-          --health-timeout 5s
-          --health-retries 10
-
-    env:
-      DATABASE_URL: postgresql://postgres:postgres@localhost:5432/otero_parity
-      OTERO_TEST_DATABASE_URL: postgresql://postgres:postgres@localhost:5432/otero_parity
+      OTERO_TEST_DATABASE_URL: postgresql://postgres:postgres@localhost:5432/otero_test
       OTERO_AUTH_SECRET: parity-test-secret
       OTERO_EDITOR_WHITELIST: '0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266'
-      OTERO_STORAGE_DIR: /tmp/otero-parity-storage
+      OTERO_STORAGE_DIR: /tmp/otero-test-storage
       STORAGE_TYPE: filesystem
 
     steps:
@@ -191,6 +51,9 @@ jobs:
         with:
           node-version: 22.22.0
           cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            web/package-lock.json
 
       - name: Set up Go
         uses: actions/setup-go@v5
@@ -198,88 +61,58 @@ jobs:
           go-version-file: server/go.mod
           cache-dependency-path: server/go.sum
 
-      - name: Install dependencies and initialize database
+      - name: Install tooling and web dependencies
         run: |
           npm ci
-          npm run migrate
-          npm run seed
-          npm run seed:parity
+          npm --prefix web ci
 
-      - name: Build Go server
-        run: go build -mod=readonly -o /tmp/otero-parity-go ./cmd/otero
-        working-directory: server
+      - name: Check formatting and lint
+        run: |
+          test -z "$(gofmt -l server)"
+          npm run format:check
+          npm run lint
+          npm --prefix web run lint
+          npm --prefix web run check:ui
 
-      - name: Run Go integration tests
-        run: go test -mod=readonly ./...
-        working-directory: server
+      - name: Build and initialize the test database
+        run: |
+          go -C server build -mod=readonly -o /tmp/otero ./cmd/otero
+          /tmp/otero catalog validate
+          /tmp/otero migrate
+          /tmp/otero seed
+          /tmp/otero catalog diff
 
-      - name: Start Node and Go
+      - name: Test application code
+        run: |
+          go -C server vet -mod=readonly ./...
+          go -C server test -mod=readonly ./...
+          npm test
+          npm --prefix web run build
+
+      - name: Verify wallet login and browser flows
         run: |
           set -euo pipefail
-          OTERO_PORT=8091 OTERO_HOST=127.0.0.1 \
-            npm run serve > /tmp/otero-parity-node.log 2>&1 &
-          echo $! > /tmp/otero-parity-node.pid
+          psql "$OTERO_TEST_DATABASE_URL" -X -v ON_ERROR_STOP=1 -f server/internal/testdata/smoke.sql
+          /tmp/otero serve --host 127.0.0.1 --port 8090 > /tmp/otero-go.log 2>&1 &
+          GO_PID=$!
+          OTERO_GO_ORIGIN=http://127.0.0.1:8090 node web/server.mjs > /tmp/otero-web.log 2>&1 &
+          WEB_PID=$!
+          trap 'kill "$WEB_PID" "$GO_PID" 2>/dev/null || true' EXIT
+          npm run smoke -- --base http://127.0.0.1:3100 --timeout 90000
+          npm run test:auth-contract -- --base http://127.0.0.1:8090
+          npm run smoke:ui -- --base http://127.0.0.1:3100 --require-auth --artifacts artifacts/ui-smoke
 
-          OTERO_PORT=8090 OTERO_HOST=127.0.0.1 \
-            /tmp/otero-parity-go > /tmp/otero-parity-go.log 2>&1 &
-          echo $! > /tmp/otero-parity-go.pid
+      - name: Show service logs
+        if: failure()
+        run: tail -n 100 /tmp/otero-go.log /tmp/otero-web.log || true
 
-          for url in http://127.0.0.1:8091/health http://127.0.0.1:8090/health; do
-            for _ in $(seq 1 60); do
-              if curl -fsS "$url" > /dev/null; then
-                break
-              fi
-              sleep 1
-            done
-            curl -fsS "$url" > /dev/null
-          done
-
-      - name: Verify auth compatibility
-        run: node scripts/verify-auth-contract.mjs --compare http://127.0.0.1:8091 http://127.0.0.1:8090
-
-      - name: Verify Node and Go parity
-        run: npm run test:parity -- --reference http://127.0.0.1:8091 --target http://127.0.0.1:8090
-
-      - name: Show server logs
+      - name: Upload UI smoke screenshots
         if: always()
-        run: |
-          echo '--- Node ---'
-          tail -100 /tmp/otero-parity-node.log || true
-          echo '--- Go ---'
-          tail -100 /tmp/otero-parity-go.log || true
-
-      - name: Stop servers
-        if: always()
-        run: |
-          for file in /tmp/otero-parity-node.pid /tmp/otero-parity-go.pid; do
-            test -f "$file" && kill "$(cat "$file")" 2>/dev/null || true
-          done
-
-  mui:
-    name: React Router/Liquid Glass
-    runs-on: ubuntu-latest
-
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-
-      - name: Set up Node.js
-        uses: actions/setup-node@v4
+        uses: actions/upload-artifact@v4
         with:
-          node-version: 22.22.0
-          cache: npm
-          cache-dependency-path: web-mui/package-lock.json
-
-      - name: Install dependencies
-        run: npm ci --prefix web-mui
-
-      - name: Lint
-        run: npm --prefix web-mui run lint
-
-      - name: Build
-        run: |
-          npm --prefix web-mui run check:ui
-          npm --prefix web-mui run build
+          name: ui-smoke-screenshots
+          path: artifacts/ui-smoke
+          if-no-files-found: ignore
 
   docker:
     name: Docker image
@@ -370,100 +203,8 @@ jobs:
             echo "::error::OTERO_CONTRACT_ADMIN_TOKEN is required for the internal snapshots."
             exit 1
           fi
-          node scripts/verify-contract.mjs --base http://127.0.0.1:8090 --token "$CONTRACT_ADMIN_TOKEN"
+          node scripts/contract/verify.mjs --base http://127.0.0.1:8090 --token "$CONTRACT_ADMIN_TOKEN"
 
       - name: Stop Go server
         if: always()
         run: test -f /tmp/otero-contract.pid && kill "$(cat /tmp/otero-contract.pid)" || true
-
-  smoke:
-    name: Smoke (/health, Open API, locales, 404)
-    runs-on: ubuntu-latest
-
-    services:
-      postgres:
-        image: postgres:18-alpine
-        env:
-          POSTGRES_USER: postgres
-          POSTGRES_PASSWORD: postgres
-          POSTGRES_DB: otero_smoke
-        ports:
-          - 5432:5432
-        options: >-
-          --health-cmd "pg_isready -U postgres -d otero_smoke"
-          --health-interval 5s
-          --health-timeout 5s
-          --health-retries 10
-
-    env:
-      DATABASE_URL: postgresql://postgres:postgres@localhost:5432/otero_smoke
-      OTERO_AUTH_SECRET: ci-test-secret
-      OTERO_EDITOR_WHITELIST: '0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266'
-
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-
-      - name: Set up Node.js
-        uses: actions/setup-node@v4
-        with:
-          node-version: 22.22.0
-          cache: npm
-          cache-dependency-path: |
-            package-lock.json
-            web-mui/package-lock.json
-
-      - name: Set up Go
-        uses: actions/setup-go@v5
-        with:
-          go-version-file: server/go.mod
-          cache-dependency-path: server/go.sum
-
-      - name: Install dependencies
-        run: |
-          npm ci
-          npm --prefix web-mui ci
-
-      - name: Build app styles and site
-        run: |
-          npm --prefix web-mui run check:ui
-          npm --prefix web-mui run build
-
-      - name: Run smoke test
-        run: |
-          set -euo pipefail
-          npm run migrate
-          npm run seed
-
-          (cd server && go build -mod=readonly -o /tmp/otero-go ./cmd/otero)
-          OTERO_PORT=8090 OTERO_HOST=127.0.0.1 \
-            /tmp/otero-go > /tmp/otero-go.log 2>&1 &
-          GO_PID=$!
-
-          OTERO_GO_ORIGIN=http://127.0.0.1:8090 \
-            npm --prefix web-mui run start > /tmp/otero-web.log 2>&1 &
-          WEB_PID=$!
-
-          cleanup() {
-            kill "$WEB_PID" "$GO_PID" 2>/dev/null || true
-          }
-          trap cleanup EXIT
-
-          if ! npm run smoke -- --base http://127.0.0.1:3100 --timeout 90000; then
-            echo '--- Go ---'
-            tail -100 /tmp/otero-go.log || true
-            echo '--- Web ---'
-            tail -100 /tmp/otero-web.log || true
-            exit 1
-          fi
-
-          npm run smoke:ui -- --base http://127.0.0.1:3100 --require-auth \
-            --artifacts "$GITHUB_WORKSPACE/artifacts/ui-smoke"
-
-      - name: Upload UI smoke screenshots
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: ui-smoke-screenshots
-          path: artifacts/ui-smoke
-          if-no-files-found: ignore

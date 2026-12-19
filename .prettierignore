@@ -4,7 +4,6 @@ web/build
 web/components/liquid-glass
 artifacts
 data
-deps
 package-lock.json
 target_dois.txt
 # Vendored agent skill packs, pinned via skills-lock.json. Their formatting is
