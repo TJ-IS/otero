@@ -18,3 +18,9 @@ web-mui/tsconfig.tsbuildinfo
 *.md
 !server/internal/httpapi/otero-open-api/SKILL.md
 .DS_Store
+tmp
+backups
+transfer
+*.log
+.agents
+.claude

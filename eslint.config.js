@@ -32,7 +32,18 @@ const nodeGlobals = {
 export default [
   {
     // The frontend has its own ESLint flat config in web-mui.
-    ignores: ['node_modules/**', 'web-mui/**', 'data/**', 'deps/**'],
+    ignores: [
+      'node_modules/**',
+      'web-mui/**',
+      'data/**',
+      'deps/**',
+      'artifacts/**',
+      'tmp/**',
+      'backups/**',
+      'transfer/**',
+      '.agents/**',
+      '.claude/**',
+    ],
   },
   js.configs.recommended,
   {
