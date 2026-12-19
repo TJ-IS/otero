@@ -1,37 +1,27 @@
 #!/usr/bin/env node
 // See docs/testing.md for the fixed dataset and snapshot procedure.
+import { parseArgs } from 'node:util';
 import fs from 'node:fs';
 import path from 'node:path';
-import crypto from 'node:crypto';
+import { digest, normalize } from './snapshot.mjs';
 
-const args = process.argv.slice(2);
-function arg(name, fallback) {
-  const i = args.indexOf(`--${name}`);
-  return i >= 0 && args[i + 1] ? args[i + 1] : fallback;
-}
+const { values } = parseArgs({
+  options: {
+    base: { type: 'string' },
+    token: { type: 'string' },
+    golden: { type: 'string' },
+    'max-diff': { type: 'string' },
+    verbose: { type: 'boolean' },
+  },
+});
 
-const BASE = arg('base', 'http://127.0.0.1:8080').replace(/\/$/, '');
-const GOLDEN = path.resolve(arg('golden', 'contract/golden'));
+const BASE = (values.base || 'http://127.0.0.1:8080').replace(/\/$/, '');
+const GOLDEN = path.resolve(values.golden || 'contract/golden');
 // Admin token: endpoints captured with auth need it, and without it the
 // comparison would fail for the wrong reason (401 instead of a real diff).
-const TOKEN = arg('token', process.env.OTERO_ADMIN_TOKEN || '');
-const VERBOSE = args.includes('--verbose');
-const MAX_DIFF_SHOWN = Number(arg('max-diff', '40'));
-
-// The golden snapshots were captured against one origin; SKILL.md embeds that
-// origin in its examples. Rewrite any local origin to a placeholder so a Go
-// server on a different port can still be compared literally.
-const ORIGIN_RE = /\bhttp:\/\/127\.0\.0\.1:\d+/g;
-
-function normalize(text) {
-  let out = text;
-  out = out.replace(ORIGIN_RE, '<ORIGIN>');
-  out = out.replace(/\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?Z?/g, '<TIMESTAMP>');
-  out = out.replace(/\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}/g, '<TIMESTAMP>');
-  out = out.replace(/<lastmod>[^<]*<\/lastmod>/g, '<lastmod><TIMESTAMP></lastmod>');
-  out = out.replace(/"(etag|buildId|generatedAt)"\s*:\s*"[^"]*"/g, '"$1":"<VOLATILE>"');
-  return out;
-}
+const TOKEN = values.token ?? process.env.OTERO_ADMIN_TOKEN ?? '';
+const VERBOSE = values.verbose;
+const MAX_DIFF_SHOWN = Number(values['max-diff'] ?? 40);
 
 /** 解析 .golden 文件为 { meta, body } */
 function parseGolden(text) {
@@ -120,13 +110,13 @@ async function main() {
     }
 
     // 3) body 归一化后必须一致。超大响应只比 hash + 头部 4KB。
-    const norm = normalize(body).replace(/\n+$/, '');
+    const norm = normalize(body);
     const large = golden.body.match(/^<large-text sha256=([0-9a-f]+) bytes=(\d+)>\n([\s\S]*)$/);
     const binary = golden.body.match(/^<binary sha256=([0-9a-f]+) bytes=(\d+)>$/);
 
     if (large) {
       const [, wantSha, , prefix] = large;
-      const gotSha = crypto.createHash('sha256').update(norm).digest('hex');
+      const gotSha = digest(norm);
       if (gotSha !== wantSha) {
         problems.push(`大响应 hash 不符（${gotSha.slice(0, 12)} != ${wantSha.slice(0, 12)}）`);
       }
@@ -139,7 +129,7 @@ async function main() {
     }
 
     if (binary) {
-      const gotSha = crypto.createHash('sha256').update(norm).digest('hex');
+      const gotSha = digest(body);
       if (gotSha !== binary[1]) problems.push('二进制 hash 不符');
       if (String(Buffer.byteLength(body)) !== binary[2]) problems.push('二进制长度不符');
       if (problems.length) failures.push({ file, path: meta.path, reason: problems.join('; ') });
@@ -147,8 +137,9 @@ async function main() {
       continue;
     }
 
-    if (norm !== golden.body) {
-      const d = showDiff(golden.body, norm);
+    const text = norm.replace(/\n+$/, '');
+    if (text !== golden.body) {
+      const d = showDiff(golden.body, text);
       problems.push(
         d
           ? `body 差异 @行${d.line}\n      期望: ${d.expected}\n      实际: ${d.actual}`

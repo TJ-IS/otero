@@ -1,17 +1,16 @@
 #!/usr/bin/env node
 // Verify the wallet login flow and failure responses against the test service.
+import { parseArgs } from 'node:util';
 import { privateKeyToAccount } from 'viem/accounts';
 
-const args = process.argv.slice(2);
-function arg(name, fallback) {
-  const i = args.indexOf(`--${name}`);
-  return i >= 0 && args[i + 1] ? args[i + 1] : fallback;
-}
-function flag(name) {
-  return args.includes(`--${name}`);
-}
+const { values } = parseArgs({
+  options: {
+    base: { type: 'string' },
+    verbose: { type: 'boolean' },
+  },
+});
 
-// Anvil key #0. Deterministic so both implementations face the same signer.
+// Anvil key #0 matches the CI wallet fixture.
 const TEST_KEY = '0xac0974bec39a17e36ba4a6b4d238ff944bacb478cbed5efcae784d7bf4f2ff80';
 
 const results = [];
@@ -157,7 +156,7 @@ async function negativeCases(base, validToken) {
 }
 
 async function main() {
-  const base = arg('base', 'http://127.0.0.1:8090');
+  const base = values.base || 'http://127.0.0.1:8090';
   const flow = await loginFlow(base);
   check('login flow', flow.ok, flow.detail);
   if (flow.ok) {
@@ -168,7 +167,7 @@ async function main() {
   const pass = results.filter((r) => r.ok).length;
   console.log('');
   console.log(`鉴权契约：${pass}/${results.length} 通过`);
-  if (!flag('verbose')) {
+  if (!values.verbose) {
     for (const r of results.filter((r) => !r.ok)) {
       console.log(`  ✗ ${r.name}${r.detail ? ': ' + r.detail : ''}`);
     }

@@ -1,20 +1,23 @@
 #!/usr/bin/env node
 // See docs/testing.md for the fixed dataset and snapshot procedure.
+import { parseArgs } from 'node:util';
 import fs from 'node:fs';
 import path from 'node:path';
-import crypto from 'node:crypto';
+import { digest, normalize } from './snapshot.mjs';
 
-const args = process.argv.slice(2);
-function arg(name, fallback) {
-  const i = args.indexOf(`--${name}`);
-  return i >= 0 && args[i + 1] ? args[i + 1] : fallback;
-}
+const { values } = parseArgs({
+  options: {
+    base: { type: 'string' },
+    token: { type: 'string' },
+    out: { type: 'string' },
+  },
+});
 
-const BASE = arg('base', 'http://127.0.0.1:3100').replace(/\/$/, '');
-const OUT = path.resolve(arg('out', 'contract/golden'));
+const BASE = (values.base || 'http://127.0.0.1:3100').replace(/\/$/, '');
+const OUT = path.resolve(values.out || 'contract/golden');
 // Optional admin Bearer token: internal endpoints and editor-only fields (the
 // 待归档 bucket) only appear when authenticated.
-const TOKEN = arg('token', process.env.OTERO_ADMIN_TOKEN || '');
+const TOKEN = values.token ?? process.env.OTERO_ADMIN_TOKEN ?? '';
 
 /**
  * 参数矩阵。每一项必须覆盖：
@@ -141,28 +144,6 @@ const CASES = [
   { id: 'error-method-not-allowed', path: '/api/open/v1/articles', method: 'POST' },
 ];
 
-/** 归一化会随时间变化的字段，避免无意义 diff。 */
-// SKILL.md embeds the request origin in its examples; normalise it so a Go
-// server on a different port can be compared literally.
-const ORIGIN_RE = /\bhttp:\/\/127\.0\.0\.1:\d+/g;
-
-function normalize(text) {
-  let out = text;
-  out = out.replace(ORIGIN_RE, '<ORIGIN>');
-  // ISO 时间戳 → 占位符
-  out = out.replace(/\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?Z?/g, '<TIMESTAMP>');
-  out = out.replace(/\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}/g, '<TIMESTAMP>');
-  // sitemap lastmod
-  out = out.replace(/<lastmod>[^<]*<\/lastmod>/g, '<lastmod><TIMESTAMP></lastmod>');
-  // 生成的 ETag / 缓存标识
-  out = out.replace(/"(etag|buildId|generatedAt)"\s*:\s*"[^"]*"/g, '"$1":"<VOLATILE>"');
-  return out;
-}
-
-function slug(c) {
-  return `${c.id}`;
-}
-
 async function main() {
   fs.mkdirSync(OUT, { recursive: true });
   const index = [];
@@ -190,7 +171,7 @@ async function main() {
     // 体积可达 21 MB，因此按 hash + 头部抽样比对，不存全量。
     const isText =
       /json|text|xml|javascript|bibtex|research-info/.test(contentType) || c.path.includes('.md');
-    const norm = isText ? normalize(body, contentType) : body;
+    const norm = isText ? normalize(body) : body;
 
     const record = {
       id: c.id,
@@ -198,11 +179,11 @@ async function main() {
       path: c.path,
       status: res.status,
       contentType,
-      bodySha256: crypto.createHash('sha256').update(norm).digest('hex'),
+      bodySha256: digest(norm),
       bodyBytes: Buffer.byteLength(body),
     };
 
-    const file = path.join(OUT, `${slug(c)}.golden`);
+    const file = path.join(OUT, `${c.id}.golden`);
     const BIG = 1024 * 1024;
     let bodyBlock;
     if (isText && Buffer.byteLength(body) > BIG) {
