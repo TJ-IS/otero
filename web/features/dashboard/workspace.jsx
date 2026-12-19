@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ChevronRight, ListFilter, List } from 'lucide-react';
 import { useSearchParams } from '@/lib/router';
@@ -16,6 +16,22 @@ import {
   GlassPopoverTitle,
 } from '@/components/liquid-glass/glass-popover';
 import { StatsRefresh } from './stats';
+
+const YearPlot = lazy(() => import('./YearChart').then((m) => ({ default: m.YearChart })));
+
+export function YearChart(props) {
+  return (
+    <Suspense
+      fallback={
+        <div className="year-chart">
+          <Progress />
+        </div>
+      }
+    >
+      <YearPlot {...props} />
+    </Suspense>
+  );
+}
 
 // An empty repeated parameter is an explicit empty selection. Omission restores defaults.
 function withSelection(params, changes) {

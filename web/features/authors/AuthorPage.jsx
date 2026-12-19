@@ -5,6 +5,8 @@ import { memo } from 'react';
 import { useParams, Link, useSearchParams } from '@/lib/router';
 import { useTranslation } from 'react-i18next';
 import { ArrowLeft, FileText, UserRound } from 'lucide-react';
+import { useAuth } from '@/contexts/AuthContext';
+import { useScope } from '@/components/scope-provider';
 import { useBrowseReturn } from '@/components/browse-history';
 import { api } from '@/api/client';
 import { useAsync } from '@/hooks/useAsync';
@@ -13,18 +15,31 @@ import { personJsonLd } from '@/lib/seo';
 import { ArticleRow } from '@/features/library/ArticleRow';
 import { PageHeader } from '@/components/PageHeader';
 
-export const AuthorPage = memo(function AuthorPage() {
+export function authorPageNumber(params) {
+  return Math.min(2147483647, Math.max(1, Number.parseInt(params.get('page'), 10) || 1));
+}
+
+export const AuthorPage = memo(function AuthorPage({ initialAuthor, initialScope }) {
+  const { ready, canEdit } = useAuth();
+  const { scope } = useScope();
   const { id } = useParams();
   useBrowseReturn();
   const { t } = useTranslation(['item', 'common']);
 
   const [params, setParams] = useSearchParams();
-  const page = Math.max(1, Number.parseInt(params.get('page'), 10) || 1);
+  const page = authorPageNumber(params);
+  const reuse =
+    !canEdit &&
+    initialScope === scope.code &&
+    initialAuthor?.id === Number(id) &&
+    initialAuthor.page === page &&
+    initialAuthor.pageSize === 50;
   const graphParams = new URLSearchParams(params);
   graphParams.delete('page');
   const { data, error, loading, refresh } = useAsync(
     (signal) => api.getAuthor(id, { signal, page }),
     [id, page],
+    { initialData: reuse ? initialAuthor : null, enabled: ready },
   );
 
   usePageMeta({
@@ -45,7 +60,7 @@ export const AuthorPage = memo(function AuthorPage() {
 
   return (
     <div className="page author-page">
-      {loading && <Progress />}
+      {(loading || (!ready && !data)) && <Progress />}
 
       {error && (
         <ErrorState

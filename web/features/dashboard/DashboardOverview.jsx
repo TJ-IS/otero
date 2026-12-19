@@ -15,8 +15,14 @@ import { api } from '@/api/client';
 import { CoverageBar, DataGrid, Metric, EmptyState } from '@/components/glass/data';
 import { GlassTabs } from '@/components/liquid-glass/glass-tabs';
 import { useOverview, useTimeline } from './stats';
-import { AnalysisHeader, Disclosure, QueryStatus, percent, useAnalysisParams } from './workspace';
-import { YearChart } from './YearChart';
+import {
+  AnalysisHeader,
+  Disclosure,
+  QueryStatus,
+  percent,
+  useAnalysisParams,
+  YearChart,
+} from './workspace';
 
 function Distribution({ rows }) {
   const { t, i18n } = useTranslation('dashboard');
@@ -77,6 +83,7 @@ function OverviewTrend({ timeline }) {
         />
       </header>
       <QueryStatus query={timeline} />
+      {timeline.loading && !timeline.data && <div className="year-chart" aria-hidden="true" />}
       {timeline.data && (
         <>
           <YearChart years={years} onSelect={(year) => navigate(target(year))} />
@@ -172,10 +179,10 @@ function Resources({ overview }) {
   );
 }
 
-export function DashboardOverview({ initialSummary }) {
+export function DashboardOverview({ initialSummary, initialTimeline }) {
   const { t, i18n } = useTranslation('dashboard');
   const summary = useOverview(initialSummary);
-  const timeline = useTimeline();
+  const timeline = useTimeline(initialTimeline);
   const root = useAsync((signal) => api.getMerkleRoot({ signal }), []);
   const overview = summary.data;
   return (

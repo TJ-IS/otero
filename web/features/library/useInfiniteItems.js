@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useBrowseHistory } from '@/components/browse-history';
 import { useAuth } from '@/contexts/AuthContext';
-import { api, clearBrowseCache } from '@/api/client';
+import { usePreload } from '@/hooks/usePreload';
+import { api, clearBrowseCache, itemListPath } from '@/api/client';
 
 /**
  * Infinite-scroll pagination over GET /api/items.
@@ -40,6 +41,11 @@ export function useInfiniteItems({
     yearFrom,
     yearTo,
   } = filter;
+  usePreload(
+    import.meta.env.SSR && enabled
+      ? itemListPath({ ...filter, pageSize, libraryRows, sortField, sortDir })
+      : null,
+  );
   const signature = JSON.stringify([
     address,
     canEdit,

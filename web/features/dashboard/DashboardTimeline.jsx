@@ -16,8 +16,8 @@ import {
   percent,
   useAnalysisParams,
   useValidSelection,
+  YearChart,
 } from './workspace';
-import { YearChart } from './YearChart';
 
 function YearFilters({ from, to, years, apply }) {
   const { t } = useTranslation(['dashboard', 'common']);
@@ -197,9 +197,9 @@ function YearBrowser({ data }) {
   );
 }
 
-export function DashboardTimeline() {
+export function DashboardTimeline({ initialTimeline }) {
   const { t } = useTranslation('dashboard');
-  const stats = useTimeline();
+  const stats = useTimeline(initialTimeline);
   return (
     <>
       <AnalysisHeader title={t('nav.timeline')} queries={[stats]} />

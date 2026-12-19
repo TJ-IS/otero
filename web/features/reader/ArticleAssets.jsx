@@ -1,6 +1,7 @@
 import { InlineAction } from '@/components/glass/toolbar';
 import { DataPanel } from '@/components/glass/data';
-import { ArticleImage } from './ArticleImage';
+import { useScope } from '@/components/scope-provider';
+import { ArticleImage, articleImageUrl } from './ArticleImage';
 import { GlassTabs } from '@/components/liquid-glass/glass-tabs';
 import { useEffect, useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -9,12 +10,14 @@ import DOMPurify from 'dompurify';
 
 function AssetCard({ imgUrl, caption, pageIdx, onPreview, children }) {
   const { t } = useTranslation('item');
+  const { scope } = useScope();
+  const src = articleImageUrl(imgUrl, scope.code);
   return (
     <DataPanel className="asset-card rounded-2xl">
       <figure>
-        {imgUrl ? (
-          <InlineAction className="asset-preview" onClick={() => onPreview?.(imgUrl, caption)}>
-            <ArticleImage src={imgUrl} alt={caption} />
+        {src ? (
+          <InlineAction className="asset-preview" onClick={() => onPreview?.(src, caption)}>
+            <ArticleImage src={src} alt={caption} />
           </InlineAction>
         ) : null}
         {children}

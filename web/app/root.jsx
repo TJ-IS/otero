@@ -21,7 +21,7 @@ import {
   stripLocale,
 } from '@/lib/locales';
 import { rootMetaTags } from '@/lib/page-metadata';
-import { preferredScope, serverCatalog } from '@/lib/server-scope';
+import { allowPrivateShell, preferredScope, serverCatalog } from '@/lib/server-scope';
 import favicon from './favicon.ico?url';
 import './glass.css';
 
@@ -40,13 +40,15 @@ export async function loader({ request }) {
   }
   const locale = requestLocale(request);
   const section = stripLocale(url.pathname).split('/')[1] || '';
+  const initialScope = preferredScope(request);
   const [catalog, messages] = await Promise.all([serverCatalog(), dictionary(locale, section)]);
   return data(
     {
       locale,
       catalog,
       messages,
-      initialScope: preferredScope(request),
+      initialScope,
+      privateShell: allowPrivateShell(request, initialScope),
     },
     {
       headers: {

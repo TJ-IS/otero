@@ -1,6 +1,5 @@
 import { memo, useDeferredValue } from 'react';
 import { useTranslation } from 'react-i18next';
-import { useAsync } from '@/hooks/useAsync';
 import { Action } from '@/components/glass/actions';
 import { Progress } from '@/components/glass/data';
 
@@ -33,19 +32,15 @@ const PlainText = memo(function PlainText({ text }) {
 
 export function ArticleBody({ fulltext, contentRef, references, onCiteJump }) {
   const { t } = useTranslation(['item', 'common']);
-  const { data, format, loading, error, refresh } = fulltext;
-  // Resolve the module before mounting the parser. A Suspense retry during
-  // figure loading can otherwise parse the same long article twice.
-  const renderer = useAsync(
-    () => import('./FulltextMarkdown').then((module) => module.FulltextMarkdown),
-    [],
-    { enabled: format === 'markdown' },
-  );
-  // Let React yield between parsing the document and mounting its nodes.
-  const FulltextMarkdown = useDeferredValue(renderer.data);
-  if (format === 'markdown' && FulltextMarkdown) {
+  const { data, format, loading, error, refresh, renderer } = fulltext;
+  // Resolve the parser before mounting the article so a late import cannot
+  // cause a second parse. Keep rendering long documents interruptible.
+  const modules = useDeferredValue(renderer.data);
+  if (format === 'markdown' && modules && modules === renderer.data) {
+    const { FulltextMarkdown, MathMarkdown } = modules;
     return (
       <FulltextMarkdown
+        MathMarkdown={MathMarkdown}
         contentRef={contentRef}
         markdown={data.markdown}
         imagesBaseUrl={data.imagesBaseUrl}
@@ -57,7 +52,7 @@ export function ArticleBody({ fulltext, contentRef, references, onCiteJump }) {
   }
   if (format === 'plainText') return <PlainText text={data.plainText} />;
   if ((format === 'markdown' && !renderer.error) || (loading && !data)) {
-    return <Progress label={t('fulltext.loadingMd')} />;
+    return <Progress label={t(fulltext.withMath ? 'page.loadingMath' : 'fulltext.loadingMd')} />;
   }
   if (error || renderer.error) {
     return (

@@ -26,14 +26,19 @@ export const ItemDetail = memo(function ItemDetail({
   } = useAsync(
     (signal) => api.getItem(itemKey, { signal, scope, reuse: !canEdit }),
     [itemKey, scope, canEdit],
-    { enabled: ready },
+    {
+      enabled: ready,
+      // Search results have full metadata. Library rows only contain display fields.
+      initialData:
+        !canEdit && previewItem?.key === itemKey && previewItem.itemType ? previewItem : null,
+    },
   );
   const { data: attachments } = useAsync(
     (signal) => api.getItemAttachments(itemKey, { signal, scope }),
     [itemKey, scope],
     { enabled: isAuthenticated },
   );
-  const fulltext = useFulltext(itemKey, scope);
+  const fulltext = useFulltext(itemKey, scope, (item || previewItem)?.resources?.fullText);
 
   const pdfs = (attachments || []).filter(isPdfAttachment);
   const [exportFormat, openExport] = useState(null);

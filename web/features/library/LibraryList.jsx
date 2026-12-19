@@ -21,7 +21,7 @@ export const LibraryList = memo(function LibraryList({
       filter,
       sortField: 'dateModified',
       sortDir: 'desc',
-      pageSize: 100,
+      pageSize: 50,
       libraryRows: true,
       version,
       restore,

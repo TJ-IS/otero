@@ -2,20 +2,13 @@ import { lazy, Suspense } from 'react';
 import { EmptyState, Progress } from '@/components/glass/data';
 import { ChartSpline } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
+import { useStats } from './stats';
+import { DashboardOverview } from './DashboardOverview';
+import { DashboardTimeline } from './DashboardTimeline';
 
-const DashboardOverview = lazy(() =>
-  import('@/features/dashboard/DashboardOverview').then((m) => ({
-    default: m.DashboardOverview,
-  })),
-);
 const DashboardJournals = lazy(() =>
   import('@/features/dashboard/DashboardJournals').then((m) => ({
     default: m.DashboardJournals,
-  })),
-);
-const DashboardTimeline = lazy(() =>
-  import('@/features/dashboard/DashboardTimeline').then((m) => ({
-    default: m.DashboardTimeline,
   })),
 );
 const DashboardAuthorStats = lazy(() =>
@@ -31,21 +24,38 @@ const MerkleTreeView = lazy(() =>
 );
 const DASHBOARD_ROUTES = {
   '': DashboardOverview,
-  journals: DashboardJournals,
   timeline: DashboardTimeline,
   authors: AuthorGraph,
-  'authors/stats': DashboardAuthorStats,
   merkle: MerkleTreeView,
 };
 
-export function DashboardPage({ path = [], initialSummary }) {
+// Commit the data hook while the chart bundle is still loading.
+function StatisticsPage({ endpoint, View }) {
+  const stats = useStats(endpoint);
+  return (
+    <Suspense fallback={<Progress />}>
+      <View stats={stats} />
+    </Suspense>
+  );
+}
+
+export function DashboardPage({ path = [], initialSummary, initialTimeline }) {
   const { t } = useTranslation('common');
   const route = path.join('/');
+  if (route === 'journals')
+    return <StatisticsPage endpoint="/api/stats/journals" View={DashboardJournals} />;
+  if (route === 'authors/stats')
+    return (
+      <StatisticsPage
+        endpoint="/api/authors/analytics?topN=25&coreN=5"
+        View={DashboardAuthorStats}
+      />
+    );
   const Component = DASHBOARD_ROUTES[route];
   if (Component)
     return (
       <Suspense fallback={<Progress />}>
-        <Component initialSummary={initialSummary} />
+        <Component initialSummary={initialSummary} initialTimeline={initialTimeline} />
       </Suspense>
     );
 

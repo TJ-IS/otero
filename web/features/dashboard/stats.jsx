@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { RefreshCw } from 'lucide-react';
 import { Action } from '@/components/glass/buttons';
+import { usePreload } from '@/hooks/usePreload';
 import { useAsync } from '@/hooks/useAsync';
 import { useAuth } from '@/contexts/AuthContext';
 import { useScope } from '@/components/scope-provider';
@@ -13,13 +14,8 @@ const freshness = 5 * 60 * 1000;
 export function useStats(path, initial) {
   const { ready, canEdit } = useAuth();
   const { scope } = useScope();
-  const seed =
-    !canEdit &&
-    scope.code === initial?.scope &&
-    initial.value?.resourceCounts &&
-    initial.value?.itemTypes
-      ? initial
-      : null;
+  const seed = !canEdit && scope.code === initial?.scope ? initial : null;
+  usePreload(seed ? null : path);
   const force = useRef(false);
   const { data, loading, error, refresh } = useAsync(
     (signal) => {
@@ -60,14 +56,17 @@ export function useOverview(initial) {
   const { canEdit } = useAuth();
   return useStats(
     canEdit ? '/api/stats/overview' : openURL('/stats/overview', { scope: scope.code }),
-    initial,
+    initial?.value?.resourceCounts && initial.value.itemTypes ? initial : null,
   );
 }
 
-export function useTimeline() {
+export function useTimeline(initial) {
   const { scope } = useScope();
   const { canEdit } = useAuth();
-  return useStats(canEdit ? '/api/stats/years' : openURL('/stats/timeline', { scope: scope.code }));
+  return useStats(
+    canEdit ? '/api/stats/years' : openURL('/stats/timeline', { scope: scope.code }),
+    Array.isArray(initial?.value?.years) ? initial : null,
+  );
 }
 
 export function StatsRefresh({ queries, compact = false }) {

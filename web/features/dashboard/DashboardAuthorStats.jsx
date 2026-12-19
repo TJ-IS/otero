@@ -4,11 +4,9 @@ import { Link, useSearchParams } from '@/lib/router';
 import { Action } from '@/components/glass/actions';
 import { AnalysisHeader, QueryStatus } from './workspace';
 import { AuthorAnalyticsPanel } from './AuthorAnalyticsPanel';
-import { useStats } from './stats';
 
-export function DashboardAuthorStats() {
+export function DashboardAuthorStats({ stats: query }) {
   const { t } = useTranslation('dashboard');
-  const query = useStats('/api/authors/analytics?topN=25&coreN=5');
   const [params] = useSearchParams();
   const graph = new URLSearchParams(params);
   for (const field of ['view', 'journal', 'author', 'graphJournal']) graph.delete(field);

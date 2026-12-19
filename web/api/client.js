@@ -26,8 +26,8 @@ export function setRequestScope(code, key) {
   controller = new AbortController();
 }
 
-function scopedRequest(path, scope) {
-  const url = new URL(path, location.origin);
+export function scopedRequest(path, scope) {
+  const url = new URL(path, 'https://otero.local');
   url.searchParams.set('scope', scope);
   return url.pathname + url.search;
 }
@@ -61,6 +61,8 @@ async function req(path, opts = {}) {
     const timeout = AbortSignal.timeout(timeoutMs);
     request.signal = request.signal ? AbortSignal.any([request.signal, timeout]) : timeout;
   }
+  // An authenticated request must never consume an anonymous CORS preload.
+  if (authToken) request.mode = 'same-origin';
   const res = await fetch(path, { ...request, headers });
   if (captureTime) captureTime(res.headers.get('X-Stats-Generated-At'));
   if (!res.ok) {
@@ -104,6 +106,49 @@ async function readForBrowsing(path, options) {
   return value;
 }
 
+export function itemListPath({
+  type,
+  journal,
+  collection,
+  search,
+  year,
+  yearFrom,
+  yearTo,
+  hasPdf,
+  hasFullText,
+  yearStatus,
+  topLevel = true,
+  includeDeleted = false,
+  page = 1,
+  pageSize = 100,
+  sortField = 'dateModified',
+  sortDir = 'desc',
+  libraryRows = false,
+} = {}) {
+  const qs = new URLSearchParams({ resources: '1' });
+  if (libraryRows) qs.set('view', 'library');
+  for (const [field, value] of Object.entries({ hasPdf, hasFullText, yearStatus }))
+    if (value != null && value !== '') qs.set(field, String(value));
+  if (type) qs.set('type', type);
+  if (journal) qs.set('journal', journal);
+  if (collection) qs.set('collection', collection);
+  if (search) qs.set('search', search);
+  if (year != null && year !== '') qs.set('year', String(year));
+  if (yearFrom != null && yearFrom !== '') qs.set('yearFrom', String(yearFrom));
+  if (yearTo != null && yearTo !== '') qs.set('yearTo', String(yearTo));
+  qs.set('topLevel', String(topLevel));
+  if (includeDeleted) qs.set('includeDeleted', 'true');
+  qs.set('page', String(page));
+  qs.set('pageSize', String(pageSize));
+  qs.set('sortField', sortField);
+  qs.set('sortDir', sortDir);
+  return '/api/items?' + qs.toString();
+}
+
+export function fulltextPath(key) {
+  return '/api/items/' + encodeURIComponent(key) + '/fulltext?compact=1';
+}
+
 export const api = {
   // Auth
   async getMe(options) {
@@ -120,46 +165,9 @@ export const api = {
   },
 
   // Items
-  listItems({
-    type,
-    journal,
-    collection,
-    search,
-    year,
-    yearFrom,
-    yearTo,
-    hasPdf,
-    hasFullText,
-    yearStatus,
-    topLevel = true,
-    includeDeleted = false,
-    page = 1,
-    pageSize = 100,
-    sortField = 'dateModified',
-    sortDir = 'desc',
-    libraryRows = false,
-    reuse = false,
-    signal,
-  } = {}) {
-    const qs = new URLSearchParams({ resources: '1' });
-    if (libraryRows) qs.set('view', 'library');
-    for (const [field, value] of Object.entries({ hasPdf, hasFullText, yearStatus }))
-      if (value != null && value !== '') qs.set(field, String(value));
-    if (type) qs.set('type', type);
-    if (journal) qs.set('journal', journal);
-    if (collection) qs.set('collection', collection);
-    if (search) qs.set('search', search);
-    if (year != null && year !== '') qs.set('year', String(year));
-    if (yearFrom != null && yearFrom !== '') qs.set('yearFrom', String(yearFrom));
-    if (yearTo != null && yearTo !== '') qs.set('yearTo', String(yearTo));
-    qs.set('topLevel', String(topLevel));
-    if (includeDeleted) qs.set('includeDeleted', 'true');
-    qs.set('page', String(page));
-    qs.set('pageSize', String(pageSize));
-    qs.set('sortField', sortField);
-    qs.set('sortDir', sortDir);
-    const read = reuse && page === 1 ? readForBrowsing : req;
-    return read(`/api/items?${qs.toString()}`, { signal });
+  listItems({ reuse = false, signal, ...options } = {}) {
+    const read = reuse && (options.page ?? 1) === 1 ? readForBrowsing : req;
+    return read(itemListPath(options), { signal });
   },
   fetchItemExport(key, format = 'bibtex', options) {
     return req(`/api/items/${key}/export?format=${format}`, options);
@@ -239,7 +247,7 @@ export const api = {
   // Full text
   getFulltext(key, { reuse = false, ...options } = {}) {
     const read = reuse ? readForBrowsing : req;
-    return read(`/api/items/${key}/fulltext?compact=1`, options);
+    return read(fulltextPath(key), options);
   },
   getFulltextStructure(key, options) {
     return req(`/api/items/${key}/fulltext/structure`, options);

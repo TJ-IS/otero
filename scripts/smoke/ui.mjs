@@ -438,6 +438,13 @@ async function runChecks(cdp, session) {
     } while (Date.now() < deadline);
     throw new Error(`Timed out waiting for ${label}`);
   }
+  function requestCount(pathname) {
+    return inspect(
+      "performance.getEntriesByType('resource').filter(r => new URL(r.name).pathname === " +
+        JSON.stringify(pathname) +
+        ').length',
+    );
+  }
   function element(selector) {
     return `document.querySelector(${JSON.stringify(selector)})`;
   }
@@ -650,6 +657,13 @@ async function runChecks(cdp, session) {
     await gone('.missing-pdf-dialog');
 
     await visit('/en/dashboard/timeline?scope=ais', '.timeline-metrics');
+    // Server-rendered metrics can appear before the year buttons hydrate.
+    await waitFor('.stats-refresh time');
+    assert.equal(
+      await requestCount('/api/open/v1/stats/timeline'),
+      0,
+      'reuse the timeline received with the document',
+    );
     if (await inspect(`Boolean(${element('.year-row')})`)) {
       await click('.analysis-row .record-title');
       await waitFor('.analysis-line a[href*="year="]');
@@ -751,6 +765,17 @@ async function runChecks(cdp, session) {
       `location.pathname==='/en/library' && new URLSearchParams(location.search).get('journal')==='MIS Quarterly'`,
       'open journal in the library',
     );
+    if (creator?.id) {
+      await visit('/en/authors/' + creator.id, '.author-profile h1');
+      await waitFor('.record-title');
+      await waitFor('.preferences .wallet[data-glass-host]');
+      assert.equal(
+        await requestCount('/api/authors/' + creator.id),
+        0,
+        'reuse the public author page',
+      );
+      await check('anonymous-author');
+    }
     await visit('/en/admin', '.permission-state');
     await check('anonymous-admin');
     const body = '.article-preview-body .fulltext-prose';
@@ -766,6 +791,7 @@ async function runChecks(cdp, session) {
       !(await inspect(element('.article-preview-footer :is(.edit-record, .pdf-action, .primary)'))),
       'anonymous view should open directly without editor, PDF, or read prompt',
     );
+    assert.equal(await requestCount('/api/items'), 1, 'reuse the initial list request');
     await check('anonymous-library');
     const firstText = `/api/items/${records[0].key}/fulltext`;
     const formatted = data.get(firstText);

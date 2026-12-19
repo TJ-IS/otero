@@ -1,9 +1,7 @@
 import { InlineAction } from '@/components/glass/toolbar';
-import { Progress } from '@/components/glass/data';
-import { ArticleImage, ImageLightbox } from './ArticleImage';
-import { createContext, lazy, memo, Suspense, useContext, useMemo, useState } from 'react';
+import { ArticleImage, ImageLightbox, articleImageUrl } from './ArticleImage';
+import { createContext, memo, useContext, useMemo, useState } from 'react';
 import { useScope } from '@/components/scope-provider';
-import { useTranslation } from 'react-i18next';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import rehypeRaw from 'rehype-raw';
@@ -15,13 +13,6 @@ import {
   tokenizeCitations,
 } from '@/features/reader/citations';
 import { CitationRef } from './CitationRef';
-
-// KaTeX CSS — imported once for this view. Vite bundles it.
-import 'katex/dist/katex.min.css';
-
-const MathMarkdown = lazy(() =>
-  import('./MathMarkdown').then((module) => ({ default: module.MathMarkdown })),
-);
 
 const CitationContext = createContext(null);
 
@@ -42,10 +33,6 @@ function CitationText({ children }) {
   });
 }
 
-function containsMath(markdown) {
-  return /\$\$|\$[^$\n]+\$|\\\(|\\\[/.test(markdown);
-}
-
 function MarkdownHeading({ node, children, ...props }) {
   const Heading = node.tagName;
   return (
@@ -57,9 +44,14 @@ function MarkdownHeading({ node, children, ...props }) {
 
 // A late reference index, a new ref callback or opening the lightbox must
 // not send the entire article back through remark, rehype and KaTeX.
-const MarkdownContent = memo(function MarkdownContent({ markdown, components, withCitations }) {
+const MarkdownContent = memo(function MarkdownContent({
+  markdown,
+  components,
+  withCitations,
+  MathMarkdown,
+}) {
   const plugins = withCitations ? [rehypeCitations] : [];
-  if (containsMath(markdown)) {
+  if (MathMarkdown) {
     return (
       <MathMarkdown markdown={markdown} components={components} extraRehypePlugins={plugins} />
     );
@@ -77,6 +69,7 @@ const MarkdownContent = memo(function MarkdownContent({ markdown, components, wi
 
 export const FulltextMarkdown = memo(function FulltextMarkdown({
   markdown,
+  MathMarkdown,
   imagesBaseUrl,
   resourceScope,
   className = '',
@@ -84,7 +77,6 @@ export const FulltextMarkdown = memo(function FulltextMarkdown({
   onCiteJump,
   contentRef,
 }) {
-  const { t } = useTranslation('item');
   const { scope } = useScope();
   const [lightbox, setLightbox] = useState({ open: false, src: '', alt: '' });
 
@@ -121,12 +113,7 @@ export const FulltextMarkdown = memo(function FulltextMarkdown({
           src?.startsWith('http') || src?.startsWith('/')
             ? src
             : `${imagesBaseUrl || ''}/${String(src).replace(/^\.\//, '')}`;
-        let fullSrc = source;
-        if (source?.startsWith('/api/attachments/')) {
-          const url = new URL(source, 'https://otero.local');
-          url.searchParams.set('scope', resourceScope || scope.code);
-          fullSrc = url.pathname + url.search + url.hash;
-        }
+        const fullSrc = articleImageUrl(source, resourceScope || scope.code);
         return (
           <span className="markdown-image">
             <InlineAction
@@ -156,20 +143,19 @@ export const FulltextMarkdown = memo(function FulltextMarkdown({
 
   return (
     <>
-      <Suspense fallback={<Progress label={t('page.loadingMath')} />}>
-        <article
-          ref={contentRef}
-          className={`fulltext-prose min-w-0 max-w-full overflow-x-hidden ${className}`.trim()}
-        >
-          <CitationContext.Provider value={citations}>
-            <MarkdownContent
-              markdown={safeMarkdown}
-              components={mdComponents}
-              withCitations={references != null}
-            />
-          </CitationContext.Provider>
-        </article>
-      </Suspense>
+      <article
+        ref={contentRef}
+        className={`fulltext-prose min-w-0 max-w-full overflow-x-hidden ${className}`.trim()}
+      >
+        <CitationContext.Provider value={citations}>
+          <MarkdownContent
+            MathMarkdown={MathMarkdown}
+            markdown={safeMarkdown}
+            components={mdComponents}
+            withCitations={references != null}
+          />
+        </CitationContext.Provider>
+      </article>
       <ImageLightbox
         src={lightbox.src}
         alt={lightbox.alt}

@@ -22,7 +22,7 @@ export const ArticleRow = memo(function ArticleRow({
   const cancelPrefetch = () => clearTimeout(intent.current);
   useEffect(() => () => clearTimeout(intent.current), [item.key, selected, canEdit, ready]);
   function prefetch() {
-    if (!ready || selected || canEdit || navigator.connection?.saveData) return;
+    if (!ready || selected || canEdit || item.itemType || navigator.connection?.saveData) return;
     cancelPrefetch();
     intent.current = setTimeout(() => api.prefetchItem(item.key), 150);
   }

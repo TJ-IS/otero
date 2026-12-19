@@ -34,18 +34,21 @@ export function shouldRevalidate({ currentUrl, nextUrl, defaultShouldRevalidate 
 export async function loader({ request, params }) {
   const route = routePath(params);
   if (!DASHBOARD_ROUTES.has(route)) throw new Response('Not Found', { status: 404 });
-  if (route) return { path: route.split('/'), initialSummary: null };
+  const path = route ? route.split('/') : [];
+  if (route && route !== 'timeline') return { path };
 
-  const catalog = await serverCatalog();
-  const scope = requestScope(request, catalog);
-  const summary =
-    scope === 'maintenance'
-      ? null
-      : await getOpen('/stats/overview', { scope }, { withTimestamp: true }).catch(() => null);
-  return {
-    path: [],
-    initialSummary: summary && { ...summary, scope },
-  };
+  const scope = requestScope(request, await serverCatalog());
+  if (scope === 'maintenance') return { path };
+
+  async function snapshot(endpoint) {
+    const result = await getOpen(endpoint, { scope }, { withTimestamp: true }).catch(() => null);
+    return result && { ...result, scope };
+  }
+  const [initialSummary, initialTimeline] = await Promise.all([
+    route ? null : snapshot('/stats/overview'),
+    snapshot('/stats/timeline'),
+  ]);
+  return { path, initialSummary, initialTimeline };
 }
 
 export function meta({ params }) {
@@ -60,7 +63,7 @@ export function meta({ params }) {
 }
 
 export default function DashboardRoute({ loaderData }) {
-  return <DashboardPage path={loaderData.path} initialSummary={loaderData.initialSummary} />;
+  return <DashboardPage {...loaderData} />;
 }
 
 export const ErrorBoundary = RouteError;

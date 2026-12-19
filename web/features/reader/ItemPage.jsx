@@ -92,7 +92,7 @@ export const ItemPage = memo(function ItemPage({ initialItem, initialScope }) {
     [key],
     { enabled: isAuthenticated },
   );
-  const fulltext = useFulltext(key, scope.code);
+  const fulltext = useFulltext(key, scope.code, item?.resources?.fullText);
   const hasStructure = fulltext.data?.state === 'done';
   const prefetchStructure = ready && fulltext.loading && item?.resources?.fullText;
   const { data: structureData, loading: fetchingStructure } = useAsync(

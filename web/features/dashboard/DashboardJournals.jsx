@@ -20,7 +20,6 @@ import { UNFILED } from '@/lib/items';
 import { CATEGORICAL_COLORS } from '@/lib/chartColors';
 import { MissingPdfDoisModal } from './MissingPdfDoisModal';
 import { useScope } from '@/components/scope-provider';
-import { useStats } from './stats';
 import {
   AnalysisBrowser,
   AnalysisHeader,
@@ -396,10 +395,9 @@ function JournalBrowser({ journals, onShow }) {
   );
 }
 
-export function DashboardJournals() {
+export function DashboardJournals({ stats }) {
   const { t } = useTranslation('dashboard');
   const [missingJournal, setMissingJournal] = useState(null);
-  const stats = useStats('/api/stats/journals');
   return (
     <>
       <AnalysisHeader title={t('nav.journals')} queries={[stats]} />
