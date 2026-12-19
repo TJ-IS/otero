@@ -227,7 +227,7 @@ export function AppShell({ children }) {
         {preferences}
       </aside>
       <div className="workspace-body">
-        <header className="command-bar">
+        <header className="command-bar" data-dashboard={section?.key === 'workspace' || undefined}>
           {reader ? (
             <Action asChild size="sm" className="return">
               <Link
@@ -258,7 +258,9 @@ export function AppShell({ children }) {
                 <PanelLeft size={19} />
               </Action>
               <span className="current-section">
-                {section?.label || (author ? t('author') : current?.label || 'Otero')}
+                {section?.key === 'workspace'
+                  ? current.children?.find((entry) => entry.href === active)?.label || current.label
+                  : section?.label || (author ? t('author') : current?.label || 'Otero')}
               </span>
             </>
           )}

@@ -14,6 +14,7 @@
  */
 import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -219,6 +220,9 @@ async function browserFixtures(cdp, session) {
       ];
   const creator = sample?.creators?.[0];
   const journalGate = Promise.withResolvers();
+  const doi = '10.1234/ui-proof';
+  const leafHash = createHash('sha256').update(doi).digest('hex');
+  const rankedAuthor = { id: 2, name: 'Author B', paperCount: 15 };
   const data = new Map([
     ['/api/auth/me', { address: `0x${'1'.repeat(40)}`, canEdit: true, role: 'admin' }],
     ['/api/journals', { journals }],
@@ -250,8 +254,48 @@ async function browserFixtures(cdp, session) {
       { ...overview, totalCreators: overview.totalAuthors, withAttachment: overview.withPdf },
     ],
     ['/api/stats/years', years],
-    ['/api/stats/journals', { journals: journals.map((journal) => ({ ...journal, years: [] })) }],
-    ['/api/stats/doi-coverage/breakdown', { journals: [] }],
+    [
+      '/api/stats/journals',
+      {
+        journals: journals.map((journal, index) => ({
+          ...journal,
+          years: [
+            { year: 2024, count: 10 + index },
+            { year: 2025, count: 15 + index },
+          ],
+          withPdf: 10,
+          withFullText: 5,
+          itemCount: 25 + index * 2,
+        })),
+      },
+    ],
+    [
+      '/api/stats/doi-coverage/breakdown',
+      {
+        journals: [
+          {
+            name: journals[0].name,
+            target: 10,
+            collected: 9,
+            missing: 1,
+            coveragePct: 90,
+            years: [{ year: 2025, collected: 9, missing: 1 }],
+          },
+        ],
+      },
+    ],
+    ['/api/stats/doi-coverage/missing', { total: 1, dois: [doi] }],
+    [
+      '/api/authors/analytics',
+      {
+        authorTotal: 1,
+        topAuthors: [rankedAuthor],
+        journalCores: [{ journal: journals[0].name, authors: [rankedAuthor] }],
+        creatorTypes: [{ type: 'author', count: 15 }],
+        papersPerAuthor: [{ id: '10-19', count: 1 }],
+        collabSize: [{ id: '1', count: 15 }],
+      },
+    ],
     [
       '/api/stats/item-types',
       { itemTypes: [{ itemType: 'journalArticle', count: records.length }] },
@@ -261,7 +305,16 @@ async function browserFixtures(cdp, session) {
       '/api/stats/doi-coverage',
       { targetOnly: 1, intersection: 8, collectedOnly: 1, targetTotal: 9, coveragePct: 88.9 },
     ],
-    ['/api/merkle/root', { root: '1234'.repeat(16), leafCount: records.length }],
+    ['/api/merkle/root', { root: leafHash, leafCount: 1 }],
+    [
+      '/api/merkle/exists',
+      {
+        exists: true,
+        doi,
+        root: leafHash,
+        proof: { doi, leafHash, root: leafHash, siblings: [], path: [] },
+      },
+    ],
     [
       '/api/admin/status',
       {
@@ -582,7 +635,7 @@ async function runChecks(cdp, session) {
     assert.ok(
       await inspect(
         `document.querySelector('main h1') &&
-          [...document.querySelectorAll('main .page > :not(header)')].every(el => el.offsetHeight <= 1) &&
+          !document.querySelector('main .analysis-browser, main .journal-index') &&
           !document.querySelector('main .placeholder, main .progress-lines')`,
       ),
       'journal loading state should leave the content area clear',
@@ -596,6 +649,51 @@ async function runChecks(cdp, session) {
       'none',
     );
     console.log('PASS app-journals-loading');
+
+    const seriesCount = `document.querySelectorAll('.trend-series .action').length`;
+    await until(`${seriesCount} === 5`, 'five journals selected by default');
+    await click('.analysis-row [role=checkbox]');
+    await until(`${seriesCount} === 4`, 'comparison checkbox');
+    await click('.analysis-row .record-title');
+    await waitFor('.analysis-link[href*="journal="]');
+    await click('.journal-heading [role=radio]');
+    await until(`${seriesCount} === 4`, 'restore comparison');
+    assert.equal(await inspect(`new URLSearchParams(location.search).getAll('compare').length`), 4);
+    await click('.journal-index summary');
+    await waitFor('.annual-counts tbody');
+    assert.equal(await inspect(`document.querySelectorAll('.annual-counts tbody td').length`), 8);
+    await click('.journal-index summary');
+    await check('app-journal-comparison');
+    await click('.journal-disclosure');
+    await waitFor('.coverage-table [aria-expanded=true]');
+    await click('.coverage-table td:nth-child(4) button');
+    await waitFor('.missing-doi-dialog .list button');
+    await check('app-coverage-missing');
+    await press('Escape', 27);
+    await gone('.missing-doi-dialog');
+
+    await visit('/en/dashboard/timeline?scope=ais', '.timeline-metrics');
+    if (await inspect(`Boolean(${element('.year-row')})`)) {
+      await click('.analysis-row .record-title');
+      await waitFor('.analysis-line a[href*="year="]');
+      const year = await inspect(`new URLSearchParams(location.search).get('year')`);
+      await visit(`/en/dashboard/timeline?scope=ais&year=${year}`, '.analysis-row[data-selected]');
+      assert.equal(await inspect(`${element('.analysis-row[data-selected]')}.dataset.key`), year);
+      await check('app-timeline-selection');
+    }
+    await visit('/en/dashboard/authors/stats?scope=ais', '.author-row');
+    await click('.analysis-row .record-title');
+    await waitFor('.author-selection a[href*="/authors/2"]');
+    await waitFor('.author-distribution [data-selected]');
+    await check('app-author-ranking');
+    await visit('/en/dashboard/merkle', '.merkle-view .hash-link');
+    await inspect(`${element('.merkle-view input')}.focus()`);
+    await cdp.send('Input.insertText', { text: 'https://doi.org/10.1234/ui-proof' });
+    await click('.merkle-view button[type=submit]:enabled');
+    await waitFor('.proof-summary[data-verified]');
+    await click('.proof-results summary');
+    await waitFor('.proof-results details[open] .proof-step');
+    await check('app-doi-proof');
     const spotlight = '.spotlight input';
     const choices = '.spotlight [role=option]';
     const journals = data.get('/api/journals').journals;
@@ -729,6 +827,10 @@ async function runChecks(cdp, session) {
       await waitFor('.preferences[data-editor]');
       if (name === 'app-dashboard') {
         await waitFor('.stats-refresh time');
+        await click('.analysis-heading [role=radio][aria-checked=false]');
+        await until(`new URLSearchParams(location.search).get('range') === 'all'`, 'full timeline');
+        await click('.analysis-disclosure summary');
+        await waitFor('details[open] .resource-grid');
         const pairs =
           await inspect(`Array.from(document.querySelectorAll('.resource-grid a'), link => {
           const filters = new URL(link.href).searchParams;
@@ -987,8 +1089,17 @@ async function runChecks(cdp, session) {
       await inspect(`${element('#endpoint-articles .code')}.textContent.includes('scope=all')`),
     );
     await check('app-mobile-docs');
+    await visit('/en/dashboard/journals?scope=ais&compare=', '.analysis-choose');
+    await gone('.trend-series .action');
+    await click('.analysis-choose');
+    await waitFor('.analysis-picker .analysis-row');
+    await click('.analysis-picker .record-title');
+    await gone('.analysis-picker');
+    await waitFor('.analysis-link');
+    await check('app-mobile-journal-detail');
     await visit('/en/dashboard/authors', '[aria-label="Network filters"]');
     await waitFor('.graph-zoom-readout');
+    assert.match(await inspect(`${element('.graph-zoom-readout')}.textContent`), /^\d+%$/);
     assert.ok(
       await inspect(
         `getComputedStyle(${element('.graph-zoom-readout')}).color === getComputedStyle(document.body).color`,
@@ -1011,6 +1122,7 @@ async function runChecks(cdp, session) {
     await press('ArrowUp', 38);
     await press('Enter', 13);
     await waitFor('.graph-detail[aria-label="Author B"]');
+    await until(`new URLSearchParams(location.search).get('node') === '2'`, 'share selected node');
     await gone('.graph-results');
     await click('[aria-label="Network filters"]');
     const range = '.graph-options [role=slider]';

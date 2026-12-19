@@ -22,14 +22,14 @@ import {
 import { ChevronRight } from 'lucide-react';
 import { CATEGORICAL_COLORS } from '@/lib/chartColors';
 import { MissingDoisModal } from '@/components/dashboard/MissingDoisModal';
+import { useScope } from '../scope-provider';
+import { Disclosure } from './workspace';
 
 const UNRECOGNIZED = '未识别';
 
 function formatCount(n, lng) {
   return Number(n || 0).toLocaleString(lng || 'zh-CN');
 }
-
-import { useScope } from '../scope-provider';
 
 function displayJournalName(name, t) {
   return name === UNRECOGNIZED ? t('basket.unrecognized') : name;
@@ -57,6 +57,7 @@ export function BasketCoveragePanel({ data, error }) {
   }, [selectedJournal, rows, data]);
 
   const yearChartData = selected?.years || [];
+  const missingYears = yearChartData.filter((row) => row.year != null && row.missing > 0);
   return (
     <>
       <DataPanel>
@@ -210,6 +211,24 @@ export function BasketCoveragePanel({ data, error }) {
                                       />
                                     </BarChart>
                                   </ResponsiveContainer>
+                                )}
+                                {missingYears.length > 0 && (
+                                  <Disclosure title={t('basket.missingYears')}>
+                                    {missingYears.map(({ year, missing }) => (
+                                      <InlineAction
+                                        key={year}
+                                        className="analysis-line inline-link w-full"
+                                        onClick={() =>
+                                          setMissingFilter({ journal: selected.name, year })
+                                        }
+                                      >
+                                        {t('journals.yearLabel', { year })}
+                                        <span>
+                                          {formatCount(missing, lng)} <ChevronRight size={14} />
+                                        </span>
+                                      </InlineAction>
+                                    ))}
+                                  </Disclosure>
                                 )}
                               </DataPanel>
                             </td>

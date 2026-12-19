@@ -13,8 +13,9 @@ import { RangeSlider } from '@/components/liquid-glass/controls/RangeSlider';
 import { useCallback, useEffect, useId, useMemo, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from '@/lib/router';
 import { useTranslation } from 'react-i18next';
-import { Network, BarChart3, Scan, SlidersHorizontal } from 'lucide-react';
-import { useStats, StatsRefresh } from './dashboard/stats';
+import { Network, BarChart3, SlidersHorizontal, X } from 'lucide-react';
+import { useStats } from './dashboard/stats';
+import { AnalysisHeader } from './dashboard/workspace';
 import { api } from '@/api/client';
 import { useScope } from './scope-provider';
 import { AuthorGraphCanvas } from '@/components/AuthorGraphCanvas';
@@ -116,8 +117,7 @@ export function AuthorGraph() {
   const [searchOpen, setSearchOpen] = useState(false);
   const [highlight, setHighlight] = useState(-1);
   const resultsId = useId();
-  const [selectedId, setSelectedId] = useState(null);
-  const [resetToken, setResetToken] = useState(0);
+  const [selectedId, setSelectedId] = useState(() => Number(params.get('node')) || null);
   const [focusToken, setFocusToken] = useState(0);
 
   const yearFrom = parseYear(debouncedFilters.yearFrom);
@@ -142,9 +142,11 @@ export function AuthorGraph() {
     }
     if (sizeMetric === 'paperCount') url.searchParams.delete('sizeMetric');
     else url.searchParams.set('sizeMetric', sizeMetric);
+    if (selectedId) url.searchParams.set('node', selectedId);
+    else url.searchParams.delete('node');
     if (url.href !== window.location.href)
       navigate(url.pathname + url.search + url.hash, { replace: true, scroll: false });
-  }, [filters, sizeMetric, navigate]);
+  }, [filters, sizeMetric, selectedId, navigate]);
 
   const path = yearError ? null : api.authorGraphPath({ ...debouncedFilters, yearFrom, yearTo });
   const stats = useStats(path);
@@ -203,40 +205,48 @@ export function AuthorGraph() {
 
   const resetFilters = useCallback(() => {
     setFilters(DEFAULT_FILTERS);
+    setSizeMetric('paperCount');
     setSearchQuery('');
     setSelectedId(null);
   }, []);
 
   const meta = graph?.meta;
-  const visibleError = yearError || (graph && error?.message);
+  const statsParams = new URLSearchParams(params);
+  if (params.has('journal')) {
+    statsParams.set('graphJournal', params.get('journal'));
+    statsParams.delete('journal');
+  }
+  const applied = [
+    ['journal', filters.journal],
+    ['yearFrom', filters.yearFrom && `${t('authors.yearFrom')} ${filters.yearFrom}`],
+    ['yearTo', filters.yearTo && `${t('authors.yearTo')} ${filters.yearTo}`],
+    [
+      'minPapers',
+      filters.minPapers !== DEFAULT_FILTERS.minPapers &&
+        t('authors.minPapers', { count: filters.minPapers }),
+    ],
+    [
+      'minCollaborations',
+      filters.minCollaborations !== DEFAULT_FILTERS.minCollaborations &&
+        t('authors.minCollab', { count: filters.minCollaborations }),
+    ],
+    ['sizeMetric', sizeMetric !== 'paperCount' && t(`authors.sizeBy.${sizeMetric}`)],
+  ].filter(([, label]) => label);
+
+  useEffect(() => {
+    if (graph && !nodes.length) setSelectedId(null);
+  }, [graph, nodes.length]);
 
   return (
     <div className="page wide author-graph-page relative flex flex-col overflow-hidden">
+      <AnalysisHeader title={t('nav.authors')} queries={yearError ? [] : [stats]}>
+        <Action compact asChild title={t('authors.statsTitle')}>
+          <Link to={`/dashboard/authors/stats?${statsParams}`} aria-label={t('authors.statsTitle')}>
+            <BarChart3 />
+          </Link>
+        </Action>
+      </AnalysisHeader>
       <header className="graph-header">
-        <div className="graph-title-row">
-          <div className="mr-1 min-w-0 flex-1">
-            <h1>{t('authors.graphTitle')}</h1>
-            <p className="muted mt-1 hidden text-[12.5px] lg:block">{t('authors.graphSubtitle')}</p>
-          </div>
-
-          {!yearError && <StatsRefresh queries={[stats]} />}
-          {meta ? (
-            <div className="hidden items-center gap-1.5 pb-1 md:flex">
-              <Status variant="secondary" className="font-normal tabular-nums">
-                {t('authors.nScholars', { count: meta.nodeCount })}
-              </Status>
-              <Status variant="secondary" className="font-normal tabular-nums">
-                {t('authors.nEdges', { count: meta.edgeCount })}
-              </Status>
-              {meta.communityCount != null && (
-                <Status variant="secondary" className="font-normal tabular-nums">
-                  {t('authors.nCommunities', { count: meta.communityCount })}
-                </Status>
-              )}
-            </div>
-          ) : null}
-        </div>
-
         <div className="toolbar">
           <div
             className="graph-search"
@@ -301,22 +311,22 @@ export function AuthorGraph() {
             ) : null}
           </div>
 
-          <Action asChild className="ml-auto" title={t('authors.statsTitle')}>
-            <Link to={`/dashboard/authors/stats?${params}`} aria-label={t('authors.statsTitle')}>
-              <BarChart3 className="size-4" />
-              <span className="hidden lg:inline">{t('authors.stats')}</span>
-            </Link>
-          </Action>
-          <Action
-            compact
-            onClick={() => setResetToken((token) => token + 1)}
-            title={t('authors.fitCanvas')}
-            aria-label={t('authors.fitCanvas')}
-          >
-            <Scan className="size-4" />
-          </Action>
+          {meta ? (
+            <div className="graph-counts">
+              <Status variant="secondary" className="font-normal tabular-nums">
+                {t('authors.nScholars', { count: meta.nodeCount })}
+              </Status>
+              <Status variant="secondary" className="font-normal tabular-nums">
+                {t('authors.nEdges', { count: meta.edgeCount })}
+              </Status>
+              {meta.communityCount != null && (
+                <Status variant="secondary" className="font-normal tabular-nums">
+                  {t('authors.nCommunities', { count: meta.communityCount })}
+                </Status>
+              )}
+            </div>
+          ) : null}
         </div>
-
         <GraphFilters>
           <div className="graph-filters">
             <CompactField label={t('authors.journal')} className="w-64">
@@ -416,11 +426,28 @@ export function AuthorGraph() {
             </Action>
           </div>
         </GraphFilters>
+        <div className="active-filters graph-chips">
+          {applied.map(([field, label]) => (
+            <Action
+              key={field}
+              size="sm"
+              title={`${t('common:clear')} · ${label}`}
+              onClick={() =>
+                field === 'sizeMetric'
+                  ? setSizeMetric('paperCount')
+                  : updateFilter(field, DEFAULT_FILTERS[field])
+              }
+            >
+              <span className="truncate">{label}</span>
+              <X size={14} />
+            </Action>
+          ))}
+        </div>
       </header>
 
-      {visibleError ? (
+      {yearError ? (
         <Notice tone="error" className="mx-1 mt-1">
-          {visibleError}
+          {yearError}
         </Notice>
       ) : null}
 
@@ -469,7 +496,6 @@ export function AuthorGraph() {
           selectedId={selectedId}
           onSelect={setSelectedId}
           onOpenAuthor={openAuthor}
-          resetToken={resetToken}
           focusToken={focusToken}
         />
       ) : null}

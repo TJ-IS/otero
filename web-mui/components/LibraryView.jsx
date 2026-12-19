@@ -21,6 +21,7 @@ import { LibraryList } from '@/components/LibraryList';
 import { ItemDetail } from '@/components/ItemDetail';
 import { LibraryToolbar } from '@/components/LibraryToolbar';
 import { ArticleInspector } from '@/components/ArticleInspector';
+import { BrowserLayout } from './BrowserLayout';
 import { useAuth } from '@/contexts/AuthContext';
 import { useBrowseReturn } from './browse-history';
 import { useScope } from './scope-provider';
@@ -270,39 +271,54 @@ export function LibraryView() {
   }, [detailOpen, detailDirty, canEdit, t]);
 
   return (
-    <div className="browser library" data-view={effectiveView} data-inspecting={detailOpen}>
-      <div className="browser-column">
-        <LibraryToolbar
-          locked={detailDirty}
-          filter={filter}
-          onImported={onImported}
-          refreshItems={refreshItems}
-          onSearch={onSearch}
-          onFilterChange={onFilterChange}
-          journalsVersion={journalsVersion}
-          fileInputRef={fileInputRef}
-          onSelectItem={onSelect}
-          total={tableStatus.total}
-          loading={tableStatus.loading}
-          viewMode={effectiveView}
-          onViewModeChange={changeView}
-          canUseTable={canUseTable}
-          tools={
-            canEdit && (
-              <Suspense fallback={null}>
-                <LibraryWorkbench
-                  onImport={() => fileInputRef.current?.click()}
-                  onItemCreated={(item) => onImported({ parent: item })}
+    <BrowserLayout
+      className="library"
+      data-view={effectiveView}
+      data-inspecting={detailOpen}
+      column={
+        <>
+          <LibraryToolbar
+            locked={detailDirty}
+            filter={filter}
+            onImported={onImported}
+            refreshItems={refreshItems}
+            onSearch={onSearch}
+            onFilterChange={onFilterChange}
+            journalsVersion={journalsVersion}
+            fileInputRef={fileInputRef}
+            onSelectItem={onSelect}
+            total={tableStatus.total}
+            loading={tableStatus.loading}
+            viewMode={effectiveView}
+            onViewModeChange={changeView}
+            canUseTable={canUseTable}
+            tools={
+              canEdit && (
+                <Suspense fallback={null}>
+                  <LibraryWorkbench
+                    onImport={() => fileInputRef.current?.click()}
+                    onItemCreated={(item) => onImported({ parent: item })}
+                  />
+                </Suspense>
+              )
+            }
+          />
+
+          <div className="library-results" id="library-items">
+            {effectiveView === 'table' ? (
+              <Suspense fallback={<Progress />}>
+                <ItemTable
+                  filter={filter}
+                  version={itemsVersion}
+                  restore={point?.results}
+                  selectedKey={selectedKey}
+                  onSelect={onSelect}
+                  onStatusChange={reportResults}
                 />
               </Suspense>
-            )
-          }
-        />
-
-        <div className="library-results" id="library-items">
-          {effectiveView === 'table' ? (
-            <Suspense fallback={<Progress />}>
-              <ItemTable
+            ) : (
+              <LibraryList
+                point={point}
                 filter={filter}
                 version={itemsVersion}
                 restore={point?.results}
@@ -310,20 +326,11 @@ export function LibraryView() {
                 onSelect={onSelect}
                 onStatusChange={reportResults}
               />
-            </Suspense>
-          ) : (
-            <LibraryList
-              point={point}
-              filter={filter}
-              version={itemsVersion}
-              restore={point?.results}
-              selectedKey={selectedKey}
-              onSelect={onSelect}
-              onStatusChange={reportResults}
-            />
-          )}
-        </div>
-      </div>
+            )}
+          </div>
+        </>
+      }
+    >
       <ArticleInspector
         inline
         open={detailOpen && !!selectedKey}
@@ -369,6 +376,6 @@ export function LibraryView() {
           </GlassDialogFooter>
         </GlassDialogContent>
       </GlassDialog>
-    </div>
+    </BrowserLayout>
   );
 }

@@ -7,6 +7,7 @@ import { useAsync } from '@/hooks/useAsync';
 import { useAuth } from '@/contexts/AuthContext';
 import { useScope } from '../scope-provider';
 import { api } from '@/api/client';
+import { openURL } from '@/lib/api';
 
 const freshness = 5 * 60 * 1000;
 
@@ -55,7 +56,22 @@ export function useStats(path, initial) {
     refresh: update,
   };
 }
-export function StatsRefresh({ queries }) {
+export function useOverview(initial) {
+  const { scope } = useScope();
+  const { canEdit } = useAuth();
+  return useStats(
+    canEdit ? '/api/stats/overview' : openURL('/stats/overview', { scope: scope.code }),
+    initial,
+  );
+}
+
+export function useTimeline() {
+  const { scope } = useScope();
+  const { canEdit } = useAuth();
+  return useStats(canEdit ? '/api/stats/years' : openURL('/stats/timeline', { scope: scope.code }));
+}
+
+export function StatsRefresh({ queries, compact = false }) {
   const { t, i18n } = useTranslation(['dashboard', 'common']);
   const [mounted, setMounted] = useState(false);
   useEffect(() => setMounted(true), []);
@@ -68,12 +84,14 @@ export function StatsRefresh({ queries }) {
         </time>
       )}
       <Action
+        compact={compact}
+        title={t('common:refresh')}
         size="sm"
         disabled={queries.some((q) => q.loading)}
         onClick={() => queries.forEach((q) => q.refresh())}
       >
         <RefreshCw size={14} />
-        {t('common:refresh')}
+        {!compact && t('common:refresh')}
       </Action>
     </div>
   );

@@ -121,8 +121,8 @@ export function MissingDoisModal({ open, onOpenChange, journal = null, year = nu
 
   return (
     <GlassDialog open={open} onOpenChange={onOpenChange}>
-      <PanelDialog className="flex max-h-[85vh] max-w-2xl flex-col gap-0 p-0">
-        <header className="dialog-heading border-b px-6 pb-3 pt-6">
+      <PanelDialog className="missing-doi-dialog max-w-2xl">
+        <header className="dialog-heading">
           <GlassDialogTitle>{t('missingDois.title')}</GlassDialogTitle>
           <GlassDialogDescription>
             {t('missingDois.desc')}
@@ -154,7 +154,7 @@ export function MissingDoisModal({ open, onOpenChange, journal = null, year = nu
           </Action>
         </div>
 
-        <div className="min-h-0 flex-1 px-2 pb-4 pt-2">
+        <div className="min-h-0 pt-2">
           {loading ? (
             <Progress variant="message" className="h-72" label={t('loading')} />
           ) : error ? (
@@ -175,7 +175,7 @@ export function MissingDoisModal({ open, onOpenChange, journal = null, year = nu
                   return (
                     <InlineAction
                       key={doi}
-                      className="group absolute left-0 flex w-full items-center justify-between gap-3 px-3 text-left font-mono text-[11px] hover:bg-[var(--wash)]"
+                      className="group absolute left-0 flex w-full items-center justify-between gap-3 px-3 text-left font-mono text-[13px] hover:bg-[var(--wash)]"
                       style={{
                         height: rowHeight,
                         transform: `translateY(${row.start}px)`,

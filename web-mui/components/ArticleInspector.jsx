@@ -6,6 +6,7 @@ import { useTranslation } from 'react-i18next';
 import { BookOpen, ChevronLeft, X } from 'lucide-react';
 import { useIsMobile } from '@/hooks/useMediaQuery';
 import { Action } from './glass/actions';
+import { InspectorPane } from './BrowserLayout';
 import { EmptyState } from './glass/data';
 import { GlassDialog, GlassDialogContent, GlassDialogTitle } from './liquid-glass/glass-dialog';
 
@@ -67,25 +68,26 @@ export function ArticleInspector({ inline, open, onClose, hasResults, children }
       </GlassDialog>
     );
 
+  if (!open)
+    return (
+      <aside className="inspector" aria-label={t('itemDetail')}>
+        {hasResults && <EmptyState icon={BookOpen} title={t('selectItem')} />}
+      </aside>
+    );
+
   return (
-    <aside className="inspector" aria-label={t('itemDetail')}>
-      {open ? (
-        <>
-          <header ref={bar} className="inspector-bar">
-            {mobile && <span>{t('itemDetail')}</span>}
-            <Action
-              compact
-              aria-label={t(mobile ? 'common:back' : 'common:close')}
-              onClick={onClose}
-            >
-              {mobile ? <ChevronLeft /> : <X />}
-            </Action>
-          </header>
-          <div className="inspector-scroll">{children}</div>
-        </>
-      ) : hasResults ? (
-        <EmptyState icon={BookOpen} title={t('selectItem')} />
-      ) : null}
-    </aside>
+    <InspectorPane
+      label={t('itemDetail')}
+      bar={
+        <header ref={bar} className="inspector-bar">
+          {mobile && <span>{t('itemDetail')}</span>}
+          <Action compact aria-label={t(mobile ? 'common:back' : 'common:close')} onClick={onClose}>
+            {mobile ? <ChevronLeft /> : <X />}
+          </Action>
+        </header>
+      }
+    >
+      {children}
+    </InspectorPane>
   );
 }

@@ -7,14 +7,15 @@ import { useTranslation } from 'react-i18next';
 import { useAsync } from '@/hooks/useAsync';
 import { api } from '@/api/client';
 import { verifyDoiProofPath } from '@/lib/merkle';
-import { PageHeader } from '@/components/PageHeader';
+import { AnalysisHeader, Disclosure } from './dashboard/workspace';
+import { OptionsMenu } from './glass/buttons';
 import {
   GitBranch,
   RefreshCw,
   Copy,
   ShieldX,
   Hash,
-  ArrowRight,
+  Ellipsis,
   Check,
   X,
   CheckCircle2,
@@ -70,15 +71,6 @@ export function MerkleTreeView() {
     }
   }, [doiInput, t, verifying, rootInfo, refreshRoot]);
 
-  const copyRoot = async () => {
-    try {
-      await copyText(rootInfo.root);
-      toast.success(t('common:copied'));
-    } catch {
-      toast.error(t('common:copyFailed'));
-    }
-  };
-
   const handleRebuild = async () => {
     if (!canEdit) {
       toast.error(t('common:connectWhitelistFirst'));
@@ -107,23 +99,25 @@ export function MerkleTreeView() {
   }
 
   return (
-    <div className="page page-stack relative flex flex-col overflow-hidden">
-      <PageHeader
-        title={t('nav.merkle')}
-        actions={
-          canEdit && (
-            <Action
-              size="sm"
-              onClick={handleRebuild}
-              disabled={rebuilding || verifying}
-              loading={rebuilding}
-            >
-              <RefreshCw />
-              {t('merkle.rebuildTitle')}
-            </Action>
-          )
-        }
-      />
+    <div className="analysis merkle-view">
+      <AnalysisHeader title={t('nav.merkle')}>
+        {canEdit && (
+          <OptionsMenu
+            label={t('common:moreActions')}
+            icon={<Ellipsis />}
+            items={[
+              {
+                label: t('merkle.rebuildTitle'),
+                icon: <RefreshCw />,
+                disabled: rebuilding || verifying,
+                onSelect: handleRebuild,
+              },
+            ]}
+          />
+        )}
+      </AnalysisHeader>
+      <h2>{t('merkle.verify')}</h2>
+      {rebuilding && <Progress label={t('merkle.rebuildTitle')} />}
       <DataPanel>
         <form
           className="toolbar doi-filter"
@@ -141,7 +135,6 @@ export function MerkleTreeView() {
               value={doiInput}
               onValueChange={changeQuery}
               disabled={verifying}
-              autoFocus
             />
           </div>
 
@@ -161,19 +154,15 @@ export function MerkleTreeView() {
         {rootInfo?.root && (
           <div className="hash-link">
             <Hash size={16} />
-            <code title={rootInfo.root}>{rootInfo.root}</code>
+            <CopyValue value={rootInfo.root} label={t('merkle.copyRoot')} />
             <span>{t('overview.merkleLeaves', { count: rootInfo.leafCount })}</span>
-            <Action compact title={t('merkle.copyRoot')} onClick={copyRoot}>
-              <Copy />
-            </Action>
           </div>
         )}
       </DataPanel>
 
-      {/* Results */}
-      <div className="min-h-0 flex-1 overflow-auto py-4">
-        <div className="mx-auto max-w-2xl">
-          {!result && !verifying && (
+      <div className="analysis-section">
+        <div className="proof-results">
+          {!result && !issue && !verifying && (
             <EmptyState
               icon={GitBranch}
               title={t('merkle.emptyHint')}
@@ -205,6 +194,26 @@ export function MerkleTreeView() {
   );
 }
 
+function CopyValue({ value, label }) {
+  const { t } = useTranslation('common');
+  async function copy() {
+    try {
+      await copyText(value);
+      toast.success(t('copied'));
+    } catch {
+      toast.error(t('copyFailed'));
+    }
+  }
+  return (
+    <span className="proof-value">
+      <code className="proof-code">{value}</code>
+      <Action compact title={label} onClick={copy}>
+        <Copy />
+      </Action>
+    </span>
+  );
+}
+
 function ProofResult({ doi, proof, clientVerification }) {
   const { t } = useTranslation('dashboard');
   const allStepsVerified = clientVerification?.steps.every((s) => s.verified) ?? false;
@@ -220,7 +229,7 @@ function ProofResult({ doi, proof, clientVerification }) {
             {fullyVerified ? <CheckCircle2 className="size-4" /> : <ShieldX className="size-4" />}
           </div>
           <div className="flex-1 min-w-0">
-            <p className="proof-summary-title truncate">
+            <p className="proof-summary-title">
               {clientVerification
                 ? t(fullyVerified ? 'merkle.verified' : 'merkle.failed')
                 : t('merkle.verifying')}
@@ -233,15 +242,15 @@ function ProofResult({ doi, proof, clientVerification }) {
         <div className="proof-meta">
           <div className="proof-meta-row">
             <span className="proof-meta-label">DOI</span>
-            <code className="proof-code">{doi}</code>
+            <CopyValue value={doi} label={t('merkle.copyValue')} />
           </div>
           <div className="proof-meta-row">
-            <span className="proof-meta-label">Leaf Hash</span>
-            <code className="proof-code">{proof.leafHash}</code>
+            <span className="proof-meta-label">{t('merkle.leaf')}</span>
+            <CopyValue value={proof.leafHash} label={t('merkle.copyValue')} />
           </div>
           <div className="proof-meta-row">
-            <span className="proof-meta-label">Merkle Root</span>
-            <code className="proof-code">{proof.root}</code>
+            <span className="proof-meta-label">{t('merkle.root')}</span>
+            <CopyValue value={proof.root} label={t('merkle.copyValue')} />
           </div>
         </div>
       </DataPanel>
@@ -270,48 +279,25 @@ function ProofResult({ doi, proof, clientVerification }) {
         </Notice>
       )}
 
-      {/* Step-by-step path */}
-      <div className="proof-path">
-        <h2 className="proof-path-title">
-          <Hash className="size-4" />
-          {t('merkle.proofPath')}
-        </h2>
-
-        <div className="space-y-1">
-          <PathStep label="Leaf" subtitle="hash(DOI)" hash={proof.leafHash} highlight />
-
-          <PathConnector />
-
+      <Disclosure title={t('merkle.proofPath')}>
+        <ol>
+          <PathStep label={t('merkle.leaf')} subtitle="hash(DOI)" hash={proof.leafHash} />
           {proof.path.map((step, i) => (
-            <div key={i}>
-              <PathStep
-                label={`Step ${step.step + 1}`}
-                subtitle={
-                  step.siblingSide === 'left'
-                    ? 'hash(sibling + current)'
-                    : 'hash(current + sibling)'
-                }
-                hash={step.outputHash}
-                siblingHash={step.siblingHash}
-                siblingSide={step.siblingSide}
-                clientVerified={clientVerification?.steps[i]?.verified}
-              />
-              {i < proof.path.length - 1 && <PathConnector />}
-            </div>
+            <PathStep
+              key={i}
+              label={t('merkle.step', { number: step.step + 1 })}
+              subtitle={
+                step.siblingSide === 'left' ? 'hash(sibling + current)' : 'hash(current + sibling)'
+              }
+              hash={step.outputHash}
+              siblingHash={step.siblingHash}
+              siblingSide={step.siblingSide}
+              clientVerified={clientVerification?.steps[i]?.verified}
+            />
           ))}
-
-          <PathConnector />
-
-          <PathStep
-            label="Root"
-            subtitle="Merkle Root"
-            hash={proof.root}
-            highlight
-            isRoot
-            clientVerified={rootVerified}
-          />
-        </div>
-      </div>
+          <PathStep label={t('merkle.root')} hash={proof.root} clientVerified={rootVerified} />
+        </ol>
+      </Disclosure>
     </div>
   );
 }
@@ -324,14 +310,10 @@ function StepStatus({ verified }) {
   );
 }
 
-function PathStep({ label, subtitle, hash, highlight, siblingHash, siblingSide, clientVerified }) {
+function PathStep({ label, subtitle, hash, siblingHash, siblingSide, clientVerified }) {
   const { t } = useTranslation('dashboard');
   return (
-    <DataPanel
-      className="proof-step"
-      data-terminal={highlight || undefined}
-      material={highlight ? 'tinted' : 'clear'}
-    >
+    <li className="proof-step">
       <div className="proof-step-head">
         <div className="proof-step-label">
           <span>{label}</span>
@@ -339,7 +321,7 @@ function PathStep({ label, subtitle, hash, highlight, siblingHash, siblingSide, 
         </div>
         <span className="proof-step-subtitle">{subtitle}</span>
       </div>
-      <code className="proof-code mt-1.5 block break-all">{hash}</code>
+      <CopyValue value={hash} label={t('merkle.copyValue')} />
       {siblingHash && (
         <div className="proof-sibling">
           <div className="flex items-center gap-1.5">
@@ -347,17 +329,9 @@ function PathStep({ label, subtitle, hash, highlight, siblingHash, siblingSide, 
               {siblingSide === 'left' ? t('merkle.leftSibling') : t('merkle.rightSibling')}
             </span>
           </div>
-          <code className="muted mt-1 block break-all font-mono text-[10.5px]">{siblingHash}</code>
+          <CopyValue value={siblingHash} label={t('merkle.copyValue')} />
         </div>
       )}
-    </DataPanel>
-  );
-}
-
-function PathConnector() {
-  return (
-    <div className="proof-connector">
-      <ArrowRight className="size-3 rotate-90" />
-    </div>
+    </li>
   );
 }

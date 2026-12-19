@@ -1,270 +1,217 @@
-import {
-  DataGrid,
-  DataPanel,
-  Progress,
-  EmptyState,
-  ErrorState,
-  ChartReadout,
-} from '@/components/glass/data';
-import { useMemo } from 'react';
-import { Link } from '@/lib/router';
+import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { ChevronRight, X } from 'lucide-react';
+import { Link } from '@/lib/router';
+import { useScope } from '../scope-provider';
+import { CoverageBar, EmptyState } from '../glass/data';
+import { Action, QueryField } from '../glass/actions';
+import { GlassTabs } from '../liquid-glass/glass-tabs';
 import {
-  BarChart,
-  Bar,
-  PieChart,
-  Pie,
-  Cell,
-  XAxis,
-  YAxis,
-  CartesianGrid,
-  Tooltip,
-  ResponsiveContainer,
-} from 'recharts';
-import { CATEGORICAL_COLORS, SINGLE_SERIES_COLOR } from '@/lib/chartColors';
+  AnalysisBrowser,
+  AnalysisList,
+  AnalysisRow,
+  percent,
+  useAnalysisParams,
+  useValidSelection,
+} from './workspace';
 
-function formatCount(n, lng) {
-  return Number(n || 0).toLocaleString(lng || 'zh-CN');
+function AuthorDistribution({ title, rows, highlight }) {
+  const { t, i18n } = useTranslation('dashboard');
+  const total = rows.reduce((sum, row) => sum + row.count, 0);
+  return (
+    <section className="analysis-section">
+      <h3>{title}</h3>
+      {total ? (
+        <dl className="author-distribution">
+          {rows.map((row) => (
+            <div
+              key={row.label}
+              data-selected={(row.id === highlight && highlight != null) || undefined}
+            >
+              <dt>{row.label}</dt>
+              <dd>
+                <CoverageBar value={(100 * row.count) / total} />
+                <strong>{row.count.toLocaleString(i18n.language)}</strong>
+                <span>{percent(row.count, total, i18n.language)}</span>
+              </dd>
+            </div>
+          ))}
+        </dl>
+      ) : (
+        <EmptyState title={t('noData')} />
+      )}
+    </section>
+  );
 }
 
-import { useScope } from '../scope-provider';
-import { useStats, StatsRefresh } from './stats';
-export function AuthorAnalyticsPanel() {
-  const { t, i18n } = useTranslation('dashboard');
-  const lng = i18n.language;
+function inBucket(id, count) {
+  if (count == null) return false;
+  const [min, max] = id.replace('+', '').split('-').map(Number);
+  return count >= min && (id.endsWith('+') || count <= (max ?? min));
+}
+
+export function AuthorAnalyticsPanel({ data }) {
+  const { t, i18n } = useTranslation(['dashboard', 'common']);
   const { journals } = useScope();
-  const JOURNAL_SHORT = Object.fromEntries(journals.map((j) => [j.name, j.abbr]));
-  const query = useStats('/api/authors/analytics?topN=25&coreN=5');
-  const { data, loading, error, refresh } = query;
+  const [params, select] = useAnalysisParams();
+  const [query, setQuery] = useState('');
+  const core = params.get('view') === 'core';
+  const groups = core ? data.journalCores || [] : [{ journal: null, authors: data.topAuthors }];
+  const group = groups.find((entry) => entry.journal === params.get('journal'));
+  const selected = group?.authors.find((author) => String(author.id) === params.get('author'));
+  const globalAuthor = selected && data.topAuthors.find((author) => author.id === selected.id);
+  const coreRanks = selected
+    ? (data.journalCores || []).flatMap((row) => {
+        const rank = row.authors.findIndex((a) => a.id === selected.id);
+        return rank < 0 || row.journal === group.journal
+          ? []
+          : [{ journal: row.journal, rank: rank + 1, count: row.authors[rank].paperCount }];
+      })
+    : [];
+  const bucket = data.papersPerAuthor.find((row) => inBucket(row.id, globalAuthor?.paperCount));
+  useValidSelection({
+    view: core ? 'core' : null,
+    author: selected?.id,
+    journal: selected ? group.journal : null,
+  });
+  const abbreviations = new Map(journals.map((row) => [row.name, row.abbr]));
+  const needle = query.trim().toLowerCase();
+  const name = (author) => author.name || t('authors.unnamed');
+  const format = (value) => value.toLocaleString(i18n.language);
+  const ranked = groups
+    .map(({ journal, authors }) => ({
+      journal,
+      authors: authors
+        .map((author, index) => ({ ...author, rank: index + 1 }))
+        .filter((author) =>
+          `${name(author)} ${journal || ''} ${abbreviations.get(journal) || ''}`
+            .toLowerCase()
+            .includes(needle),
+        ),
+    }))
+    .filter((entry) => entry.authors.length);
   function localize(rows, kind) {
     return rows.map((row) => ({
       ...row,
       label: t(`buckets.${kind}.${row.id}`, { defaultValue: row.label }),
     }));
   }
-  const typeData = useMemo(() => {
-    if (!data?.creatorTypes) return [];
-    return data.creatorTypes.map((row) => ({
-      ...row,
-      label: t(`authors.role.${row.type}`, { defaultValue: row.type }),
-    }));
-  }, [data, t]);
-
-  if (loading) return <Progress label={t('authors.loadingStats')} />;
-
-  if (error) {
-    return (
-      <div className="page py-8">
-        <ErrorState onRetry={refresh} message={t('loadFailed', { message: error.message })} />
-      </div>
-    );
-  }
-
-  if (!data) {
-    return (
-      <div className="page py-8">
-        <EmptyState title={t('noData')} />
-      </div>
-    );
-  }
-
+  const roles = data.creatorTypes
+    .map((row) => ({ ...row, label: t(`authors.role.${row.type}`, { defaultValue: row.type }) }))
+    .sort((a, b) => b.count - a.count);
   return (
-    <div className="page page-stack">
-      <StatsRefresh queries={[query]} />
-      <div className="muted">
-        {t('authors.authorTotal', { count: formatCount(data.authorTotal, lng) })}
-      </div>
-
-      <div className="grid gap-4 lg:grid-cols-2">
-        <DataPanel>
-          <header className="group-heading">
-            <h2 className="group-title">{t('authors.topAuthors')}</h2>
-            <div className="group-summary">{t('authors.topAuthorsDesc')}</div>
-          </header>
-          <div className="group-content">
-            <div className="max-h-[440px] overflow-auto">
-              <DataGrid>
-                <thead className="table-head--sticky">
-                  <tr>
-                    <th className="w-10">#</th>
-                    <th>{t('authors.colScholar')}</th>
-                    <th className="text-right">{t('authors.colPapers')}</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {data.topAuthors.map((a, i) => (
-                    <tr key={a.id}>
-                      <td className="muted tabular-nums">{i + 1}</td>
-                      <td>
-                        <Link prefetch={false} className="hover:underline" to={`/authors/${a.id}`}>
-                          {a.name || t('authors.unnamed')}
-                        </Link>
-                      </td>
-                      <td className="text-right font-medium tabular-nums">{a.paperCount}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </DataGrid>
-            </div>
-          </div>
-        </DataPanel>
-
-        <div className="grid gap-4">
-          <DataPanel>
-            <header className="group-heading">
-              <h2 className="group-title">{t('authors.rolesTitle')}</h2>
-              <div className="group-summary">{t('authors.rolesDesc')}</div>
-            </header>
-            <div className="group-content">
-              {typeData.length > 1 && (
-                <ResponsiveContainer width="100%" height={170}>
-                  <PieChart>
-                    <Pie
-                      data={typeData}
-                      dataKey="count"
-                      nameKey="label"
-                      cx="50%"
-                      cy="50%"
-                      innerRadius={44}
-                      outerRadius={72}
-                      paddingAngle={2}
-                      strokeWidth={0}
-                    >
-                      {typeData.map((_, i) => (
-                        <Cell key={i} fill={CATEGORICAL_COLORS[i % CATEGORICAL_COLORS.length]} />
-                      ))}
-                    </Pie>
-                    <Tooltip content={<ChartReadout formatter={(v) => formatCount(v)} />} />
-                  </PieChart>
-                </ResponsiveContainer>
-              )}
-              <ul className="muted mt-1 space-y-1">
-                {typeData.map((row, i) => (
-                  <li key={row.type} className="flex items-center justify-between gap-2">
-                    <span className="inline-flex items-center gap-1.5">
-                      <span
-                        className="size-2 rounded-full"
-                        style={{ background: CATEGORICAL_COLORS[i % CATEGORICAL_COLORS.length] }}
-                      />
-                      {row.label}
+    <AnalysisBrowser
+      label={t('authors.choose')}
+      title={t('authors.statsTitle')}
+      selection={`${group?.journal || ''}/${selected?.id || ''}`}
+      renderList={(close) => (
+        <AnalysisList
+          controls={
+            <>
+              <QueryField
+                type="search"
+                placeholder={t('authors.searchRank')}
+                aria-label={t('authors.searchRank')}
+                value={query}
+                onValueChange={setQuery}
+              />
+              <GlassTabs
+                size="sm"
+                aria-label={t('authors.statsTitle')}
+                value={core ? 'core' : 'top'}
+                options={[
+                  { value: 'top', label: t('authors.ranking') },
+                  { value: 'core', label: t('authors.byJournal') },
+                ]}
+                onValueChange={(view) => {
+                  setQuery('');
+                  select({ view: view === 'core' ? view : null, author: null, journal: null });
+                }}
+              />
+            </>
+          }
+        >
+          <p className="search-summary">
+            {t(core ? 'authors.coreAuthorsDesc' : 'authors.topAuthors')}
+          </p>
+          {ranked.map(({ journal, authors }) => (
+            <section key={journal || 'top'}>
+              {journal && <h3 className="ranking-journal">{journal}</h3>}
+              {authors.map((author) => (
+                <AnalysisRow
+                  key={author.id}
+                  id={author.id}
+                  selected={author.id === selected?.id && group?.journal === journal}
+                  title={
+                    <span className="author-row">
+                      <span>{name(author)}</span>
+                      <small>{t('authors.nPapersShort', { count: author.paperCount })}</small>
                     </span>
-                    <span className="tabular-nums">{formatCount(row.count, lng)}</span>
-                  </li>
-                ))}
-              </ul>
-            </div>
-          </DataPanel>
-
-          <DataPanel>
-            <header className="group-heading">
-              <h2 className="group-title">{t('authors.productivityTitle')}</h2>
-              <div className="group-summary">{t('authors.productivityDesc')}</div>
-            </header>
-            <div className="group-content">
-              <ResponsiveContainer width="100%" height={200}>
-                <BarChart
-                  data={localize(data.papersPerAuthor, 'papers')}
-                  margin={{ left: 0, right: 8 }}
+                  }
+                  onSelect={() => {
+                    select({ author: author.id, journal });
+                    close();
+                  }}
                 >
-                  <CartesianGrid
-                    strokeDasharray="3 3"
-                    stroke="hsl(var(--border))"
-                    vertical={false}
-                  />
-                  <XAxis
-                    dataKey="label"
-                    tick={{ fontSize: 10, fill: 'hsl(var(--muted-foreground))' }}
-                  />
-                  <YAxis
-                    tick={{ fontSize: 11, fill: 'hsl(var(--muted-foreground))' }}
-                    allowDecimals={false}
-                    width={32}
-                  />
-                  <Tooltip content={<ChartReadout formatter={(v) => formatCount(v)} />} />
-                  <Bar
-                    dataKey="count"
-                    name={t('authors.authorCount')}
-                    fill={SINGLE_SERIES_COLOR}
-                    radius={[4, 4, 0, 0]}
-                    barSize={22}
-                  />
-                </BarChart>
-              </ResponsiveContainer>
-            </div>
-          </DataPanel>
-        </div>
-      </div>
-
-      <DataPanel>
-        <header className="group-heading">
-          <h2 className="group-title">{t('authors.collabTitle')}</h2>
-          <div className="group-summary">{t('authors.collabDesc')}</div>
-        </header>
-        <div className="group-content">
-          <ResponsiveContainer width="100%" height={220}>
-            <BarChart data={localize(data.collabSize, 'collab')} margin={{ left: 0, right: 8 }}>
-              <CartesianGrid strokeDasharray="3 3" stroke="hsl(var(--border))" vertical={false} />
-              <XAxis
-                dataKey="label"
-                tick={{ fontSize: 11, fill: 'hsl(var(--muted-foreground))' }}
-              />
-              <YAxis
-                tick={{ fontSize: 11, fill: 'hsl(var(--muted-foreground))' }}
-                allowDecimals={false}
-                width={40}
-              />
-              <Tooltip content={<ChartReadout formatter={(v) => formatCount(v)} />} />
-              <Bar
-                dataKey="count"
-                name={t('authors.paperCountSeries')}
-                fill={CATEGORICAL_COLORS[2]}
-                radius={[4, 4, 0, 0]}
-                barSize={28}
-              />
-            </BarChart>
-          </ResponsiveContainer>
-        </div>
-      </DataPanel>
-
-      <DataPanel>
-        <header className="group-heading">
-          <h2 className="group-title">{t('authors.coreAuthorsTitle')}</h2>
-          <div className="group-summary">{t('authors.coreAuthorsDesc')}</div>
-        </header>
-        <div className="group-content">
-          {!data.journalCores?.length && <p className="muted">{t('noData')}</p>}
-          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-            {(data.journalCores || []).map((jc) => (
-              <DataPanel key={jc.journal} className="journal-ranking">
-                <p className="mb-2 text-xs font-medium leading-snug" title={jc.journal}>
-                  <span className="sm:hidden">{JOURNAL_SHORT[jc.journal] || jc.journal}</span>
-                  <span className="hidden sm:inline">{jc.journal}</span>
-                </p>
-                {jc.authors.length === 0 ? (
-                  <p className="muted text-[11px]">{t('noData')}</p>
-                ) : (
-                  <ol className="space-y-1">
-                    {jc.authors.map((a, i) => (
-                      <li key={a.id} className="flex items-baseline justify-between gap-2 text-xs">
-                        <Link
-                          prefetch={false}
-                          className="min-w-0 truncate text-left hover:underline"
-                          to={`/authors/${a.id}`}
-                        >
-                          <span className="muted mr-1 tabular-nums">{i + 1}.</span>
-                          {a.name || t('authors.unnamed')}
-                        </Link>
-                        <span className="muted shrink-0 tabular-nums">{a.paperCount}</span>
-                      </li>
-                    ))}
-                  </ol>
-                )}
-              </DataPanel>
-            ))}
+                  <span className="rank-number">{author.rank}</span>
+                </AnalysisRow>
+              ))}
+            </section>
+          ))}
+          {!ranked.length && <EmptyState title={t('noData')} />}
+        </AnalysisList>
+      )}
+    >
+      {selected && (
+        <section className="author-selection" aria-live="polite">
+          <header className="analysis-heading">
+            <h2>{name(selected)}</h2>
+            <Action
+              compact
+              title={t('common:close')}
+              onClick={() => select({ author: null, journal: null })}
+            >
+              <X />
+            </Action>
+          </header>
+          <div className="analysis-line">
+            <span>
+              {group.journal || t('authors.scope')} ·{' '}
+              {t('authors.rank', { rank: group.authors.indexOf(selected) + 1 })} ·{' '}
+              {t('authors.nPapersUnit', { count: selected.paperCount })}
+            </span>
+            <Link to={`/authors/${selected.id}`}>
+              {t('authors.viewAuthorPapers')}
+              <ChevronRight size={15} />
+            </Link>
           </div>
-          {!data.journalCores?.length && <EmptyState title={t('noData')} />}
-        </div>
-      </DataPanel>
-    </div>
+          {coreRanks.map((row) => (
+            <div className="analysis-line muted" key={row.journal}>
+              {row.journal}
+              <span>
+                {t('authors.rank', { rank: row.rank })} ·{' '}
+                {t('authors.nPapersUnit', { count: row.count })}
+              </span>
+            </div>
+          ))}
+        </section>
+      )}
+      <header className="analysis-heading">
+        <h2>{t('authors.scope')}</h2>
+        <span className="muted">
+          {t('authors.authorTotal', { count: format(data.authorTotal) })}
+        </span>
+      </header>
+      <AuthorDistribution
+        title={t('authors.productivityTitle')}
+        rows={localize(data.papersPerAuthor, 'papers')}
+        highlight={bucket?.id}
+      />
+      <AuthorDistribution
+        title={t('authors.collabTitle')}
+        rows={localize(data.collabSize, 'collab')}
+      />
+      <AuthorDistribution title={t('authors.rolesTitle')} rows={roles} />
+    </AnalysisBrowser>
   );
 }

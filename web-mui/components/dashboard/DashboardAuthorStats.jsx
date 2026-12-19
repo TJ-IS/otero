@@ -1,30 +1,30 @@
-import { Action } from '@/components/glass/actions';
-import { Link, useSearchParams } from '@/lib/router';
 import { useTranslation } from 'react-i18next';
-import { ArrowLeft } from 'lucide-react';
-import { AuthorAnalyticsPanel } from '@/components/dashboard/AuthorAnalyticsPanel';
-import { PageHeader } from '@/components/PageHeader';
+import { Network } from 'lucide-react';
+import { Link, useSearchParams } from '@/lib/router';
+import { Action } from '../glass/actions';
+import { AnalysisHeader, QueryStatus } from './workspace';
+import { AuthorAnalyticsPanel } from './AuthorAnalyticsPanel';
+import { useStats } from './stats';
 
 export function DashboardAuthorStats() {
-  const [params] = useSearchParams();
   const { t } = useTranslation('dashboard');
-
+  const query = useStats('/api/authors/analytics?topN=25&coreN=5');
+  const [params] = useSearchParams();
+  const graph = new URLSearchParams(params);
+  for (const field of ['view', 'journal', 'author', 'graphJournal']) graph.delete(field);
+  if (params.has('graphJournal')) graph.set('journal', params.get('graphJournal'));
+  if (!graph.has('node') && params.has('author')) graph.set('node', params.get('author'));
   return (
-    <div>
-      <div className="page pb-0">
-        <PageHeader
-          title={t('authors.statsTitle')}
-          actions={
-            <Action type="button" size="sm" asChild>
-              <Link to={`/dashboard/authors?${params}`}>
-                <ArrowLeft className="size-4" />
-                {t('authors.backToGraph')}
-              </Link>
-            </Action>
-          }
-        />
-      </div>
-      <AuthorAnalyticsPanel />
-    </div>
+    <>
+      <AnalysisHeader title={t('authors.statsTitle')} queries={[query]}>
+        <Action compact asChild title={t('authors.backToGraph')}>
+          <Link to={`/dashboard/authors?${graph}`} aria-label={t('authors.backToGraph')}>
+            <Network />
+          </Link>
+        </Action>
+      </AnalysisHeader>
+      <QueryStatus query={query} />
+      {query.data && <AuthorAnalyticsPanel data={query.data} />}
+    </>
   );
 }

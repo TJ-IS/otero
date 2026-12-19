@@ -20,6 +20,17 @@ function routePath(params) {
     .join('/');
 }
 
+export function shouldRevalidate({ currentUrl, nextUrl, defaultShouldRevalidate }) {
+  // View selections are resolved by the dashboard, independently of its SSR summary.
+  if (
+    currentUrl.pathname === nextUrl.pathname &&
+    currentUrl.searchParams.get('scope') === nextUrl.searchParams.get('scope') &&
+    currentUrl.search !== nextUrl.search
+  )
+    return false;
+  return defaultShouldRevalidate;
+}
+
 export async function loader({ request, params }) {
   const route = routePath(params);
   if (!DASHBOARD_ROUTES.has(route)) throw new Response('Not Found', { status: 404 });

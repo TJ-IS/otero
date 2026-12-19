@@ -19,7 +19,8 @@
     "running": "解析中",
     "converting": "转换中",
     "done": "已完成",
-    "failed": "失败"
+    "failed": "失败",
+    "archiving": "归档中"
   },
   "overview": {
     "totalItems": "文献总数",
@@ -28,7 +29,7 @@
     "withDoi": "含 DOI",
     "withFulltext": "含全文附件",
     "parseDonePct": "解析完成 {{pct}}%",
-    "merkleLeaves": "{{count}} 个 DOI 叶子",
+    "merkleLeaves": "{{count, number}} 个 DOI 叶子",
     "coverageTitle": "DOI 收录进度",
     "coverageDesc": "按 DOI 比对目标清单和文库，查看未收录的论文。",
     "typeDistTitle": "条目类型分布",
@@ -44,7 +45,15 @@
     "pdfOnly": "有 PDF，未解析",
     "fullTextOnly": "无 PDF，已解析",
     "neither": "无 PDF，未解析",
-    "successRate": "解析成功率（成功数除以成功与失败总数） · {{rate}}"
+    "successRate": "解析成功率（成功数除以成功与失败总数） · {{rate}}",
+    "trend": "年度发文趋势",
+    "decade": "近十年",
+    "openTimeline": "查看时间序列",
+    "partial": "{{year}} 年尚未结束",
+    "coverage": "资源覆盖",
+    "unparsed": "未解析全文",
+    "noPdf": "无 PDF",
+    "rate": "成功率 {{rate}}"
   },
   "venn": {
     "targetMissing": "目标未收录",
@@ -98,6 +107,7 @@
     "colCoverage": "覆盖率",
     "view": "查看",
     "yearBreakdown": "仅统计年份可识别的 DOI。选择缺失柱查看清单。",
+    "missingYears": "按年查看缺失 DOI",
     "allMissing": "全部缺失 {{count}}",
     "noYearSplit": "该刊暂无可用的年份拆分",
     "clickJournal": "点击上方期刊名称查看逐年覆盖"
@@ -108,11 +118,19 @@
     "colJournal": "期刊",
     "colCount": "条目数",
     "trendTitle": "各期刊逐年发文趋势",
+    "yearlyCounts": "逐年发文量",
+    "done": "完成",
     "trendDesc": "所选期刊历年发文数量对比（悬停查看详情）",
     "noYearData": "暂无年度数据",
     "yearLabel": "{{year}} 年",
     "search": "检索期刊名或简称",
-    "compare": "对比"
+    "compare": "对比",
+    "choose": "选择期刊",
+    "sort": "排序方式",
+    "comparing": "已选 {{count}} 本期刊",
+    "items": "{{count}} 篇",
+    "single": "单刊",
+    "noSelection": "请选择要对比的期刊"
   },
   "timeline": {
     "totalPubs": "发文总数",
@@ -125,7 +143,9 @@
     "yearTooltip": "{{year}}年",
     "all": "全部年份",
     "missing": "日期缺失",
-    "invalid": "年份异常"
+    "invalid": "年份异常",
+    "choose": "选择年份",
+    "selected": "{{count}} 篇，占所选区间的 {{share}}"
   },
   "authors": {
     "statsTitle": "学者统计",
@@ -215,7 +235,13 @@
     "nPapersUnit": "{{count}} 篇",
     "noTies": "当前阈值下没有显示合作关系",
     "viewAuthorPapers": "查看作者论文",
-    "graphAria": "{{nodes}} 位作者、{{edges}} 条合作关系的共著网络"
+    "graphAria": "{{nodes}} 位作者、{{edges}} 条合作关系的共著网络",
+    "choose": "选择学者",
+    "searchRank": "搜索榜内作者或期刊",
+    "ranking": "作者排名",
+    "byJournal": "各刊核心作者",
+    "scope": "当前期刊范围",
+    "rank": "第 {{rank}} 名"
   },
   "merkle": {
     "verify": "验证 DOI",
@@ -228,7 +254,7 @@
     "rebuildNeedWallet": "请先连接白名单钱包",
     "emptyHint": "输入 DOI 验证存在性证明",
     "emptyHint2": "证明路径从叶子节点逐步哈希到根，可独立验证",
-    "querying": "正在查询链上证明…",
+    "querying": "正在查询 DOI 证明…",
     "notInDb": "DOI 不在数据库中",
     "verified": "存在性证明验证通过",
     "verifying": "证明验证中…",
@@ -245,11 +271,28 @@
     "leftSibling": "← 左兄弟",
     "rightSibling": "右兄弟 →",
     "failed": "证明验证失败",
-    "emptyTree": "当前范围内没有 DOI"
+    "emptyTree": "当前范围内没有 DOI",
+    "root": "根哈希",
+    "leaf": "叶子哈希",
+    "copyValue": "复制此值",
+    "step": "第 {{number}} 步"
   },
   "updated": "更新于 {{time}}",
   "buckets": {
-    "papers": {},
-    "collab": {}
-  }
+    "papers": {
+      "1": "1 篇",
+      "2-3": "2–3 篇",
+      "4-9": "4–9 篇",
+      "10-19": "10–19 篇",
+      "20+": "20+ 篇"
+    },
+    "collab": {
+      "1": "独著",
+      "2": "2 人",
+      "3-4": "3–4 人",
+      "5-8": "5–8 人",
+      "9+": "9+ 人"
+    }
+  },
+  "browse": "查看文献"
 }

@@ -1,166 +1,210 @@
-import {
-  DataGrid,
-  DataPanel,
-  Metric,
-  Progress,
-  EmptyState,
-  ErrorState,
-  ChartReadout,
-} from '@/components/glass/data';
-import { Link, useNavigate } from '@/lib/router';
-import { useMemo, useState } from 'react';
+import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from 'recharts';
-import { useStats, StatsRefresh } from './stats';
+import { ChevronRight, X } from 'lucide-react';
+import { Link } from '@/lib/router';
+import { CoverageBar, Metric, EmptyState } from '../glass/data';
+import { Action } from '../glass/actions';
 import { GlassSelect } from '../liquid-glass/glass-select';
-import { SINGLE_SERIES_COLOR } from '@/lib/chartColors';
-import { PageHeader } from '@/components/PageHeader';
+import { useTimeline } from './stats';
+import {
+  AnalysisBrowser,
+  AnalysisHeader,
+  AnalysisList,
+  AnalysisRow,
+  FilterMenu,
+  QueryStatus,
+  percent,
+  useAnalysisParams,
+  useValidSelection,
+} from './workspace';
+import { YearChart } from './YearChart';
 
-export function DashboardTimeline() {
+function YearFilters({ from, to, years, apply }) {
   const { t } = useTranslation(['dashboard', 'common']);
-  const navigate = useNavigate();
-  const stats = useStats('/api/stats/years');
-  const { data, loading, error } = stats;
-  const [from, setFrom] = useState('');
-  const [to, setTo] = useState('');
-  const years = useMemo(
-    () =>
-      data?.years.filter(
-        (row) => (!from || row.year >= Number(from)) && (!to || row.year <= Number(to)),
-      ),
-    [data, from, to],
-  );
+  const [start, setStart] = useState(from);
+  const [end, setEnd] = useState(to);
   const options = [
     { value: '', label: t('timeline.all') },
-    ...(data?.years || []).map(({ year }) => ({ label: String(year), value: String(year) })),
+    ...years.map((year) => ({ value: year, label: year })),
   ];
-
-  const total = useMemo(() => (years || []).reduce((sum, y) => sum + y.count, 0), [years]);
-  const span =
-    years && years.length > 0 ? `${years[0].year} – ${years[years.length - 1].year}` : null;
-  const peak = useMemo(() => {
-    if (!years || years.length === 0) return null;
-    return years.reduce((best, y) => (y.count > best.count ? y : best), years[0]);
-  }, [years]);
-
   return (
-    <div className="page page-stack">
-      <PageHeader
-        eyebrow={t('common:nav.dashboard')}
-        title={t('nav.timeline')}
-        actions={<StatsRefresh queries={[stats]} />}
+    <form
+      onSubmit={(event) => {
+        event.preventDefault();
+        apply(start, end);
+      }}
+    >
+      <GlassSelect
+        label={t('authors.yearFrom')}
+        options={options.filter((o) => !end || !o.value || o.value <= end)}
+        value={start}
+        onValueChange={setStart}
       />
-      {loading && <Progress />}
-      {error && (
-        <ErrorState onRetry={stats.refresh} message={t('loadFailed', { message: error.message })} />
-      )}
+      <GlassSelect
+        label={t('authors.yearTo')}
+        options={options.filter((o) => !start || !o.value || o.value >= start)}
+        value={end}
+        onValueChange={setEnd}
+      />
+      <div className="dialog-footer">
+        <Action size="sm" type="button" onClick={() => apply('', '')}>
+          {t('common:reset')}
+        </Action>
+        <Action size="sm" primary type="submit">
+          {t('common:apply')}
+        </Action>
+      </div>
+    </form>
+  );
+}
 
-      {years && (
-        <>
-          <div className="stat-grid timeline-stats">
-            <Metric label={t('timeline.totalPubs')} value={total} />
-            <Metric label={t('timeline.yearSpan')} value={span || '—'} />
-            <Metric
-              label={t('timeline.peakYear')}
-              value={peak ? `${peak.year} (${peak.count})` : '—'}
-            />
-          </div>
-
-          <div className="timeline-controls">
-            <GlassSelect
-              label={t('authors.yearFrom')}
-              options={options.filter((o) => !to || !o.value || o.value <= to)}
-              value={from}
-              onValueChange={setFrom}
-            />
-            <GlassSelect
-              label={t('authors.yearTo')}
-              options={options.filter((o) => !from || !o.value || o.value >= from)}
-              value={to}
-              onValueChange={setTo}
-            />
-            {['missing', 'invalid'].map((key) => (
-              <Link prefetch={false} key={key} to={`/library?yearStatus=${key}`}>
-                {t(`timeline.${key}`)} · {data[`${key}Year`] ?? 0}
-              </Link>
-            ))}
-          </div>
-          <DataPanel>
-            <header className="group-heading">
-              <h2 className="group-title">{t('timeline.distTitle')}</h2>
-              <div className="group-summary">{t('timeline.distDesc')}</div>
-            </header>
-            <div className="group-content">
-              {years.length === 0 ? (
-                <EmptyState className="h-64 py-0" title={t('noData')} />
-              ) : (
-                <>
-                  <ResponsiveContainer width="100%" height={320}>
-                    <BarChart data={years} margin={{ left: 0, right: 16, top: 8 }}>
-                      <CartesianGrid
-                        strokeDasharray="3 3"
-                        stroke="hsl(var(--border))"
-                        vertical={false}
-                      />
-                      <XAxis
-                        dataKey="year"
-                        tick={{ fontSize: 11, fill: 'hsl(var(--muted-foreground))' }}
-                        interval="preserveStartEnd"
-                        minTickGap={16}
-                      />
-                      <YAxis
-                        tick={{ fontSize: 12, fill: 'hsl(var(--muted-foreground))' }}
-                        allowDecimals={false}
-                        width={40}
-                      />
-                      <Tooltip
-                        content={
-                          <ChartReadout yearLabel={(y) => t('timeline.yearTooltip', { year: y })} />
-                        }
-                      />
-                      <Bar
-                        isAnimationActive={false}
-                        cursor="pointer"
-                        onClick={(entry) => {
-                          const year = entry.payload?.year ?? entry.year;
-                          if (year) navigate(`/library?year=${year}`);
-                        }}
-                        dataKey="count"
-                        name={t('itemCount')}
-                        fill={SINGLE_SERIES_COLOR}
-                        radius={[4, 4, 0, 0]}
-                      />
-                    </BarChart>
-                  </ResponsiveContainer>
-
-                  <div className="year-index">
-                    <DataGrid>
-                      <thead className="table-head--sticky">
-                        <tr>
-                          <th>{t('timeline.colYear')}</th>
-                          <th className="text-right">{t('timeline.colCount')}</th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {years.map((y) => (
-                          <tr key={y.year}>
-                            <td className="tabular-nums">
-                              <Link prefetch={false} to={`/library?year=${y.year}`}>
-                                {y.year}
-                              </Link>
-                            </td>
-                            <td className="text-right tabular-nums">{y.count}</td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </DataGrid>
-                  </div>
-                </>
+function YearBrowser({ data }) {
+  const { t, i18n } = useTranslation(['dashboard', 'common']);
+  const [params, select] = useAnalysisParams();
+  const current = new Date().getFullYear();
+  const boundaries = new Set(data.years.map((row) => String(row.year)));
+  if (boundaries.size && params.get('yearFrom') === String(current - 9))
+    boundaries.add(String(current - 9));
+  if (boundaries.size && params.get('yearTo') === String(current)) boundaries.add(String(current));
+  let from = boundaries.has(params.get('yearFrom')) ? params.get('yearFrom') : '';
+  let to = boundaries.has(params.get('yearTo')) ? params.get('yearTo') : '';
+  if (from && to && from > to) {
+    from = '';
+    to = '';
+  }
+  const years = data.years.filter(
+    (row) => (!from || row.year >= Number(from)) && (!to || row.year <= Number(to)),
+  );
+  const selected = years.find((row) => String(row.year) === params.get('year'));
+  useValidSelection({ yearFrom: from, yearTo: to, year: selected?.year });
+  const total = years.reduce((sum, row) => sum + row.count, 0);
+  const peak = years.reduce((best, row) => (!best || row.count > best.count ? row : best), null);
+  const span = years.length ? `${years[0].year} – ${years.at(-1).year}` : '—';
+  const format = (value) => value.toLocaleString(i18n.language);
+  function apply(start, end) {
+    const keep =
+      selected &&
+      (!start || selected.year >= Number(start)) &&
+      (!end || selected.year <= Number(end));
+    select({ yearFrom: start, yearTo: end, year: keep ? selected.year : null });
+  }
+  return (
+    <AnalysisBrowser
+      label={t('timeline.choose')}
+      title={t('timeline.distTitle')}
+      selection={selected?.year}
+      renderList={(close) => (
+        <AnalysisList
+          controls={
+            <div className="library-controls">
+              <h2 className="group-title flex-1">{t('timeline.colYear')}</h2>
+              {(from || to) && (
+                <Action size="sm" onClick={() => apply('', '')}>
+                  {from || '…'} – {to || '…'} <X size={14} />
+                </Action>
               )}
+              <FilterMenu>
+                {(dismiss) => (
+                  <YearFilters
+                    from={from}
+                    to={to}
+                    years={[...boundaries].sort()}
+                    apply={(start, end) => {
+                      apply(start, end);
+                      dismiss();
+                    }}
+                  />
+                )}
+              </FilterMenu>
             </div>
-          </DataPanel>
-        </>
+          }
+        >
+          {[...years].reverse().map(({ year, count }) => (
+            <AnalysisRow
+              key={year}
+              id={year}
+              title={
+                <span className="year-row">
+                  {year}
+                  <span>{format(count)}</span>
+                </span>
+              }
+              selected={selected?.year === year}
+              detail={<CoverageBar value={(100 * count) / Math.max(1, peak.count)} />}
+              onSelect={() => {
+                select({ year });
+                close();
+              }}
+            />
+          ))}
+          {!years.length && <EmptyState title={t('noData')} />}
+        </AnalysisList>
       )}
-    </div>
+    >
+      <header className="analysis-heading">
+        <h2>{t('timeline.distTitle')}</h2>
+        {(from || to) && (
+          <Action size="sm" onClick={() => apply('', '')}>
+            {t('timeline.all')} <X size={14} />
+          </Action>
+        )}
+      </header>
+      <div className="analysis-metrics timeline-metrics">
+        <Metric label={t('timeline.totalPubs')} value={format(total)} />
+        <Metric label={t('timeline.yearSpan')} value={span} />
+        <Metric
+          label={t('timeline.peakYear')}
+          value={peak ? `${peak.year} (${format(peak.count)})` : '—'}
+        />
+      </div>
+      <YearChart years={years} selected={selected?.year} onSelect={(year) => select({ year })} />
+      {years.some((row) => row.year === current) && (
+        <p className="analysis-caption">{t('overview.partial', { year: current })}</p>
+      )}
+      {selected && (
+        <section className="analysis-section" aria-live="polite">
+          <header className="analysis-heading">
+            <h2>{t('timeline.yearTooltip', { year: selected.year })}</h2>
+            <Action compact title={t('common:clear')} onClick={() => select({ year: null })}>
+              <X />
+            </Action>
+          </header>
+          <div className="analysis-line">
+            <span>
+              {t('timeline.selected', {
+                count: format(selected.count),
+                share: percent(selected.count, total, i18n.language),
+              })}
+            </span>
+            <Link to={`/library?year=${selected.year}`}>
+              {t('browse')}
+              <ChevronRight size={15} />
+            </Link>
+          </div>
+        </section>
+      )}
+      <section className="analysis-section">
+        {['missing', 'invalid'].map((key) => (
+          <Link key={key} className="analysis-line" to={`/library?yearStatus=${key}`}>
+            {t(`timeline.${key}`)}{' '}
+            <span>
+              {format(data[`${key}Year`] ?? 0)} <ChevronRight size={15} />
+            </span>
+          </Link>
+        ))}
+      </section>
+    </AnalysisBrowser>
+  );
+}
+
+export function DashboardTimeline() {
+  const { t } = useTranslation('dashboard');
+  const stats = useTimeline();
+  return (
+    <>
+      <AnalysisHeader title={t('nav.timeline')} queries={[stats]} />
+      <QueryStatus query={stats} />
+      {stats.data && <YearBrowser data={stats.data} />}
+    </>
   );
 }

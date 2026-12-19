@@ -19,7 +19,8 @@
     "running": "Parsing",
     "converting": "Converting",
     "done": "Done",
-    "failed": "Failed"
+    "failed": "Failed",
+    "archiving": "Archiving"
   },
   "overview": {
     "totalItems": "Total items",
@@ -28,7 +29,8 @@
     "withDoi": "With DOI",
     "withFulltext": "With full-text attachment",
     "parseDonePct": "{{pct}}% parsed",
-    "merkleLeaves": "{{count}} DOI leaves",
+    "merkleLeaves_one": "{{count, number}} DOI leaf",
+    "merkleLeaves_other": "{{count, number}} DOI leaves",
     "coverageTitle": "DOI coverage",
     "coverageDesc": "DOIs in the target list matched against the library.",
     "typeDistTitle": "Item type distribution",
@@ -44,7 +46,15 @@
     "pdfOnly": "PDF awaiting parsing",
     "fullTextOnly": "Parsed text without PDF",
     "neither": "Missing PDF and text",
-    "successRate": "Success among completed and failed parses · {{rate}}"
+    "successRate": "Success among completed and failed parses · {{rate}}",
+    "trend": "Publications by year",
+    "decade": "Last 10 years",
+    "openTimeline": "View timeline",
+    "partial": "{{year}} is still in progress",
+    "coverage": "Resource coverage",
+    "unparsed": "Not parsed",
+    "noPdf": "No PDF",
+    "rate": "Success rate {{rate}}"
   },
   "venn": {
     "targetMissing": "Missing from library",
@@ -100,6 +110,7 @@
     "colCoverage": "Coverage",
     "view": "View",
     "yearBreakdown": "Includes DOIs with a known year. Select a missing bar to view the list.",
+    "missingYears": "Missing DOIs by year",
     "allMissing": "All missing {{count}}",
     "noYearSplit": "No yearly breakdown for this journal",
     "clickJournal": "Click a journal name above for yearly coverage"
@@ -110,11 +121,19 @@
     "colJournal": "Journal",
     "colCount": "Items",
     "trendTitle": "Yearly publication trends by journal",
+    "yearlyCounts": "Publications by year",
+    "done": "Done",
     "trendDesc": "Publication counts over time for selected journals (hover for details)",
     "noYearData": "No yearly data",
     "yearLabel": "{{year}}",
     "search": "Find a journal or abbreviation",
-    "compare": "Compare"
+    "compare": "Compare",
+    "choose": "Choose journals",
+    "sort": "Sort by",
+    "comparing": "{{count}} journals selected",
+    "items": "{{count}} articles",
+    "single": "Single journal",
+    "noSelection": "Choose journals to compare"
   },
   "timeline": {
     "totalPubs": "Total publications",
@@ -127,7 +146,9 @@
     "yearTooltip": "{{year}}",
     "all": "All years",
     "missing": "Missing date",
-    "invalid": "Invalid date"
+    "invalid": "Invalid date",
+    "choose": "Choose a year",
+    "selected": "{{count}} articles · {{share}} of the selected period"
   },
   "authors": {
     "statsTitle": "Author statistics",
@@ -214,10 +235,17 @@
     "metricStrength": "Tie strength",
     "metricBetweenness": "Bridging score",
     "strongestTies": "Strongest ties",
-    "nPapersUnit": "{{count}} papers",
+    "nPapersUnit_one": "{{count}} paper",
+    "nPapersUnit_other": "{{count}} papers",
     "noTies": "No collaboration ties at current thresholds",
     "viewAuthorPapers": "View author papers",
-    "graphAria": "Co-authorship network with {{nodes}} authors and {{edges}} ties"
+    "graphAria": "Co-authorship network with {{nodes}} authors and {{edges}} ties",
+    "choose": "Choose an author",
+    "searchRank": "Find a ranked author or journal",
+    "ranking": "Top authors",
+    "byJournal": "By journal",
+    "scope": "All authors in scope",
+    "rank": "Rank {{rank}}"
   },
   "merkle": {
     "verify": "Verify DOI",
@@ -230,7 +258,7 @@
     "rebuildNeedWallet": "Connect a whitelisted wallet first",
     "emptyHint": "Enter a DOI to verify inclusion proof",
     "emptyHint2": "Proof path hashes from leaf to root and can be verified independently",
-    "querying": "Querying on-chain proof…",
+    "querying": "Looking up DOI proof…",
     "notInDb": "DOI not in database",
     "verified": "Inclusion proof verified",
     "verifying": "Verifying proof…",
@@ -247,7 +275,11 @@
     "leftSibling": "← Left sibling",
     "rightSibling": "Right sibling →",
     "failed": "Proof verification failed",
-    "emptyTree": "No DOIs in this scope"
+    "emptyTree": "No DOIs in this scope",
+    "root": "Merkle root",
+    "leaf": "Leaf hash",
+    "copyValue": "Copy value",
+    "step": "Step {{number}}"
   },
   "updated": "Updated {{time}}",
   "buckets": {
@@ -265,5 +297,6 @@
       "5-8": "5–8 authors",
       "9+": "9+ authors"
     }
-  }
+  },
+  "browse": "View articles"
 }

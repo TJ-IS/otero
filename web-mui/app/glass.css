@@ -3,6 +3,7 @@
 @import './reading.css';
 @import './workspace.css';
 @import './discovery.css';
+@import './dashboard.css';
 @source '../components';
 @source '../lib';
 @source './**/*.jsx';

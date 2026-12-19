@@ -1,6 +1,7 @@
 import { overlayGlass } from '@/components/glass/materials';
 import { ToolbarGroup, GlassButtonGroupItem } from '@/components/glass/toolbar';
-import { Link } from '@/lib/router';
+import { GlassButtonGroupText } from '@/components/liquid-glass/glass-button-group';
+import { Link, useSearchParams } from '@/lib/router';
 import { GlassCard } from '@/components/liquid-glass/glass-card';
 import { Action } from '@/components/glass/actions';
 import { Metric, Progress } from '@/components/glass/data';
@@ -241,6 +242,7 @@ const GraphScene = memo(function GraphScene({
 });
 
 function AuthorDetails({ node, neighbors, onClose }) {
+  const [params] = useSearchParams();
   const { t, i18n } = useTranslation('dashboard');
   if (!node) return null;
   return (
@@ -293,7 +295,7 @@ function AuthorDetails({ node, neighbors, onClose }) {
               <li key={entry.node.id}>
                 <Link
                   className="graph-link text-left"
-                  to={`/authors/${entry.node.id}`}
+                  to={`/authors/${entry.node.id}?${params}`}
                   prefetch={false}
                   title={entry.node.name}
                 >
@@ -311,7 +313,7 @@ function AuthorDetails({ node, neighbors, onClose }) {
       </div>
 
       <Action asChild className="mt-4 w-full">
-        <Link to={`/authors/${node.id}`}>
+        <Link to={`/authors/${node.id}?${params}`}>
           {t('authors.viewAuthorPapers')}
           <ArrowUpRight className="size-4" />
         </Link>
@@ -330,7 +332,6 @@ export function AuthorGraphCanvas({
   selectedId,
   onSelect,
   onOpenAuthor,
-  resetToken,
   focusToken,
 }) {
   const { t } = useTranslation('dashboard');
@@ -373,7 +374,6 @@ export function AuthorGraphCanvas({
   } = viewport;
   const lastFocusTokenRef = useRef(0);
   const pendingFocusRef = useRef(null);
-  const previousResetTokenRef = useRef(resetToken);
   const previousNodesRef = useRef(nodes);
   const previousSelectedIdRef = useRef(null);
 
@@ -447,16 +447,6 @@ export function AuthorGraphCanvas({
     element.addEventListener('wheel', wheelHandler, { passive: false });
     return () => element.removeEventListener('wheel', wheelHandler);
   }, [wheelHandler]);
-
-  useEffect(() => {
-    if (previousResetTokenRef.current === resetToken) return;
-    previousResetTokenRef.current = resetToken;
-    markUserInteraction();
-    userInteractedRef.current = false;
-    animateTo(fittedView());
-    // The token is the command. Position ticks should not replay it.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [resetToken]);
 
   useEffect(() => {
     if (previousNodesRef.current === nodes) return;
@@ -705,17 +695,9 @@ export function AuthorGraphCanvas({
         >
           <Minus />
         </GlassButtonGroupItem>
-        <GlassButtonGroupItem
-          className="graph-zoom-readout"
-          onClick={() => {
-            markUserInteraction();
-            userInteractedRef.current = false;
-            animateTo(fittedView());
-          }}
-          title={t('authors.fitCanvas')}
-        >
-          {Math.round(view.k * 100)}%
-        </GlassButtonGroupItem>
+        <GlassButtonGroupText className="graph-zoom-readout">
+          {`${Math.round(view.k * 100)}%`}
+        </GlassButtonGroupText>
         <GlassButtonGroupItem
           onClick={() => {
             markUserInteraction();
