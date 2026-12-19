@@ -9,6 +9,10 @@ function load(name) {
   );
 }
 export const searchHitsSQL = load('search_hits');
+export const topicMetadataSQL = load('topic_metadata');
+export const topicFulltextSQL = load('topic_fulltext');
+export const legacySourcesSQL = load('legacy_sources');
+export const searchPreviewSQL = load('search_preview');
 export const searchPageSQL = load('search_page');
 export const searchSnippetSQL = load('search_snippet');
 export const pdfAttachmentsSQL = load('pdf_attachments');

@@ -37,6 +37,8 @@ type ItemJSON struct {
 	Creators     []Creator      `json:"creators"`
 	Resources    *ItemResources `json:"resources,omitempty"`
 	*SearchMatch
+	MatchedFields []string `json:"-"`
+	Preview       string   `json:"-"`
 }
 
 // SearchMatch is included only when a full-text hit or snippet exists.
@@ -318,9 +320,9 @@ func (s *Store) listItemsCore(ctx context.Context, opts ListItemsOptions) (*Arti
 	}
 
 	var cte, searchJoin, q, orderSQL, prepageOrderSQL string
-	staged := search != "" && !s.legacySearch
+	staged := search != "" && (!s.legacySearch || f.SearchIn != "")
 	if search != "" {
-		cte, searchJoin, q = s.searchJoin(search, ids, p)
+		cte, searchJoin, q = s.searchJoin(search, ids, p, f)
 		orderSQL = `sh.rank DESC, i."dateModified" ` + dir + `, i."itemID" ` + dir
 		prepageOrderSQL = `i.search_rank DESC, i."dateModified" ` + dir + `, i."itemID" ` + dir
 	} else {
@@ -410,6 +412,10 @@ func (s *Store) listItemsCore(ctx context.Context, opts ListItemsOptions) (*Arti
          AND ft.tsv IS NOT NULL
          AND ft."plainText" IS NOT NULL
      ) ft_hit ON true`, qIdx, qIdx)
+		if f.Compact {
+			headlineJoin += " " + strings.ReplaceAll(legacySourcesSQL, "/*like*/", p.add("%"+search+"%"))
+			ftsSelect = compactPreview(qIdx, f)
+		}
 	}
 
 	// Keep the window narrow and let PostgreSQL use a bounded top-N sort.
@@ -427,7 +433,7 @@ func (s *Store) listItemsCore(ctx context.Context, opts ListItemsOptions) (*Arti
 	}
 	var sql string
 	if staged {
-		sql = stagedPage(searchJoin+" "+scopeJoins, whereSQL, q, dir, limitParam, offsetParam, hydration, !libraryRows && opts.exportBatch == nil)
+		sql = stagedPage(searchJoin+" "+scopeJoins, whereSQL, q, dir, limitParam, offsetParam, hydration, !libraryRows && opts.exportBatch == nil, f)
 	} else {
 		sql = fmt.Sprintf(`%s page_ids AS MATERIALIZED (
   SELECT i."itemID", COUNT(*) OVER()::int AS _total %s
@@ -586,6 +592,12 @@ func scanItemRow(rows pgx.Rows) (ItemJSON, int, error) {
 		it.Creators = []Creator{}
 	}
 
+	if fields := toJSON("matchedFields"); fields != nil {
+		if err := json.Unmarshal(fields, &it.MatchedFields); err != nil {
+			return it, 0, fmt.Errorf("decode matched fields: %w", err)
+		}
+		it.Preview = str("preview")
+	}
 	// Search responses add fulltextHit/fulltextSnippet. The Node side only
 	// includes them when the snippet is non-empty or the hit is true.
 	snippet := str("fulltextSnippet")

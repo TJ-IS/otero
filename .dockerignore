@@ -16,4 +16,5 @@ web-mui/build
 artifacts
 web-mui/tsconfig.tsbuildinfo
 *.md
+!server/internal/httpapi/otero-open-api/SKILL.md
 .DS_Store

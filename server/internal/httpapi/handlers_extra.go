@@ -4,6 +4,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"net/http"
+	"net/url"
 	"strconv"
 	"strings"
 
@@ -23,7 +24,7 @@ func (s *Server) getItemExport(w http.ResponseWriter, r *http.Request) {
 	case "ris":
 		contentType, content = "application/x-research-info-systems", store.ToRis(*item)
 	default:
-		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "format must be bibtex or ris"})
+		s.writeFilterError(w, store.InvalidParameter("format", "format must be bibtex or ris", "Use format=bibtex or format=ris"))
 		return
 	}
 	w.Header().Set("Content-Type", contentType+"; charset=utf-8")
@@ -33,12 +34,12 @@ func (s *Server) getItemExport(w http.ResponseWriter, r *http.Request) {
 func (s *Server) getAuthorItems(w http.ResponseWriter, r *http.Request) {
 	id, err := strconv.Atoi(chiURLParam(r, "id"))
 	if err != nil {
-		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid author id"})
+		s.writeFilterError(w, store.InvalidParameter("id", "invalid author id", "Use the numeric id from /authors"))
 		return
 	}
 	filters, err := store.CurrentScope(r.Context()).ParseFilters(queryMap(r))
 	if err != nil {
-		if !s.writeStoreError(w, err) {
+		if !s.writeFilterError(w, err) {
 			s.writeInternal(w, err)
 		}
 		return
@@ -46,6 +47,14 @@ func (s *Server) getAuthorItems(w http.ResponseWriter, r *http.Request) {
 	page, err := s.store.ListAuthorItems(r.Context(), id, filters)
 	if err != nil {
 		s.writeItemError(w, err, "author not found")
+		return
+	}
+	if filters.Compact {
+		writeJSON(w, http.StatusOK, struct {
+			ID   int    `json:"id"`
+			Name string `json:"name"`
+			compactPage
+		}{page.ID, page.Name, summarizePage(&page.ArticlePage)})
 		return
 	}
 	writeJSON(w, http.StatusOK, page)
@@ -64,7 +73,7 @@ func (s *Server) getAuthors(w http.ResponseWriter, r *http.Request) {
 	q := queryMap(r)
 	f, err := store.CurrentScope(r.Context()).ParseFilters(q)
 	if err != nil {
-		if s.writeStoreError(w, err) {
+		if s.writeFilterError(w, err) {
 			return
 		}
 		s.writeInternal(w, err)
@@ -73,7 +82,7 @@ func (s *Server) getAuthors(w http.ResponseWriter, r *http.Request) {
 	// searchOpenAuthors() rejects an empty q with 400 rather than returning
 	// an empty page.
 	if isBlank(f.Q) {
-		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "q is required"})
+		s.writeFilterError(w, store.InvalidParameter("q", "q is required", "Supply a non-empty search term"))
 		return
 	}
 	res, err := s.store.SearchAuthors(r.Context(), f.Q, f, true)
@@ -88,13 +97,13 @@ func (s *Server) getSearch(w http.ResponseWriter, r *http.Request) {
 	q := queryMap(r)
 	needle := f_Q(q)
 	if isBlank(needle) {
-		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "q is required"})
+		s.writeFilterError(w, store.InvalidParameter("q", "q is required", "Supply a non-empty search term"))
 		return
 	}
 
 	f, err := store.CurrentScope(r.Context()).ParseFilters(q)
 	if err != nil {
-		if s.writeStoreError(w, err) {
+		if s.writeFilterError(w, err) {
 			return
 		}
 		s.writeInternal(w, err)
@@ -118,27 +127,35 @@ func (s *Server) getSearch(w http.ResponseWriter, r *http.Request) {
 	}
 	// Field order is part of the contract: q, then articles, then authors.
 	writeJSON(w, http.StatusOK, struct {
-		Q        string             `json:"q"`
-		Articles *store.ArticlePage `json:"articles"`
-		Authors  *store.AuthorPage  `json:"authors"`
-	}{Q: needle, Articles: articles, Authors: authors})
+		Q        string            `json:"q"`
+		Articles any               `json:"articles"`
+		Authors  *store.AuthorPage `json:"authors"`
+	}{Q: needle, Articles: presentArticles(articles, f.Compact), Authors: authors})
 }
 
 func f_Q(q map[string]string) string { return q["q"] }
 
-// requestBaseURL reconstructs the public origin the Node server derives from
-// the request (respecting X-Forwarded-Proto when behind a proxy).
+// The web proxy appends its own hop to the headers set by the public proxy.
+func firstForwarded(value string) string {
+	first, _, _ := strings.Cut(value, ",")
+	return strings.TrimSpace(first)
+}
+
 func requestBaseURL(r *http.Request) string {
-	scheme := "http"
-	if r.TLS != nil {
-		scheme = "https"
-	}
-	if v := r.Header.Get("X-Forwarded-Proto"); v != "" {
-		scheme = v
+	scheme := strings.ToLower(firstForwarded(r.Header.Get("X-Forwarded-Proto")))
+	if scheme != "http" && scheme != "https" {
+		scheme = "http"
+		if r.TLS != nil {
+			scheme = "https"
+		}
 	}
 	host := r.Host
-	if v := r.Header.Get("X-Forwarded-Host"); v != "" {
-		host = v
+	forwarded := firstForwarded(r.Header.Get("X-Forwarded-Host"))
+	if forwarded != "" {
+		origin, err := url.Parse(scheme + "://" + forwarded)
+		if err == nil && origin.Host == forwarded && origin.Hostname() != "" {
+			host = origin.Host
+		}
 	}
 	return scheme + "://" + host
 }
@@ -151,11 +168,6 @@ func (s *Server) getSkillMarkdown(w http.ResponseWriter, r *http.Request) {
 }
 
 const agentSkillsDiscoverySchema = "https://schemas.agentskills.io/discovery/0.2.0/schema.json"
-
-const (
-	oteroOpenAPISkillName        = "otero-open-api"
-	oteroOpenAPISkillDescription = "Read-only access to the Otero literature library across AIS Basket, UTD24 and FT50 via HTTP APIs. Use when searching papers or authors, resolving DOI or item keys, fetching structured full text, exporting citations, or querying corpus statistics."
-)
 
 // getAgentSkillsIndex serves the skill discovery document.
 func (s *Server) getAgentSkillsIndex(w http.ResponseWriter, r *http.Request) {

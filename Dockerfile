@@ -38,6 +38,7 @@ COPY --from=node-deps /app/node_modules ./node_modules
 COPY package*.json ./
 COPY src/ src/
 COPY server/internal/store/sql/ server/internal/store/sql/
+COPY server/internal/httpapi/otero-open-api/ server/internal/httpapi/otero-open-api/
 COPY target_dois.txt target_dois.txt
 COPY --from=go-build /out/otero /app/otero-go
 COPY --from=web-prod-deps /app/web-mui/node_modules ./web/node_modules

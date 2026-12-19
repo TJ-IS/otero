@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { Items, Item } from '../models/Item.js';
 import {
@@ -15,15 +16,19 @@ import {
   getOpenOverviewStats,
   getOpenTimeline,
 } from '../repositories/openApiRepo.js';
-import { journalNames, loadResources } from '../catalog/scope.js';
+import { journalNames, loadResources, requestScope } from '../catalog/scope.js';
 import { UNFILED } from './journalWhitelist.js';
 import { isBasketVisibleItem } from './itemVisibility.js';
 import { normalizeDoi } from '../utils/doi.js';
 import { signPdfAccess } from './pdfAccess.js';
 
-export const OTERO_OPEN_API_SKILL_NAME = 'otero-open-api';
-export const OTERO_OPEN_API_SKILL_DESCRIPTION =
-  'Read-only access to the Otero literature library across AIS Basket, UTD24 and FT50 via HTTP APIs. Use when searching papers or authors, resolving DOI or item keys, fetching structured full text, exporting citations, or querying corpus statistics.';
+const skillTemplate = readFileSync(
+  new URL('../../server/internal/httpapi/otero-open-api/SKILL.md', import.meta.url),
+  'utf8',
+);
+const [skillHeader] = skillTemplate.split('\n---\n', 1);
+export const OTERO_OPEN_API_SKILL_NAME = skillHeader.match(/^name: (.+)$/m)[1].trim();
+export const OTERO_OPEN_API_SKILL_DESCRIPTION = skillHeader.match(/^description: (.+)$/m)[1].trim();
 export const AGENT_SKILLS_DISCOVERY_SCHEMA =
   'https://schemas.agentskills.io/discovery/0.2.0/schema.json';
 
@@ -33,6 +38,23 @@ export class OpenApiError extends Error {
     this.status = status;
     this.extra = extra;
   }
+}
+
+function unknownJournal(param, name) {
+  const scope = requestScope();
+  const suggestions = (scope?.journals ?? [])
+    .filter((j) => [j.name, j.abbr].some((value) => value?.toLowerCase() === name.toLowerCase()))
+    .map((j) => j.name);
+  return new OpenApiError(400, 'unknown journal: ' + name, {
+    code: 'UNKNOWN_JOURNAL',
+    param,
+    hint: 'Use an exact journal name from /journals?scope=' + (scope?.code ?? 'ais'),
+    ...(suggestions.length ? { suggestions } : {}),
+  });
+}
+
+export function invalidParameter(param, error, hint) {
+  return new OpenApiError(400, error, { code: 'INVALID_PARAMETER', param, hint });
 }
 
 function parsePositiveInt(value, fallback) {
@@ -49,7 +71,11 @@ export function parseOpenFilters(query = {}) {
   const hasJournal = query.journal != null && String(query.journal).trim() !== '';
   const hasJournals = query.journals != null && String(query.journals).trim() !== '';
   if (hasJournal && hasJournals) {
-    throw new OpenApiError(400, 'use either journal or journals, not both');
+    throw invalidParameter(
+      'journal',
+      'use either journal or journals, not both',
+      'Use journal for one name or journals for a list',
+    );
   }
 
   let journal = null;
@@ -58,10 +84,14 @@ export function parseOpenFilters(query = {}) {
   if (hasJournal) {
     journal = String(query.journal).trim();
     if (journal === UNFILED) {
-      throw new OpenApiError(400, 'journal "待归档" is not available on the open API');
+      throw invalidParameter(
+        'journal',
+        'journal "待归档" is not available on the open API',
+        'Use one exact name from /journals',
+      );
     }
     if (!journalNames().includes(journal)) {
-      throw new OpenApiError(400, `unknown journal: ${journal}`);
+      throw unknownJournal('journal', journal);
     }
   } else if (hasJournals) {
     // Match exact titles before splitting on commas inside journal names.
@@ -74,22 +104,34 @@ export function parseOpenFilters(query = {}) {
       const match = names.find(
         (name) => rest.startsWith(name) && /^\s*(,|$)/.test(rest.slice(name.length)),
       );
-      if (!match) throw new OpenApiError(400, `unknown journal: ${rest.split(',')[0].trim()}`);
+      if (!match) throw unknownJournal('journals', rest.split(',')[0].trim());
       journals.push(match);
       rest = rest.slice(match.length).replace(/^[,\s]+/, '');
     }
     if (!journals.length)
-      throw new OpenApiError(400, 'journals must list at least one journal name');
+      throw invalidParameter(
+        'journals',
+        'journals must list at least one journal name',
+        'Use exact names from /journals',
+      );
   }
 
-  const year = query.year != null && query.year !== '' ? parsePositiveInt(query.year) : null;
-  let yearFrom =
-    query.yearFrom != null && query.yearFrom !== '' ? parsePositiveInt(query.yearFrom) : null;
-  let yearTo = query.yearTo != null && query.yearTo !== '' ? parsePositiveInt(query.yearTo) : null;
-
-  if (year != null && Number.isNaN(year)) throw new OpenApiError(400, 'invalid year');
-  if (yearFrom != null && Number.isNaN(yearFrom)) throw new OpenApiError(400, 'invalid yearFrom');
-  if (yearTo != null && Number.isNaN(yearTo)) throw new OpenApiError(400, 'invalid yearTo');
+  function readYear(key) {
+    const raw = query[key];
+    if (raw == null || raw === '') return null;
+    const value = String(raw).trim();
+    if (!/^\d{4}$/.test(value)) {
+      throw invalidParameter(
+        key,
+        'invalid ' + key,
+        'Use a four-digit year or yearFrom and yearTo for a range',
+      );
+    }
+    return Number(value);
+  }
+  const year = readYear('year');
+  let yearFrom = readYear('yearFrom');
+  let yearTo = readYear('yearTo');
 
   // Intersect explicit year into the from/to window.
   if (year != null) {
@@ -98,7 +140,11 @@ export function parseOpenFilters(query = {}) {
   }
 
   if (yearFrom != null && yearTo != null && yearFrom > yearTo) {
-    throw new OpenApiError(400, 'yearFrom cannot be greater than yearTo');
+    throw invalidParameter(
+      'yearFrom',
+      'yearFrom cannot be greater than yearTo',
+      'Use an inclusive range containing the requested year',
+    );
   }
 
   const type = query.type ? String(query.type).trim() : null;
@@ -116,6 +162,9 @@ export function parseOpenFilters(query = {}) {
     hasPdf: query.hasPdf,
     hasFullText: query.hasFullText,
     yearStatus: query.yearStatus,
+    searchIn: query.searchIn,
+    match: query.match,
+    compact: query.view === 'compact',
     basketOnly: true,
     requireDoiForArticles: true,
   };
@@ -128,15 +177,41 @@ export async function listOpenJournals() {
 
 export function listOpenMissingPdfDois({ journal, journals }) {
   if (typeof journal !== 'string' || !journal.trim() || journals != null) {
-    throw new OpenApiError(400, 'a single journal is required');
+    throw invalidParameter(
+      'journal',
+      'a single journal is required',
+      'Use one exact name from /journals',
+    );
   }
   const filters = parseOpenFilters({ journal });
   return getJournalMissingPdfDois(filters.journal);
 }
 
-function toArticlePage(result) {
+function presentArticle(item, compact) {
+  const data = item.toJSON();
+  if (!compact) return data;
+  const { title, publicationTitle, date, DOI } = data.fields;
+  const { matchedFields, preview } = item;
+  const field = matchedFields?.includes('abstractNote') ? 'abstractNote' : 'fullText';
   return {
-    items: result.items.map((it) => it.toJSON()),
+    key: data.key,
+    itemType: data.itemType,
+    fields: { title, publicationTitle, date, DOI },
+    creators: data.creators.map(({ id, firstName, lastName, creatorType }) => ({
+      id,
+      firstName,
+      lastName,
+      creatorType,
+    })),
+    matchedFields,
+    ...(preview ? { snippet: { field, text: preview } } : {}),
+    resources: data.resources,
+  };
+}
+
+function toArticlePage(result, compact) {
+  return {
+    items: result.items.map((it) => presentArticle(it, compact)),
     total: result.total,
     page: result.page,
     pageSize: result.pageSize,
@@ -148,9 +223,12 @@ export async function searchOpenArticles({ q, ...filters }) {
   const search = q != null && String(q).trim() ? String(q).trim() : undefined;
   const result = await Items.list({
     search,
+    compact: filters.compact,
     hasPdf: filters.hasPdf,
     hasFullText: filters.hasFullText,
     yearStatus: filters.yearStatus,
+    searchIn: filters.searchIn,
+    match: filters.match,
     type: filters.type,
     journal: filters.journal,
     journals: filters.journals,
@@ -165,12 +243,12 @@ export async function searchOpenArticles({ q, ...filters }) {
     sortDir: 'desc',
   });
   await loadResources(result.items);
-  return toArticlePage(result);
+  return toArticlePage(result, filters.compact);
 }
 
 export async function searchOpenAuthors({ q, ...filters }) {
   const needle = q != null ? String(q).trim() : '';
-  if (!needle) throw new OpenApiError(400, 'q is required');
+  if (!needle) throw invalidParameter('q', 'q is required', 'Supply a non-empty search term');
   return searchAuthors({
     q: needle,
     page: filters.page,
@@ -201,7 +279,7 @@ export async function getOpenAuthorItems(creatorId, filters) {
   if (!detail) throw new OpenApiError(404, 'author not found');
   const loaded = await Items.loadByIds(detail.itemIds);
   await loadResources(loaded.filter(Boolean));
-  const items = loaded.filter(Boolean).map((it) => it.toJSON());
+  const items = loaded.filter(Boolean).map((it) => presentArticle(it, filters.compact));
 
   return {
     id: detail.id,
@@ -216,7 +294,7 @@ export async function getOpenAuthorItems(creatorId, filters) {
 
 export async function unifiedOpenSearch({ q, ...filters }) {
   const needle = q != null ? String(q).trim() : '';
-  if (!needle) throw new OpenApiError(400, 'q is required');
+  if (!needle) throw invalidParameter('q', 'q is required', 'Supply a non-empty search term');
   const [articles, authors] = await Promise.all([
     searchOpenArticles({ q: needle, ...filters }),
     searchOpenAuthors({ q: needle, ...filters }),
@@ -226,7 +304,7 @@ export async function unifiedOpenSearch({ q, ...filters }) {
 
 async function loadItemByDoiOrThrow(doiRaw) {
   const doi = normalizeDoi(doiRaw);
-  if (!doi) throw new OpenApiError(400, 'doi is required');
+  if (!doi) throw invalidParameter('doi', 'doi is required', 'Supply a DOI or a doi.org URL');
   const row = await findItemByDoi(doi);
   if (!row) throw new OpenApiError(404, 'item not found for doi');
   const item = await Item.loadById(row.itemID);
@@ -331,7 +409,11 @@ export async function exportItemByKey(key, format = 'bibtex') {
   const item = await loadItemByKeyOrThrow(key);
   const normalized = String(format || 'bibtex').toLowerCase();
   if (!['bibtex', 'ris'].includes(normalized)) {
-    throw new OpenApiError(400, 'format must be bibtex or ris');
+    throw invalidParameter(
+      'format',
+      'format must be bibtex or ris',
+      'Use format=bibtex or format=ris',
+    );
   }
   return {
     format: normalized,
@@ -342,7 +424,11 @@ export async function exportItemByKey(key, format = 'bibtex') {
 export async function exportOpenArticles({ format = 'bibtex', q, ...filters }) {
   const normalized = String(format || 'bibtex').toLowerCase();
   if (!['bibtex', 'ris'].includes(normalized)) {
-    throw new OpenApiError(400, 'format must be bibtex or ris');
+    throw invalidParameter(
+      'format',
+      'format must be bibtex or ris',
+      'Use format=bibtex or format=ris',
+    );
   }
   const common = {
     search: q != null && String(q).trim() ? String(q).trim() : undefined,
@@ -359,6 +445,8 @@ export async function exportOpenArticles({ format = 'bibtex', q, ...filters }) {
     hasPdf: filters.hasPdf,
     hasFullText: filters.hasFullText,
     yearStatus: filters.yearStatus,
+    searchIn: filters.searchIn,
+    match: filters.match,
     sortField: 'date',
     sortDir: 'desc',
   };
@@ -409,147 +497,5 @@ export function buildAgentSkillsIndex({ markdown }) {
 
 export function buildSkillMarkdown({ baseUrl }) {
   const base = String(baseUrl || '').replace(/\/$/, '');
-  return `---
-name: ${OTERO_OPEN_API_SKILL_NAME}
-description: ${OTERO_OPEN_API_SKILL_DESCRIPTION}
----
-
-# Otero Open API
-
-Read-only HTTP API for the Otero literature corpus.
-
-## When to use
-
-- Search papers by keyword (title, abstract, DOI, authors, full text)
-- Search authors by name
-- List an author's papers
-- Discover journal lists and filter by journal or year range
-- Resolve a DOI to metadata, MinerU markdown, or a PDF download URL
-- Follow an item key to metadata, structured full text, BibTeX, or RIS
-- Query facets, corpus coverage, and the publication timeline
-
-## Base URL
-
-\`${base}/api/open/v1\`
-
-All endpoints are **GET** and **read-only**. Do not attempt POST/PATCH/DELETE against this namespace.
-
-## Visibility
-
-- Call \`/scopes\` to discover active editions. Use the same \`scope\` on all data requests, including key, DOI, author, resource, export and statistics requests.
-- \`scope=ais\` is the default. Other choices include \`utd24\`, \`ft50\` and \`all\` (the deduplicated union of current lists). Membership applies to every publication year.
-- Only non-deleted top-level items in that scope are public. Journal articles require a non-blank DOI.
-- Use \`resources=1\` on metadata requests to include \`item.resources\` with canonical \`journal\`, \`pdf\` and \`fullText\` availability. Metadata and citations can be available without a PDF.
-- The internal "待归档" (unfiled) bucket is never exposed
-
-## Pagination
-
-- \`page\` (default 1)
-- \`pageSize\` (default 20, max 100)
-- List responses: \`{ items, total, page, pageSize, totalPages }\`
-
-## Shared filters
-
-Use on \`/articles\`, \`/authors\`, \`/authors/:id/items\`, \`/search\`, \`/facets\`, and \`/stats/timeline\`:
-
-| Param | Description |
-|-------|-------------|
-| \`journal\` | Exact journal name returned by /journals for this scope |
-| \`journals\` | Comma-separated journal names (mutually exclusive with \`journal\`) |
-| \`year\` | Exact publication year |
-| \`yearFrom\` / \`yearTo\` | Inclusive year range |
-| \`type\` | Item type, e.g. \`journalArticle\` |
-
-## Endpoints
-
-### Journal lists
-
-\`GET ${base}/api/open/v1/scopes\`
-
-Returns \`defaultScope\` and \`scopes\` with code, name, version, journalCount and journals.
-
-### Journals
-
-\`GET ${base}/api/open/v1/journals?scope=ais\`
-
-### Search articles
-
-\`GET ${base}/api/open/v1/articles?q=blockchain&yearFrom=2018&yearTo=2022&journal=MIS%20Quarterly&page=1&pageSize=20\`
-
-\`q\` is optional (filter-only browsing is allowed).
-
-### Export filtered articles
-
-\`GET ${base}/api/open/v1/articles/export?q=platform&format=bibtex\`
-
-\`format\` is \`bibtex\` (default) or \`ris\`.
-
-### Facets
-
-\`GET ${base}/api/open/v1/facets?q=platform&yearFrom=2020\`
-
-Returns journal, year, item-type, DOI, PDF, and markdown availability counts for the filtered result set.
-
-### Search authors
-
-\`GET ${base}/api/open/v1/authors?q=Smith&page=1&pageSize=20\`
-
-\`q\` is required.
-
-### Author items
-
-\`GET ${base}/api/open/v1/authors/{id}/items?page=1&pageSize=20\`
-
-### Unified search
-
-\`GET ${base}/api/open/v1/search?q=platform&page=1&pageSize=10\`
-
-Returns \`{ q, articles, authors }\` (each bucket paginated).
-
-### By DOI
-
-\`GET ${base}/api/open/v1/items/by-doi?doi=10.1234/example\`
-
-\`GET ${base}/api/open/v1/items/by-doi/markdown?doi=10.1234/example\`
-
-\`GET ${base}/api/open/v1/items/by-doi/pdf-url?doi=10.1234/example\`
-
-DOI may include an \`https://doi.org/\` prefix. \`pdf-url\` returns a short-lived signed URL (\`expiresAt\`, typically 10 minutes). Fetch \`pdf-url\` immediately before downloading; do not cache the file URL.
-
-### By item key
-
-Use the \`key\` returned by article and search results:
-
-\`GET ${base}/api/open/v1/items/{key}\`
-
-\`GET ${base}/api/open/v1/items/{key}/markdown\`
-
-\`GET ${base}/api/open/v1/items/{key}/pdf-url\`
-
-\`GET ${base}/api/open/v1/items/{key}/structure\`
-
-\`GET ${base}/api/open/v1/items/{key}/export?format=bibtex\`
-
-The structure response can include outline, figures, tables, equations, charts, references, footnotes, and publisher stamp.
-
-### Statistics
-
-For \`/articles\`, use \`hasPdf\` and \`hasFullText\` independently with \`1\` or \`0\`. Use \`yearStatus=missing\` for absent dates and \`yearStatus=invalid\` for unusable dates. The overview returns \`resourceCounts\` with \`both\`, \`pdfOnly\`, \`fullTextOnly\` and \`neither\`. The timeline and facets report \`missingYear\` and \`invalidYear\` separately.
-
-\`GET ${base}/api/open/v1/stats/overview\`
-
-\`GET ${base}/api/open/v1/stats/timeline?journal=MIS%20Quarterly\`
-
-## Errors
-
-- \`400\` invalid parameters
-- \`404\` not found / markdown or PDF unavailable
-
-## Agent tips
-
-1. Call \`/journals?scope=...\` first if you need exact journal names for filters.
-2. Prefer \`/search\` when the user query could match either papers or people.
-3. When a search result already provides \`key\`, prefer key-based endpoints and avoid resolving the DOI again.
-4. Fetch \`/items/{key}/structure\` when only references, tables, figures, or the outline are needed.
-`;
+  return skillTemplate.replaceAll('__BASE_URL__', () => base);
 }

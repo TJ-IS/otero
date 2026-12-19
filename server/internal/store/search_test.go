@@ -159,7 +159,63 @@ func TestSearchPipeline(t *testing.T) {
 	if legacy.Total != 3 || legacy.Items[0].Key != strong.Key || legacy.Items[0].FulltextSnippet == nil {
 		t.Fatalf("unexpected legacy ranking: %+v", legacy)
 	}
+	opts.Filters.Compact = true
+	for _, legacyMode := range []bool{true, false} {
+		s.legacySearch = legacyMode
+		compact, err := s.ListOpenArticles(ctx, opts)
+		check(err)
+		if compact.Total != 3 || len(compact.Items) != 3 {
+			t.Fatalf("unexpected compact page: %+v", compact)
+		}
+		for _, item := range compact.Items {
+			fields := []string{"fullText"}
+			if item.Key == exact.Key {
+				fields = []string{"title", "fullText"}
+			}
+			if !slices.Equal(item.MatchedFields, fields) || !strings.Contains(item.Preview, term) {
+				t.Fatalf("incorrect compact match (legacy=%v): %+v", legacyMode, item)
+			}
+		}
+	}
 	s.legacySearch = false
+
+	// Terms may be split across fields. A phrase must occur within a field.
+	split := create("Quantum", strings.Repeat("Background. ", 50)+"Ledger systems", "10.9999/split", "")
+	paired := create("Study", "A quantum ledger system", "10.9999/pair", "")
+	bodyOnly := create("Topic", "", "10.9999/only", "a quantum ledger system")
+	for _, tc := range []struct {
+		field, match string
+		want         []string
+	}{
+		{"titleAbstract", "all", []string{split.Key, paired.Key}},
+		{"titleAbstract", "phrase", []string{paired.Key}},
+		{"fullText", "phrase", []string{bodyOnly.Key}},
+	} {
+		f := Filters{Q: "quantum ledger", SearchIn: tc.field, Match: tc.match, Compact: true}
+		opts := ListItemsOptions{Search: f.Q, Filters: f, RequireDOIForArticles: true}
+		page, err := s.ListOpenArticles(ctx, opts)
+		check(err)
+		if page.Total != len(tc.want) || len(page.Items) != len(tc.want) {
+			t.Fatalf("%v: unexpected page %+v", tc, page)
+		}
+		for i, item := range page.Items {
+			if item.Key != tc.want[i] || len(item.MatchedFields) == 0 || !strings.Contains(strings.ToLower(item.Preview), "ledger") {
+				t.Fatalf("incorrect match for %v: %+v", tc, item)
+			}
+			if item.Key == split.Key && !slices.Equal(item.MatchedFields, []string{"title", "abstractNote"}) {
+				t.Fatalf("split sources: %v", item.MatchedFields)
+			}
+		}
+		facets, err := s.GetOpenFacets(ctx, f)
+		check(err)
+		timeline, err := s.GetOpenTimeline(ctx, f)
+		check(err)
+		_, count, err := s.ExportItems(ctx, opts, "ris")
+		check(err)
+		if facets.Availability.WithDoi != page.Total || !slices.Equal(timeline.Years, []YearCount{{Year: 2024, Count: page.Total}}) || count != page.Total {
+			t.Fatalf("inconsistent results for %v", tc)
+		}
+	}
 
 	// Cross the batch boundary, with enough matches for a third page.
 	_, err = tx.Exec(ctx, `WITH copies AS (

@@ -145,7 +145,9 @@ test('metadata, body, pagination, facets and exports agree on the same papers', 
   const exact = await makeItem({ title: q.toUpperCase() });
   const partial = await makeItem({ title: `Research on ${q}` });
   const author = await makeItem({ creator: { firstName: q, lastName: 'Researcher' } });
-  const abstract = await makeItem({ abstract: `Our study addresses ${q}.` });
+  const abstract = await makeItem({
+    abstract: 'Context. '.repeat(70) + `Our study addresses <b>${q}s</b>.`,
+  });
   const doi = await makeItem({ doi: `10.9999/${q}` });
   const body = await makeItem({ title: `Body only ${tag}` });
   await makeItem({ title: q, doi: null });
@@ -169,6 +171,22 @@ test('metadata, body, pagination, facets and exports agree on the same papers', 
   } else {
     assert.match(mixed.fulltextSnippet, new RegExp(q));
   }
+  const compact = (await get('search', { view: 'compact' })).body.articles;
+  assert.deepEqual(
+    compact.items.map((item) => item.key),
+    keys,
+  );
+  const sources = new Map(compact.items.map((item) => [item.key, item.matchedFields]));
+  assert.deepEqual(sources.get(exact.key), ['title', 'fullText']);
+  assert.deepEqual(sources.get(partial.key), ['title']);
+  assert.deepEqual(sources.get(author.key), ['creators']);
+  assert.deepEqual(sources.get(abstract.key), ['abstractNote']);
+  const snippet = compact.items.find((item) => item.key === abstract.key).snippet;
+  assert.ok(
+    snippet.text.includes(q + 's') && !snippet.text.includes('<b>') && snippet.text.length <= 240,
+  );
+  assert.deepEqual(sources.get(doi.key), ['DOI']);
+  assert.deepEqual(sources.get(body.key), ['fullText']);
   const last = await get('search', { page: 3, pageSize: 2 });
   assert.deepEqual(
     last.body.articles.items.map((item) => item.key),
@@ -206,5 +224,99 @@ test('staged lookup promotes the DOI or whitespace-normalized title without drop
     }
     const keys = await Items.listKeys({ search: q, basketOnly: true, requireDoiForArticles: true });
     assert.deepEqual(keys.sort(), body.items.map((item) => item.key).sort());
+  }
+});
+
+test('agent topic screening distinguishes split, phrase and indexed body matches', async () => {
+  const topic = uniqueToken + 'topic';
+  const q = topic + ' credit';
+  const split = await makeItem({
+    title: topic,
+    abstract: 'Preface. '.repeat(60) + 'Credit allocation',
+  });
+  const pair = await makeItem({
+    title: 'Lending',
+    abstract: 'Background. '.repeat(60) + q + ' analysis.',
+  });
+  const body = await makeItem({ title: 'Other' });
+  await indexPlainText(body.id, q);
+  await indexPlainText(split.id, 'CREDIT between terms ' + topic);
+  const get = (path, params = {}) =>
+    request(app)
+      .get('/api/open/v1/' + path)
+      .query({ scope: 'all', q, searchIn: 'titleAbstract', ...params })
+      .expect(200);
+  const all = (await get('articles', { view: 'compact', resources: 1 })).body;
+  assert.deepEqual(
+    all.items.map((it) => it.key),
+    [split.key, pair.key],
+  );
+  assert.deepEqual(all.items[0].matchedFields, ['title', 'abstractNote']);
+  assert.ok(all.items[0].snippet.text.includes('Credit'));
+  assert.equal(all.items[1].snippet.field, 'abstractNote');
+  assert.ok(all.items[1].snippet.text.includes(topic) && all.items[1].snippet.text.length <= 240);
+  assert.ok(!('abstractNote' in all.items[1].fields));
+  const phrase = (await get('articles', { match: 'phrase' })).body;
+  assert.equal(phrase.total, 1);
+  assert.equal(phrase.items[0].key, pair.key);
+  const full = (
+    await get('articles', { searchIn: 'fullText', match: 'phrase', view: 'compact', resources: 1 })
+  ).body;
+  assert.equal(full.total, 1);
+  assert.equal(full.items[0].key, body.key);
+  assert.equal(full.items[0].resources.fullText, true);
+  assert.deepEqual(full.items[0].matchedFields, ['fullText']);
+  assert.equal(full.items[0].snippet.field, 'fullText');
+  const allInBody = { searchIn: 'fullText', match: 'all' };
+  assert.equal((await get('articles', allInBody)).body.total, 2);
+  assert.equal((await get('facets', allInBody)).body.availability.withDoi, 2);
+  assert.equal((await get('stats/timeline', allInBody)).body.years[0].count, 2);
+  const ris = await get('articles/export', { ...allInBody, format: 'ris' });
+  assert.equal(ris.headers['x-export-count'], '2');
+  assert.equal((await get('facets', { match: 'phrase' })).body.availability.withDoi, 1);
+  assert.equal((await get('stats/timeline', { match: 'phrase' })).body.years[0].count, 1);
+  assert.equal(
+    (await get('articles/export', { format: 'ris', match: 'phrase' })).headers['x-export-count'],
+    '1',
+  );
+});
+
+test('compact articles preserve author identity and errors guide correction', async () => {
+  const firstName = uniqueToken + 'First';
+  const item = await makeItem({
+    title: uniqueToken + 'book',
+    creator: { firstName, lastName: 'Rao' },
+  });
+  const get = (path, query) =>
+    request(app)
+      .get('/api/open/v1/' + path)
+      .query({ scope: 'all', ...query });
+  const { body } = await get('authors', { q: firstName + ' Rao' }).expect(200);
+  const author = body.items[0];
+  const reverse = await get('authors', { q: author.name }).expect(200);
+  assert.deepEqual(reverse.body, body);
+  const papers = await get('authors/' + author.id + '/items', {
+    view: 'compact',
+    resources: '1',
+  }).expect(200);
+  assert.equal(papers.body.items[0].key, item.key);
+  assert.equal(papers.body.items[0].creators[0].id, author.id);
+  assert.ok(!('matchedFields' in papers.body.items[0]));
+  for (const [param, query] of [
+    ['journal', { journal: 'MISQ' }],
+    ['hasFullText', { hasFullText: 'yes' }],
+    ['yearStatus', { yearStatus: 'bad' }],
+    ['year', { year: '2020-2022' }],
+    ['yearFrom', { yearFrom: '2020', yearTo: '2019' }],
+    ['resources', { resources: 'maybe' }],
+    ['match', { q: 'topic', searchIn: 'titleAbstract', match: 'other' }],
+    ['q', { searchIn: 'fullText', q: '  ' }],
+    ['searchIn', { match: 'phrase' }],
+    ['view', { view: 'other' }],
+  ]) {
+    const response = await get('articles', query).expect(400);
+    assert.equal(response.body.param, param);
+    assert.ok(response.body.code && response.body.hint && response.body.error);
+    if (param === 'journal') assert.deepEqual(response.body.suggestions, ['MIS Quarterly']);
   }
 });

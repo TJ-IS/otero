@@ -99,6 +99,20 @@ func (s *Server) getItemStructure(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 	}
+	if parts := r.URL.Query().Get("parts"); parts != "" {
+		fields := map[string]any{
+			"outline": result.Outline, "publisherStamp": result.PublisherStamp, "figures": result.Figures,
+			"tables": result.Tables, "equations": result.Equations, "charts": result.Charts,
+			"references": result.References, "footnotes": result.Footnotes,
+		}
+		selected := map[string]any{"state": result.State, "itemKey": result.ItemKey, "pageCount": result.PageCount}
+		for _, part := range strings.Split(parts, ",") {
+			name := strings.TrimSpace(part)
+			selected[name] = fields[name]
+		}
+		writeJSON(w, http.StatusOK, selected)
+		return
+	}
 	writeJSON(w, http.StatusOK, result)
 }
 

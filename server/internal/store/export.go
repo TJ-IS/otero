@@ -244,7 +244,7 @@ func (s *Store) ExportItems(ctx context.Context, opts ListItemsOptions, format s
 	}
 	opts.Filters.PageSize = 200
 	opts.TopLevelOnly = true
-	if strings.TrimSpace(opts.Search) != "" && !s.legacySearch {
+	if strings.TrimSpace(opts.Search) != "" && (!s.legacySearch || opts.Filters.SearchIn != "") {
 		opts.Filters.Page = 1
 		opts.exportBatch = appendBatch
 		_, err := s.listItemsCore(ctx, opts)

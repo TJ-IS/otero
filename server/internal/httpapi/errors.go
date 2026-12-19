@@ -35,12 +35,3 @@ func (s *Server) writeItemError(w http.ResponseWriter, err error, notFoundMsg st
 	}
 	s.writeInternal(w, err)
 }
-
-// writeStoreError handles both 400-class filter errors and 404s.
-func (s *Server) writeStoreError(w http.ResponseWriter, err error) bool {
-	if fe, ok := err.(*store.FilterError); ok {
-		writeJSON(w, fe.Status, map[string]string{"error": fe.Message})
-		return true
-	}
-	return false
-}

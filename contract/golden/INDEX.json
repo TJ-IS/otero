@@ -115,8 +115,8 @@
       "path": "/api/open/v1/articles?journal=Not%20A%20Real%20Journal",
       "status": 400,
       "contentType": "application/json; charset=utf-8",
-      "bodySha256": "df117ff4ee5fa0564122dae5451e1239a3fa4e56d4e95b75ac3dce02eae21249",
-      "bodyBytes": 47
+      "bodySha256": "3e7bab8b0601eb35c55c6c69bd3f23a4a855ac106a1c68a5946bc25c624e1c0c",
+      "bodyBytes": 150
     },
     {
       "id": "articles-journals-multi",
@@ -277,8 +277,8 @@
       "path": "/api/open/v1/articles/export?format=docx",
       "status": 400,
       "contentType": "application/json; charset=utf-8",
-      "bodySha256": "f7ac1f2dbce3bdea8bb63ae96257f8e8029ea27bf984db1468f05effac732a20",
-      "bodyBytes": 40
+      "bodySha256": "e7bf523bfc14a95b8de034051ec11403d9bb3701810b7b75831f9ca7a3e7561b",
+      "bodyBytes": 125
     },
     {
       "id": "facets-default",
@@ -358,8 +358,8 @@
       "path": "/api/open/v1/authors",
       "status": 400,
       "contentType": "application/json; charset=utf-8",
-      "bodySha256": "e3ef1e6f3c5482dd3a7c35b3b569fbdca3e0bbe5994dfa79fc609985c245a887",
-      "bodyBytes": 25
+      "bodySha256": "303de39a4a5718b1f162fa801f737226ec0055783a6a9c3c52b2aff1b0e1e8b9",
+      "bodyBytes": 104
     },
     {
       "id": "authors-page2",
@@ -367,8 +367,8 @@
       "path": "/api/open/v1/authors?page=2&pageSize=10",
       "status": 400,
       "contentType": "application/json; charset=utf-8",
-      "bodySha256": "e3ef1e6f3c5482dd3a7c35b3b569fbdca3e0bbe5994dfa79fc609985c245a887",
-      "bodyBytes": 25
+      "bodySha256": "303de39a4a5718b1f162fa801f737226ec0055783a6a9c3c52b2aff1b0e1e8b9",
+      "bodyBytes": 104
     },
     {
       "id": "authors-q",
@@ -403,8 +403,8 @@
       "path": "/api/open/v1/search?q=",
       "status": 400,
       "contentType": "application/json; charset=utf-8",
-      "bodySha256": "e3ef1e6f3c5482dd3a7c35b3b569fbdca3e0bbe5994dfa79fc609985c245a887",
-      "bodyBytes": 25
+      "bodySha256": "303de39a4a5718b1f162fa801f737226ec0055783a6a9c3c52b2aff1b0e1e8b9",
+      "bodyBytes": 104
     },
     {
       "id": "item-by-key-known",
@@ -466,8 +466,8 @@
       "path": "/api/open/v1/SKILL.md",
       "status": 200,
       "contentType": "text/markdown; charset=utf-8",
-      "bodySha256": "0efeb5c29afadba0f78431e85f3457cb160d81d946b9735eb4d85aa1c41f564c",
-      "bodyBytes": 4220
+      "bodySha256": "727df20211f78682823931ce46aef11dcdba3c578636a6d254844121d99738c2",
+      "bodyBytes": 5645
     },
     {
       "id": "wellknown-skills",
@@ -475,8 +475,8 @@
       "path": "/.well-known/agent-skills/otero-open-api/SKILL.md",
       "status": 200,
       "contentType": "text/markdown; charset=utf-8",
-      "bodySha256": "0efeb5c29afadba0f78431e85f3457cb160d81d946b9735eb4d85aa1c41f564c",
-      "bodyBytes": 4220
+      "bodySha256": "727df20211f78682823931ce46aef11dcdba3c578636a6d254844121d99738c2",
+      "bodyBytes": 5645
     },
     {
       "id": "internal-journals-admin",

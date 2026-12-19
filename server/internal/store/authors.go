@@ -118,6 +118,10 @@ func (s *Store) SearchAuthors(ctx context.Context, needle string, f Filters, req
 
 	likeParam := p.add("%" + needle + "%")
 	nameMatch := `(COALESCE(c."firstName",'') || ' ' || COALESCE(c."lastName",'')) ILIKE ` + likeParam
+	if last, first, ok := strings.Cut(needle, ","); ok && strings.TrimSpace(first) != "" && strings.TrimSpace(last) != "" {
+		reordered := p.add("%" + strings.TrimSpace(first) + " " + strings.TrimSpace(last) + "%")
+		nameMatch = "(" + nameMatch + ` OR (COALESCE(c."firstName",'') || ' ' || COALESCE(c."lastName",'')) ILIKE ` + reordered + ")"
+	}
 	if s.legacySearch {
 		nameMatch = "(" + nameMatch + ` OR c."lastName" ILIKE ` + likeParam + ` OR c."firstName" ILIKE ` + likeParam + ")"
 	}

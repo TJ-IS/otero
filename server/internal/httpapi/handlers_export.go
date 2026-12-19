@@ -15,13 +15,13 @@ func (s *Server) getArticlesExport(w http.ResponseWriter, r *http.Request) {
 		format = "bibtex"
 	}
 	if format != "bibtex" && format != "ris" {
-		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "format must be bibtex or ris"})
+		s.writeFilterError(w, store.InvalidParameter("format", "format must be bibtex or ris", "Use format=bibtex or format=ris"))
 		return
 	}
 
 	f, err := store.CurrentScope(r.Context()).ParseFilters(q)
 	if err != nil {
-		if s.writeStoreError(w, err) {
+		if s.writeFilterError(w, err) {
 			return
 		}
 		s.writeInternal(w, err)

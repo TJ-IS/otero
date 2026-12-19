@@ -3,6 +3,6 @@
 # path: /api/open/v1/authors?page=2&pageSize=10
 # status: 400
 # content-type: application/json; charset=utf-8
-# body-bytes: 25
+# body-bytes: 104
 # --- body ---
-{"error":"q is required"}
+{"error":"q is required","code":"INVALID_PARAMETER","param":"q","hint":"Supply a non-empty search term"}

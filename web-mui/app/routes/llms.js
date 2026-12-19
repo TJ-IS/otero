@@ -1,10 +1,17 @@
 export function loader() {
-  const origin = process.env.PUBLIC_BASE_URL || 'https://ais-basket.xyz';
+  const origin = new URL(process.env.PUBLIC_BASE_URL || 'https://ais-basket.xyz').origin;
   const body = `# Otero
 
 > Otero is a read-only literature library and Open API for AIS Basket, UTD24 and FT50 journals. Browse metadata, search articles and authors, view corpus stats, and fetch structured full text when available.
 
-All public endpoints are GET-only. Pass the same \`scope\` with every request. The default is \`ais\`. Use \`utd24\`, \`ft50\` or \`all\` for the other lists or their deduplicated union. Only non-deleted top-level records in the selected scope are visible. Journal articles require a DOI. Include \`resources=1\` for PDF and full-text availability.
+All public endpoints are GET-only. Pass the same \`scope\` with every request. The HTTP default is \`ais\`. Agents should explicitly choose \`all\` for unrestricted research. Use \`utd24\`, \`ft50\` or \`all\` for the other lists or their deduplicated union. Only non-deleted top-level records in the selected scope are visible. Journal articles require a DOI. Include \`resources=1\` for PDF and full-text availability.
+
+## Research
+
+- [Discover editions](${origin}/api/open/v1/scopes?view=compact)
+- [Exact journal names](${origin}/api/open/v1/journals?scope=all)
+- [Screen titles and abstracts](${origin}/api/open/v1/articles?scope=all&q=digital%20transformation&searchIn=titleAbstract&match=phrase&view=compact&resources=1&pageSize=10)
+- Use matchedFields and snippet to screen papers. Try searchIn=fullText for supplemental mentions. Follow key for metadata, parts=outline on structure, or citation export.
 
 ## Docs
 

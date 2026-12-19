@@ -38,6 +38,8 @@ export class Item extends DataObject {
     // Optional search extras (list/search responses only).
     this.fulltextSnippet = opts.fulltextSnippet ?? null;
     this.fulltextHit = !!opts.fulltextHit;
+    this.matchedFields = opts.matchedFields;
+    this.preview = opts.preview;
   }
 
   get itemType() {
@@ -248,6 +250,8 @@ function _bulkRowToItem(row) {
     creators: row.creators,
     fulltextSnippet: row.fulltextSnippet ?? null,
     fulltextHit: !!row.fulltextHit,
+    matchedFields: row.matchedFields,
+    preview: row.preview,
   });
 }
 

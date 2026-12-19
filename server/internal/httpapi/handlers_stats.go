@@ -21,7 +21,7 @@ func queryMap(r *http.Request) map[string]string {
 
 func (s *Server) writeFilterError(w http.ResponseWriter, err error) bool {
 	if fe, ok := err.(*store.FilterError); ok {
-		writeJSON(w, fe.Status, map[string]string{"error": fe.Message})
+		writeJSON(w, fe.Status, fe)
 		return true
 	}
 	return false

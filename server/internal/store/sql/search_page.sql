@@ -1,5 +1,5 @@
 WITH matched AS MATERIALIZED (
-  SELECT i."itemID", i."dateModified", sh.priority, sh.body
+  SELECT i."itemID", i."dateModified", sh.priority, sh.body /*sources*/
   FROM items i /*joins*/ WHERE /*filters*/
 ), counts AS (
   SELECT count(*)::int AS _total, count(*) FILTER (WHERE priority > 1) AS metadata,
@@ -10,7 +10,7 @@ WITH matched AS MATERIALIZED (
       SELECT plainto_tsquery('simple', coalesce(string_agg(token, ' ')
                FILTER (WHERE cardinality(lexemes)>0), /*q*/))
       FROM ts_debug('english', /*q*/)
-    ) ELSE plainto_tsquery('simple', /*q*/) END AS rank_query
+    ) ELSE /*query*/ END AS rank_query
   FROM matched
 ), page_ids AS MATERIALIZED (
   SELECT m.*, counts._total,

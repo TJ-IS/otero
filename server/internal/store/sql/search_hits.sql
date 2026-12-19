@@ -1,5 +1,13 @@
 -- One row per paper. Keep the body hit independent of the best metadata match.
-SELECT hit."itemID", max(hit.priority) AS priority, bool_or(hit.priority=1) AS body
+SELECT hit."itemID", max(hit.priority) AS priority, bool_or(hit.priority=1) AS body,
+  array_remove(ARRAY[
+    CASE WHEN bool_or(hit.priority IN (6,7)) THEN 'title' END,
+    CASE WHEN bool_or(hit.priority=4) THEN 'abstractNote' END,
+    CASE WHEN bool_or(hit.priority=5) THEN 'creators' END,
+    CASE WHEN bool_or(hit.priority=3) THEN 'publicationTitle' END,
+    CASE WHEN bool_or(hit.priority IN (2,8)) THEN 'DOI' END,
+    CASE WHEN bool_or(hit.priority=1) THEN 'fullText' END
+  ], NULL) AS sources
 FROM (
   SELECT ft."itemID", 1 AS priority
   FROM "itemFullText" ft

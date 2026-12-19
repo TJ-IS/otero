@@ -1,5 +1,4 @@
-import { getScopes, resolveScope } from '../catalog/scope.js';
-import { asyncHandler } from '../utils/asyncHandler.js';
+import { resolveScope } from '../catalog/scope.js';
 import express from 'express';
 import { json } from 'express';
 import { itemsRouter } from './routes/items.js';
@@ -51,13 +50,10 @@ export function buildApp() {
   // these endpoints expose connection strings, storage endpoints and creds.
   app.use('/api/admin', requireEditor, adminRouter);
 
-  app.get(
-    '/api/open/v1/scopes',
-    asyncHandler(async (req, res) => res.json({ defaultScope: 'ais', scopes: await getScopes() })),
-  );
   app.use('/api', (req, res, next) => {
     if (
       req.path === '/open/v1/SKILL.md' ||
+      req.path === '/open/v1/scopes' ||
       !/^\/(open\/v1|items|journals|authors|stats|merkle|collections|attachments\/[^/]+\/fulltext)(?:\/|$)/i.test(
         req.path,
       )

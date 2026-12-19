@@ -56,3 +56,27 @@ for (const prefix of prefixes) {
     assert.match(skillRes.text, new RegExp(`http://${host}/api/open/v1`));
   });
 }
+
+test('both discovery indexes serve the same executable skill behind multiple proxies', async () => {
+  const headers = {
+    'X-Forwarded-Proto': 'https, http',
+    'X-Forwarded-Host': 'papers.example:8443, localhost',
+  };
+  const live = await request(app).get('/api/open/v1/SKILL.md').set(headers).expect(200);
+  for (const prefix of prefixes) {
+    const { body } = await request(app)
+      .get(prefix + '/index.json')
+      .set(headers)
+      .expect(200);
+    const entry = body.skills[0];
+    const md = await request(app)
+      .get(prefix + '/' + entry.url)
+      .set(headers)
+      .expect(200);
+    assert.equal(md.text, live.text);
+    assert.equal(entry.digest, skillMarkdownDigest(md.text));
+    assert.ok(md.text.includes('description: ' + entry.description + '\n'));
+    assert.ok(md.text.includes('https://papers.example:8443/api/open/v1/articles'));
+    assert.ok(!md.text.includes('https,') && !md.text.includes('__BASE_URL__'));
+  }
+});

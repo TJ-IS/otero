@@ -274,6 +274,13 @@ export async function searchAuthors({
   const likeParam = p++;
   params.push(like);
   let nameMatch = `(COALESCE(c."firstName",'') || ' ' || COALESCE(c."lastName",'')) ILIKE $${likeParam}`;
+  const comma = needle.indexOf(',');
+  const last = needle.slice(0, comma).trim();
+  const first = needle.slice(comma + 1).trim();
+  if (comma > 0 && last && first) {
+    params.push(`%${first} ${last}%`);
+    nameMatch = `(${nameMatch} OR (COALESCE(c."firstName",'') || ' ' || COALESCE(c."lastName",'')) ILIKE $${p++})`;
+  }
   if (config.searchPipeline === 'legacy') {
     nameMatch = `(${nameMatch} OR c."lastName" ILIKE $${likeParam} OR c."firstName" ILIKE $${likeParam})`;
   }

@@ -6,8 +6,20 @@ function pdfSecret() {
 }
 
 export function requestBaseUrl(req) {
-  const proto = req.get?.('x-forwarded-proto') || req.protocol || 'http';
-  const host = req.get?.('x-forwarded-host') || req.get?.('host') || 'localhost';
+  const first = (name) => req.get?.(name)?.split(',', 1)[0].trim();
+  const forwardedProto = first('x-forwarded-proto')?.toLowerCase();
+  const proto = ['http', 'https'].includes(forwardedProto)
+    ? forwardedProto
+    : req.protocol === 'https'
+      ? 'https'
+      : 'http';
+  const forwardedHost = first('x-forwarded-host');
+  const host =
+    forwardedHost &&
+    /^[a-z0-9.[\]:-]+$/i.test(forwardedHost) &&
+    URL.canParse(proto + '://' + forwardedHost)
+      ? forwardedHost
+      : req.get?.('host') || 'localhost';
   return `${proto}://${host}`;
 }
 

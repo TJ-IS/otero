@@ -59,18 +59,25 @@ export async function resolveScope(req, res, next) {
   const code = req.query.scope || 'ais';
   const open = req.path.toLowerCase().startsWith('/open/v1/');
   const editor = !open && !!req.auth?.canEdit;
-  if (typeof code !== 'string')
-    return res.status(400).json({ error: 'scope must be a single value' });
-  if (code === 'maintenance' && !editor)
-    return res.status(open ? 400 : 403).json({ error: 'scope unavailable' });
+  function invalidScope(error) {
+    const detail = open
+      ? { code: 'INVALID_PARAMETER', param: 'scope', hint: 'Choose one code from /scopes' }
+      : {};
+    return res.status(400).json({ error, ...detail });
+  }
+  if (typeof code !== 'string') return invalidScope('scope must be a single value');
+  if (code === 'maintenance' && !editor) {
+    if (open) return invalidScope('scope unavailable');
+    return res.status(403).json({ error: 'scope unavailable' });
+  }
   const [scope] = await getScopes(code);
-  if (!scope) return res.status(400).json({ error: `unknown scope: ${code}` });
+  if (!scope) return invalidScope(`unknown scope: ${code}`);
   res.set('Cache-Control', 'private, no-store');
   requests.run(
     {
       ...scope,
       editor,
-      resources: req.query.resources === '1',
+      resources: req.query.resources === '1' || (open && req.query.resources === 'true'),
       names: scope.journals.map((j) => j.name),
     },
     next,

@@ -122,10 +122,10 @@ func (s *Store) buildOpenWhere(ctx context.Context, f Filters, ids *SchemaIDs, p
 
 	where = append(where, resourceFilters(f))
 	if f.Q != "" {
-		if s.legacySearch {
+		if s.legacySearch && f.SearchIn == "" {
 			where = append(where, openSearchFilter(f.Q, ids, p))
 		} else {
-			hits, _ := stagedHits(f.Q, ids, p)
+			hits, _ := stagedHits(f.Q, ids, p, f)
 			where = append(where, `i."itemID" IN (SELECT "itemID" FROM (`+hits+`) hits)`)
 		}
 	}

@@ -11,8 +11,12 @@ const UnfiledName = "待归档"
 
 // FilterError is a 400-class problem detected while parsing query params.
 type FilterError struct {
-	Status  int
-	Message string
+	Status      int      `json:"-"`
+	Message     string   `json:"error"`
+	Code        string   `json:"code,omitempty"`
+	Param       string   `json:"param,omitempty"`
+	Hint        string   `json:"hint,omitempty"`
+	Suggestions []string `json:"suggestions,omitempty"`
 }
 
 func (e *FilterError) Error() string { return e.Message }
@@ -21,8 +25,25 @@ func badRequest(format string, args ...any) *FilterError {
 	return &FilterError{Status: 400, Message: fmt.Sprintf(format, args...)}
 }
 
+func InvalidParameter(param, message, hint string) *FilterError {
+	return &FilterError{Status: 400, Message: message, Code: "INVALID_PARAMETER", Param: param, Hint: hint}
+}
+
+func (scope *Scope) UnknownJournal(param, name string) *FilterError {
+	err := InvalidParameter(param, "unknown journal: "+name, "Use an exact journal name from /journals?scope="+scope.Code)
+	err.Code = "UNKNOWN_JOURNAL"
+	for _, j := range scope.Journals {
+		if strings.EqualFold(name, j.Name) || strings.EqualFold(name, j.Abbr) {
+			err.Suggestions = append(err.Suggestions, j.Name)
+		}
+	}
+	return err
+}
+
 // Filters mirrors the JS parseOpenFilters() return value.
 type Filters struct {
+	SearchIn, Match                 string
+	Compact                         bool
 	HasPDF, HasFullText, YearStatus string
 	Journal                         string   // single journal, empty when unset
 	Journals                        []string // multi journal, nil when unset
@@ -64,21 +85,24 @@ func parsePositiveInt(raw string) (int, bool) {
 //
 // query is the already-decoded query string map.
 func (scope *Scope) ParseFilters(query map[string]string) (Filters, error) {
-	f := Filters{Page: 1, PageSize: 20, HasPDF: query["hasPdf"], HasFullText: query["hasFullText"], YearStatus: query["yearStatus"]}
+	f := Filters{
+		Page: 1, PageSize: 20, HasPDF: query["hasPdf"], HasFullText: query["hasFullText"], YearStatus: query["yearStatus"],
+		Q: strings.TrimSpace(query["q"]), SearchIn: query["searchIn"], Match: query["match"], Compact: query["view"] == "compact",
+	}
 
 	journalRaw := strings.TrimSpace(query["journal"])
 	journalsRaw := strings.TrimSpace(query["journals"])
 
 	if journalRaw != "" && journalsRaw != "" {
-		return f, badRequest("use either journal or journals, not both")
+		return f, InvalidParameter("journal", "use either journal or journals, not both", "Use journal for one name or journals for a list")
 	}
 
 	if journalRaw != "" {
 		if journalRaw == UnfiledName {
-			return f, badRequest(`journal "待归档" is not available on the open API`)
+			return f, InvalidParameter("journal", `journal "待归档" is not available on the open API`, "Use one exact name from /journals")
 		}
 		if !scope.Contains(journalRaw) {
-			return f, badRequest("unknown journal: %s", journalRaw)
+			return f, scope.UnknownJournal("journal", journalRaw)
 		}
 		f.Journal = journalRaw
 	} else if journalsRaw != "" {
@@ -95,37 +119,39 @@ func (scope *Scope) ParseFilters(query map[string]string) (Filters, error) {
 			}
 			if match == "" {
 				name, _, _ := strings.Cut(rest, ",")
-				return f, badRequest("unknown journal: %s", strings.TrimSpace(name))
+				return f, scope.UnknownJournal("journals", strings.TrimSpace(name))
 			}
 			f.Journals = append(f.Journals, match)
 			rest = strings.Trim(rest[len(match):], ", \t\r\n")
 		}
 		if len(f.Journals) == 0 {
-			return f, badRequest("journals must list at least one journal name")
+			return f, InvalidParameter("journals", "journals must list at least one journal name", "Use exact names from /journals")
 		}
 	}
 
 	// year / yearFrom / yearTo
 	var year, yearFrom, yearTo *int
-	readInt := func(key string) (*int, error) {
+	readYear := func(key string) (*int, error) {
 		raw := query[key]
 		if raw == "" {
 			return nil, nil
 		}
-		n, ok := parsePositiveInt(raw)
-		if !ok {
-			return nil, badRequest("invalid %s", key)
+		value := strings.TrimSpace(raw)
+		year, err := strconv.ParseUint(value, 10, 16)
+		if err != nil || len(value) != 4 {
+			return nil, InvalidParameter(key, "invalid "+key, "Use a four-digit year or yearFrom and yearTo for a range")
 		}
+		n := int(year)
 		return &n, nil
 	}
 	var err error
-	if year, err = readInt("year"); err != nil {
+	if year, err = readYear("year"); err != nil {
 		return f, err
 	}
-	if yearFrom, err = readInt("yearFrom"); err != nil {
+	if yearFrom, err = readYear("yearFrom"); err != nil {
 		return f, err
 	}
-	if yearTo, err = readInt("yearTo"); err != nil {
+	if yearTo, err = readYear("yearTo"); err != nil {
 		return f, err
 	}
 
@@ -146,7 +172,7 @@ func (scope *Scope) ParseFilters(query map[string]string) (Filters, error) {
 	}
 
 	if yearFrom != nil && yearTo != nil && *yearFrom > *yearTo {
-		return f, badRequest("yearFrom cannot be greater than yearTo")
+		return f, InvalidParameter("yearFrom", "yearFrom cannot be greater than yearTo", "Use an inclusive range containing the requested year")
 	}
 
 	f.YearFrom = yearFrom
@@ -155,8 +181,6 @@ func (scope *Scope) ParseFilters(query map[string]string) (Filters, error) {
 	if t := strings.TrimSpace(query["type"]); t != "" {
 		f.Type = t
 	}
-
-	f.Q = strings.TrimSpace(query["q"])
 
 	// The JS implementation is `Math.max(1, parsePositiveInt(v, def) || def)`.
 	// `|| def` means a literal 0 falls back to the default, not to 1. Replicate

@@ -15,6 +15,20 @@ func (s *Server) getScopes(w http.ResponseWriter, r *http.Request) {
 		s.writeInternal(w, err)
 		return
 	}
+	if r.URL.Query().Get("view") == "compact" {
+		type edition struct {
+			Code         string `json:"code"`
+			Name         string `json:"name"`
+			Version      string `json:"version"`
+			JournalCount int    `json:"journalCount"`
+		}
+		summaries := make([]edition, 0, len(scopes))
+		for _, scope := range scopes {
+			summaries = append(summaries, edition{scope.Code, scope.Name, scope.Version, scope.JournalCount})
+		}
+		writeJSON(w, http.StatusOK, map[string]any{"defaultScope": "ais", "scopes": summaries})
+		return
+	}
 	writeJSON(w, http.StatusOK, map[string]any{"defaultScope": "ais", "scopes": scopes})
 }
 
@@ -22,6 +36,12 @@ func (s *Server) resolveScope(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		path := r.URL.Path
 		open := strings.HasPrefix(path, "/api/open/v1/")
+		if open {
+			if err := validateOpenQuery(r); err != nil {
+				s.writeFilterError(w, err)
+				return
+			}
+		}
 		scoped := open || path == "/api/journals" || strings.HasPrefix(path, "/api/items") || strings.HasPrefix(path, "/api/stats/") ||
 			strings.HasPrefix(path, "/api/authors/") || strings.HasPrefix(path, "/api/merkle/") || strings.HasPrefix(path, "/api/collections") ||
 			(strings.HasPrefix(path, "/api/attachments/") && strings.Contains(path, "/fulltext/"))
@@ -32,6 +52,10 @@ func (s *Server) resolveScope(next http.Handler) http.Handler {
 		q := r.URL.Query()
 		code := q.Get("scope")
 		if len(q["scope"]) > 1 {
+			if open {
+				s.writeFilterError(w, store.InvalidParameter("scope", "scope must be a single value", "Choose one code from /scopes"))
+				return
+			}
 			writeJSON(w, 400, map[string]string{"error": "scope must be a single value"})
 			return
 		}
@@ -40,15 +64,18 @@ func (s *Server) resolveScope(next http.Handler) http.Handler {
 		}
 		editor := !open && s.isEditor(r)
 		if code == "maintenance" && !editor {
-			status := http.StatusForbidden
 			if open {
-				status = http.StatusBadRequest
+				s.writeFilterError(w, store.InvalidParameter("scope", "scope unavailable", "Choose one code from /scopes"))
+				return
 			}
-			writeJSON(w, status, map[string]string{"error": "scope unavailable"})
+			writeJSON(w, http.StatusForbidden, map[string]string{"error": "scope unavailable"})
 			return
 		}
 		scopes, err := s.store.Scopes(r.Context(), code)
 		if err != nil {
+			if fe, ok := err.(*store.FilterError); ok && open {
+				err = store.InvalidParameter("scope", fe.Message, "Choose one code from /scopes")
+			}
 			if !s.writeFilterError(w, err) {
 				s.writeInternal(w, err)
 			}
@@ -56,7 +83,7 @@ func (s *Server) resolveScope(next http.Handler) http.Handler {
 		}
 		scope := scopes[0]
 		scope.Editor = editor
-		scope.Resources = q.Get("resources") == "1"
+		scope.Resources = q.Get("resources") == "1" || (open && q.Get("resources") == "true")
 		w.Header().Set("Cache-Control", "private, no-store")
 		next.ServeHTTP(w, r.WithContext(store.WithScope(r.Context(), scope)))
 	})

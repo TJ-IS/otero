@@ -102,7 +102,12 @@ test('open PDF, markdown and structure endpoints return stable availability stat
     path: `attachments/${tag}.pdf`,
   });
 
-  const pdf = await request(app).get(`/api/open/v1/items/${item.key}/pdf-url`).expect(200);
+  const pdf = await request(app)
+    .get(`/api/open/v1/items/${item.key}/pdf-url`)
+    .set('X-Forwarded-Proto', 'https,http')
+    .set('X-Forwarded-Host', 'papers.example:8443, localhost')
+    .expect(200);
+  assert.equal(pdf.body.absoluteUrl, 'https://papers.example:8443' + pdf.body.url);
   assert.equal(pdf.body.itemKey, item.key);
   assert.equal(pdf.body.attachmentKey, attachment.key);
   assert.match(

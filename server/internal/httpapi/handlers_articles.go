@@ -11,7 +11,12 @@ func (s *Server) getJournalMissingPDFDOIs(w http.ResponseWriter, r *http.Request
 	query := r.URL.Query()
 	journal := strings.TrimSpace(query.Get("journal"))
 	if journal == "" || len(query["journal"]) != 1 || query.Has("journals") {
-		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "a single journal is required"})
+		s.writeFilterError(w, store.InvalidParameter("journal", "a single journal is required", "Use one exact name from /journals"))
+		return
+	}
+	scope := store.CurrentScope(r.Context())
+	if !scope.Contains(journal) {
+		s.writeFilterError(w, scope.UnknownJournal("journal", journal))
 		return
 	}
 	years, err := s.store.JournalMissingPDFDOIs(r.Context(), journal)
@@ -49,5 +54,5 @@ func (s *Server) getArticles(w http.ResponseWriter, r *http.Request) {
 		s.writeInternal(w, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, page)
+	writeJSON(w, http.StatusOK, presentArticles(page, f.Compact))
 }

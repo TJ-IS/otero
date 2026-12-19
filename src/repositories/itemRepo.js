@@ -3,6 +3,10 @@ import {
   resourceConditions,
   pdfAttachmentsSQL,
   searchHitsSQL,
+  topicMetadataSQL,
+  topicFulltextSQL,
+  searchPreviewSQL,
+  legacySourcesSQL,
   searchPageSQL,
   searchSnippetSQL,
 } from './metrics.js';
@@ -291,12 +295,26 @@ async function appendSlimSortJoins(sortSpec, params, p, itemAlias = 'i') {
   return { sql: joins.join('\n'), p };
 }
 
-// Use the same three templates as the production Go service. Substitutions
+// Use the same templates as the production Go service. Substitutions
 // are fixed SQL fragments or placeholder numbers, never query text.
-export async function stagedHits(search, params) {
+export async function stagedHits(search, params, { searchIn, match } = {}) {
   await loadCaches();
   const bind = (value) => `$${params.push(value)}`;
   const q = bind(search);
+  const querySQL =
+    match === 'phrase' ? `phraseto_tsquery('simple', ${q})` : `plainto_tsquery('simple', ${q})`;
+  if (searchIn === 'fullText') {
+    return { sql: topicFulltextSQL.replaceAll('/*query*/', querySQL), q, querySQL };
+  }
+  if (searchIn === 'titleAbstract') {
+    const sql = topicMetadataSQL
+      .replaceAll('/*query*/', querySQL)
+      .replaceAll('/*q*/', q)
+      .replaceAll('/*phrase*/', String(match === 'phrase'))
+      .replaceAll('/*title*/', bind(fieldCache.get('title') ?? 0))
+      .replaceAll('/*abstract*/', bind(fieldCache.get('abstractNote') ?? 0));
+    return { sql, q, querySQL };
+  }
   const title = search.replace(/\s+/g, ' ');
   const doi = normalizeDoi(search) ?? '';
   const titleLike =
@@ -314,12 +332,14 @@ export async function stagedHits(search, params) {
     .replaceAll('/*normalizedTitle*/', bind(title))
     .replaceAll('/*titleLike*/', titleLike)
     .replaceAll('/*doiLike*/', doiLike);
-  return { sql, q };
+  return { sql, q, querySQL };
 }
 
-async function stagedPage(filter, page, pageSize, dir, exportAll) {
+async function stagedPage(filter, page, pageSize, dir, exportAll, options) {
   const { params, searchQuery, where, joins } = filter;
-  const { sql: hits, q } = await stagedHits(searchQuery, params);
+  const { sql: hits, q, querySQL } = await stagedHits(searchQuery, params, options);
+  const preview = options.compact && !exportAll;
+  const snippet = preview ? searchPreviewSQL : searchSnippetSQL;
   const join = `JOIN (${hits}) sh ON sh."itemID"=i."itemID" ${joins.join('\n')}`;
   const filters = where.join(' AND ');
   const offset = (page - 1) * pageSize;
@@ -327,7 +347,10 @@ async function stagedPage(filter, page, pageSize, dir, exportAll) {
     .replace('/*joins*/', join)
     .replace('/*filters*/', filters)
     .replace('/*hydrate*/', ITEM_HYDRATE_JOINS)
-    .replace('/*snippet*/', exportAll ? '' : searchSnippetSQL)
+    .replace('/*snippet*/', exportAll ? '' : snippet)
+    .replace('/*sources*/', preview ? ', sh.sources' : '')
+    .replaceAll('/*literal*/', options.searchIn ? 'NULL' : q)
+    .replaceAll('/*query*/', querySQL)
     .replaceAll('/*q*/', q)
     .replaceAll('/*dir*/', dir)
     .replaceAll('/*limit*/', `$${params.length + 1}`)
@@ -620,6 +643,9 @@ export async function listItems({
   sortField = 'dateModified',
   sortDir = 'desc',
   exportAll = false,
+  searchIn,
+  match,
+  compact,
 } = {}) {
   const validPage = Math.max(1, parseInt(page, 10) || 1);
   const validPageSize = Math.min(200, Math.max(1, parseInt(pageSize, 10) || 100));
@@ -644,8 +670,12 @@ export async function listItems({
     joinScope: true,
   });
   if (!filter) return empty;
-  if (filter.searchQuery && config.searchPipeline === 'staged') {
-    return stagedPage(filter, validPage, validPageSize, validSortDir, exportAll);
+  if (filter.searchQuery && (config.searchPipeline === 'staged' || searchIn)) {
+    return stagedPage(filter, validPage, validPageSize, validSortDir, exportAll, {
+      searchIn,
+      match,
+      compact,
+    });
   }
   const { where, params: scopeParams, searchQuery, joins } = filter;
   const whereSql = where.join(' AND ');
@@ -674,12 +704,12 @@ export async function listItems({
   const offsetParam = listP++;
   listParams.push(validPageSize, offset);
 
-  let ftsSelect = `NULL::text AS "fulltextSnippet", false AS "fulltextHit", 0::float4 AS "fulltextRank"`;
+  let ftsSelect = `, NULL::text AS "fulltextSnippet", false AS "fulltextHit", 0::float4 AS "fulltextRank"`;
   let headlineJoin = '';
   if (searchQuery) {
     const qIdx = listP++;
     listParams.push(searchQuery);
-    ftsSelect = `
+    ftsSelect = `,
        ft_hit."fulltextSnippet" AS "fulltextSnippet",
        COALESCE(ft_hit."fulltextHit", false) AS "fulltextHit",
        COALESCE(i.search_rank, 0)::float4 AS "fulltextRank"`;
@@ -704,6 +734,13 @@ export async function listItems({
          AND ft.tsv IS NOT NULL
          AND ft."plainText" IS NOT NULL
      ) ft_hit ON true`;
+    if (compact) {
+      const like = `$${listParams.push('%' + searchQuery + '%')}`;
+      headlineJoin += ' ' + legacySourcesSQL.replaceAll('/*like*/', like);
+      ftsSelect = searchPreviewSQL
+        .replaceAll('/*literal*/', `$${qIdx}`)
+        .replaceAll('/*query*/', `plainto_tsquery('simple', $${qIdx})`);
+    }
   }
 
   const hydrateOrder = searchQuery
@@ -713,7 +750,7 @@ export async function listItems({
   const hydrateSql = (source, extraSelect = '') => `
        SELECT i.*, it."typeName" AS "itemTypeName",
        COALESCE(fields_agg.fields, '{}'::json) AS fields,
-       COALESCE(creators_agg.creators, '[]'::json) AS creators,
+       COALESCE(creators_agg.creators, '[]'::json) AS creators
        ${ftsSelect}${extraSelect}
        FROM ${source} i
        ${ITEM_HYDRATE_JOINS}

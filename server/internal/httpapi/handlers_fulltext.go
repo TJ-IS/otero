@@ -87,7 +87,7 @@ func (s *Server) getItemMarkdownByDoi(w http.ResponseWriter, r *http.Request) {
 	item, err := s.store.GetItemByDoi(r.Context(), doi)
 	if err != nil {
 		if err.Error() == "doi is required" {
-			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "doi is required"})
+			s.writeFilterError(w, store.InvalidParameter("doi", "doi is required", "Supply a DOI or a doi.org URL"))
 			return
 		}
 		s.writeItemError(w, err, "item not found for doi")
@@ -173,7 +173,7 @@ func (s *Server) getItemPDFURLByDoi(w http.ResponseWriter, r *http.Request) {
 	item, err := s.store.GetItemByDoi(r.Context(), doi)
 	if err != nil {
 		if err.Error() == "doi is required" {
-			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "doi is required"})
+			s.writeFilterError(w, store.InvalidParameter("doi", "doi is required", "Supply a DOI or a doi.org URL"))
 			return
 		}
 		s.writeItemError(w, err, "item not found for doi")

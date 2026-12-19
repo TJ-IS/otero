@@ -20,6 +20,7 @@ const ENDPOINTS = [
     endpointKey: 'scopes',
     method: 'GET',
     path: '/api/open/v1/scopes',
+    query: 'view',
   },
   {
     id: 'journals',
@@ -28,26 +29,35 @@ const ENDPOINTS = [
     path: '/api/open/v1/journals',
   },
   {
+    id: 'missing-pdf-dois',
+    endpointKey: 'missingPdfDois',
+    method: 'GET',
+    path: '/api/open/v1/journals/missing-pdf-dois',
+    query: 'journal',
+  },
+  {
     id: 'articles',
     endpointKey: 'articles',
     method: 'GET',
     path: '/api/open/v1/articles',
     query:
-      'q, page, pageSize, journal|journals, year, yearFrom, yearTo, type, resources, hasPdf, hasFullText, yearStatus',
+      'q, searchIn, match, view, page, pageSize, journal|journals, year, yearFrom, yearTo, type, resources, hasPdf, hasFullText, yearStatus',
   },
   {
     id: 'articles-export',
     endpointKey: 'exportArticles',
     method: 'GET',
     path: '/api/open/v1/articles/export',
-    query: 'format=bibtex|ris, q, journal|journals, year, yearFrom, yearTo, type',
+    query:
+      'format=bibtex|ris, q, searchIn, match, journal|journals, year, yearFrom, yearTo, type, hasPdf, hasFullText, yearStatus',
   },
   {
     id: 'facets',
     endpointKey: 'facets',
     method: 'GET',
     path: '/api/open/v1/facets',
-    query: 'q, journal|journals, year, yearFrom, yearTo, type',
+    query:
+      'q, searchIn, match, journal|journals, year, yearFrom, yearTo, type, hasPdf, hasFullText, yearStatus',
   },
   {
     id: 'authors',
@@ -61,21 +71,22 @@ const ENDPOINTS = [
     endpointKey: 'authorItems',
     method: 'GET',
     path: '/api/open/v1/authors/:id/items',
-    query: 'page, pageSize, journal|journals, year, yearFrom, yearTo, type',
+    query: 'page, pageSize, journal|journals, year, yearFrom, yearTo, type, view, resources',
   },
   {
     id: 'search',
     endpointKey: 'search',
     method: 'GET',
     path: '/api/open/v1/search',
-    query: 'q (required), page, pageSize, + filters',
+    query:
+      'q (required), view, resources, page, pageSize, journal|journals, year, yearFrom, yearTo, type',
   },
   {
     id: 'by-doi',
     endpointKey: 'doiItem',
     method: 'GET',
     path: '/api/open/v1/items/by-doi',
-    query: 'doi',
+    query: 'doi, resources',
   },
   {
     id: 'by-doi-md',
@@ -114,6 +125,7 @@ const ENDPOINTS = [
     endpointKey: 'itemStructure',
     method: 'GET',
     path: '/api/open/v1/items/:key/structure',
+    query: 'parts',
   },
   {
     id: 'by-key-export',
@@ -133,7 +145,8 @@ const ENDPOINTS = [
     endpointKey: 'statsTimeline',
     method: 'GET',
     path: '/api/open/v1/stats/timeline',
-    query: 'q, journal|journals, year, yearFrom, yearTo, type',
+    query:
+      'q, searchIn, match, journal|journals, year, yearFrom, yearTo, type, hasPdf, hasFullText, yearStatus',
   },
   {
     id: 'skill',
@@ -254,7 +267,13 @@ async function examples(scope, version, parentSignal) {
   if (cached?.version === version && cached?.expires > Date.now()) return cached.value;
   const signal = AbortSignal.any([parentSignal, AbortSignal.timeout(12000)]);
   async function sample(filters) {
-    const params = new URLSearchParams({ scope, resources: '1', pageSize: '5', ...filters });
+    const params = new URLSearchParams({
+      scope,
+      resources: '1',
+      view: 'compact',
+      pageSize: '5',
+      ...filters,
+    });
     const response = await fetch(`/api/open/v1/articles?${params}`, { signal });
     if (!response.ok) throw new Error(String(response.status));
     return (await response.json()).items.map(({ key, fields, resources, creators }) => ({
@@ -270,10 +289,17 @@ async function examples(scope, version, parentSignal) {
   async function available(rows, suffix) {
     for (const item of rows.slice(0, 3)) {
       const key = encodeURIComponent(item.key);
-      const response = await fetch(
-        `/api/open/v1/items/${key}/${suffix}?${new URLSearchParams({ scope })}`,
-        { signal, cache: 'no-store' },
-      );
+      const params = new URLSearchParams({ scope });
+      if (suffix === 'structure') params.set('parts', 'outline');
+      const response = await fetch(`/api/open/v1/items/${key}/${suffix}?${params}`, {
+        signal,
+        cache: 'no-store',
+      });
+      if (response.ok && suffix === 'structure') {
+        const { state, outline } = await response.json();
+        if (state === 'done' && outline?.length) return item;
+        continue;
+      }
       await response.body?.cancel();
       if (response.ok) return item;
       if (response.status !== 404) throw new Error(String(response.status));
@@ -329,9 +355,14 @@ function exampleCommand(endpoint, base, scope, journal, samples) {
     .replace(':id', String(author?.id || 'AUTHOR_ID'));
   const params = new URLSearchParams();
   if (!['scopes', 'skill'].includes(id)) params.set('scope', scope);
+  if (['scopes', 'articles', 'search', 'author-items'].includes(id)) params.set('view', 'compact');
+  if (['articles', 'search', 'author-items'].includes(id)) params.set('resources', '1');
+  if (id === 'by-key-structure') params.set('parts', 'outline');
   if (id === 'articles') {
-    params.set('resources', '1');
-    params.set('pageSize', '20');
+    params.set('q', 'digital transformation');
+    params.set('searchIn', 'titleAbstract');
+    params.set('match', 'phrase');
+    params.set('pageSize', '10');
   }
   if (id === 'articles-export') {
     params.set('format', 'bibtex');
@@ -340,7 +371,8 @@ function exampleCommand(endpoint, base, scope, journal, samples) {
   if (id === 'by-key-export') params.set('format', 'ris');
   if (id.startsWith('by-doi')) params.set('doi', item?.fields?.DOI || 'DOI_VALUE');
   if (['search', 'authors'].includes(id)) params.set('q', author?.lastName || 'AUTHOR_NAME');
-  if (['facets', 'stats-timeline'].includes(id) && journal) params.set('journal', journal);
+  if (['facets', 'stats-timeline', 'missing-pdf-dois'].includes(id) && journal)
+    params.set('journal', journal);
   if (id === 'by-key' || id === 'by-doi') params.set('resources', '1');
   const url = `${base}${path}${params.size ? `?${params}` : ''}`;
   return {
@@ -378,6 +410,9 @@ export function OpenApiDocsPage() {
   const filterRows = useMemo(
     () => [
       { param: 'scope', descKey: 'filterScope' },
+      { param: 'searchIn / match', descKey: 'filterSearchIn' },
+      { param: 'view', descKey: 'filterView' },
+      { param: 'parts', descKey: 'filterParts' },
       { param: 'resources', descKey: 'filterResources' },
       { param: 'hasPdf / hasFullText / yearStatus', descKey: 'filterAvailability' },
       { param: 'journal', descKey: 'filterJournal' },
@@ -449,6 +484,11 @@ export function OpenApiDocsPage() {
           <CodeBlock>
             {`${base}/api/open/v1/articles?${new URLSearchParams({
               scope: code,
+              q: 'digital transformation',
+              searchIn: 'titleAbstract',
+              match: 'phrase',
+              view: 'compact',
+              resources: '1',
               journals: journals
                 .slice(0, 2)
                 .map((j) => j.name)
@@ -472,12 +512,12 @@ export function OpenApiDocsPage() {
                   <code className="doc-path">{ep.path}</code>
                 </div>
                 <p className="doc-description">{t(`api.endpoints.${ep.endpointKey}`)}</p>
-                {!['scopes', 'skill'].includes(ep.id) && (
+                {ep.id !== 'skill' && (
                   <p className="muted text-[11px]">
                     {t('api.queryLabel')}
                     <code className="font-mono">
                       {[
-                        'scope',
+                        ep.id === 'scopes' ? '' : 'scope',
                         ep.query || (['by-doi', 'by-key'].includes(ep.id) ? 'resources' : ''),
                       ]
                         .filter(Boolean)

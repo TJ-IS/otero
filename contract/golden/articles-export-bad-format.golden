@@ -3,6 +3,6 @@
 # path: /api/open/v1/articles/export?format=docx
 # status: 400
 # content-type: application/json; charset=utf-8
-# body-bytes: 40
+# body-bytes: 125
 # --- body ---
-{"error":"format must be bibtex or ris"}
+{"error":"format must be bibtex or ris","code":"INVALID_PARAMETER","param":"format","hint":"Use format=bibtex or format=ris"}

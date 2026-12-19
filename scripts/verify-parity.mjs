@@ -24,6 +24,19 @@ const openReadOnly = args.includes('--open-read-only');
 
 const searchCases = [
   'articles?q=Parity%20Alpha',
+  'articles?q=Parity&view=compact&resources=1',
+  'articles?q=Alpha%20Parity&searchIn=titleAbstract&match=all&view=compact',
+  'articles?q=Parity%20Alpha&searchIn=titleAbstract&match=phrase',
+  'articles?q=Parity&searchIn=titleAbstract&pageSize=1&page=99',
+  'articles?q=Body%20text&searchIn=fullText&match=phrase&view=compact',
+  'articles/export?q=Parity&searchIn=titleAbstract&format=ris',
+  'articles/export?q=Body%20text&searchIn=fullText&match=phrase&format=bibtex',
+  'facets?q=Parity&searchIn=titleAbstract&hasFullText=1',
+  'stats/timeline?q=Body%20text&searchIn=fullText&match=phrase',
+  'search?q=Alpha&view=compact&resources=1',
+  'authors?q=Alpha%2C%20Parity',
+  'items/PARITY01/structure?parts=outline,figures',
+  'items/PARITY02/structure?parts=outline',
   'articles?q=Parity&resources=1',
   'articles?q=Body%20text',
   'articles?q=https%3A%2F%2Fdoi.org%2F10.9999%2Fparity-alpha',
@@ -211,7 +224,20 @@ async function main() {
   if (openReadOnly) {
     return compareCases([
       { path: '/api/open/v1/scopes', status: 200 },
+      { path: '/api/open/v1/scopes?view=compact', status: 200 },
       { path: '/api/open/v1/journals?scope=all', status: 200 },
+      { path: '/api/open/v1/SKILL.md', status: 200 },
+      { path: '/.well-known/agent-skills/otero-open-api/SKILL.md', status: 200 },
+      { path: '/api/open/v1/articles?scope=all&journal=MISQ', status: 400 },
+      { path: '/api/open/v1/articles?scope=unknown', status: 400 },
+      { path: '/api/open/v1/articles?scope=all&q=x&q=y&searchIn=titleAbstract', status: 400 },
+      { path: '/api/open/v1/items/by-doi?scope=all', status: 400 },
+      { path: '/api/open/v1/articles/export?scope=all&format=bad', status: 400 },
+      { path: '/api/open/v1/articles?scope=all&view=compact&resources=1', status: 200 },
+      { path: '/api/open/v1/articles?scope=all&year=2020-2022', status: 400 },
+      { path: '/api/open/v1/articles?scope=all&hasFullText=yes', status: 400 },
+      { path: '/api/open/v1/articles?scope=all&searchIn=fullText', status: 400 },
+      { path: '/api/open/v1/items/PARITY01/structure?scope=all&parts=bad', status: 400 },
       ...searchCases,
     ]);
   }

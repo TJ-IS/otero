@@ -22,7 +22,19 @@ export async function getJournalMissingPdfDois(journal) {
 }
 
 async function buildOpenWhere(
-  { q, journal, journals, yearFrom, yearTo, type, hasPdf, hasFullText, yearStatus } = {},
+  {
+    q,
+    journal,
+    journals,
+    yearFrom,
+    yearTo,
+    type,
+    hasPdf,
+    hasFullText,
+    yearStatus,
+    searchIn,
+    match,
+  } = {},
   { joinedDOI = false } = {},
 ) {
   const params = [];
@@ -64,8 +76,8 @@ async function buildOpenWhere(
   }
 
   const needle = q == null ? '' : String(q).trim();
-  if (needle && config.searchPipeline === 'staged') {
-    const hits = await stagedHits(needle, params);
+  if (needle && (config.searchPipeline === 'staged' || searchIn)) {
+    const hits = await stagedHits(needle, params, { searchIn, match });
     where.push(`i."itemID" IN (SELECT "itemID" FROM (${hits.sql}) hits)`);
   } else if (needle) where.push(await openSearchFilter(needle, params));
   if (!joinedDOI) await appendDoiRequiredForArticles(where, params, params.length + 1);
