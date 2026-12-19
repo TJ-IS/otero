@@ -27,7 +27,6 @@
   --chart-6: 194 80% 43%;
   --chart-7: 48 98% 46%;
   --chart-8: 235 57% 58%;
-  --chart-good: 144 64% 38%;
   --bar: 52px;
   --rail: 216px;
   --radius: 12px;
@@ -62,7 +61,6 @@
   --chart-1: 209 100% 63%;
   --chart-2: 175 65% 54%;
   --chart-3: 269 97% 74%;
-  --chart-good: 144 68% 55%;
 }
 body {
   background: var(--surface);

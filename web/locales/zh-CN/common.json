@@ -105,7 +105,6 @@
     "failed": "范围切换失败，请重试",
     "noPdf": "暂无 PDF",
     "noText": "暂无全文",
-    "text": "全文",
-    "noTargets": "当前范围尚未配置 DOI 目标清单"
+    "text": "全文"
   }
 }

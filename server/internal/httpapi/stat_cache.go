@@ -92,7 +92,7 @@ func cacheStatistics(path string) bool {
 	case "/api/open/v1/stats/overview", "/api/open/v1/stats/timeline", "/api/open/v1/facets", "/api/open/v1/journals", "/api/journals", "/api/authors/analytics", "/api/authors/graph":
 		return true
 	}
-	return strings.HasPrefix(path, "/api/stats/") && path != "/api/stats/ingestion" && !strings.HasPrefix(path, "/api/stats/doi-coverage")
+	return strings.HasPrefix(path, "/api/stats/") && path != "/api/stats/ingestion"
 }
 
 // The handlers here use writeJSON, which writes one complete response. Bound

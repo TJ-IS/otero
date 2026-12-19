@@ -127,53 +127,6 @@ button.inline-link {
   white-space: nowrap;
   text-align: right;
 }
-.coverage-summary {
-  display: grid;
-  grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr);
-  align-items: center;
-  gap: clamp(22px, 4vw, 56px);
-}
-.coverage-diagram {
-  grid-area: 1/2;
-  max-width: 300px;
-  width: 100%;
-  margin: auto;
-}
-.coverage-totals {
-  grid-area: 1/1;
-}
-.coverage-totals .list {
-  margin-top: 14px;
-}
-.coverage-totals .list-row {
-  padding: 10px 2px;
-  gap: 12px;
-}
-.coverage-totals .muted,
-.coverage-totals .inline-link {
-  font-size: 13px;
-}
-.coverage-totals .coverage-bar {
-  height: 8px;
-}
-.coverage-table .journal-disclosure {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  font-weight: 550;
-  text-align: left;
-}
-.journal-disclosure svg {
-  color: var(--subtle);
-  transition: rotate 0.18s;
-}
-.journal-disclosure[aria-expanded='true'] svg {
-  rotate: 90deg;
-}
-.coverage-table td[colspan] .data-panel {
-  border: 0;
-  background: var(--canvas);
-}
 .data-panel {
   min-width: 0;
   padding: 18px 20px;

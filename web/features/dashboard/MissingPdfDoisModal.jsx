@@ -79,8 +79,8 @@ export function MissingPdfDoisModal({ journal, onClose, onRefresh }) {
       await copyText(doiText(rows));
       toast.success(
         rows.length === 1
-          ? t('missingDois.copiedOne')
-          : t('missingDois.copiedCount', { count: rows.length.toLocaleString(i18n.language) }),
+          ? t('missingPdf.copiedOne')
+          : t('missingPdf.copiedCount', { count: rows.length.toLocaleString(i18n.language) }),
       );
     } catch {
       toast.error(t('common:copyFailed'));
@@ -115,8 +115,8 @@ export function MissingPdfDoisModal({ journal, onClose, onRefresh }) {
           <QueryField
             type="search"
             value={query}
-            placeholder={t('missingDois.filterPlaceholder')}
-            aria-label={t('missingDois.filterPlaceholder')}
+            placeholder={t('missingPdf.filterPlaceholder')}
+            aria-label={t('missingPdf.filterPlaceholder')}
             onValueChange={(value) => {
               setQuery(value);
               setPage(1);
@@ -133,7 +133,7 @@ export function MissingPdfDoisModal({ journal, onClose, onRefresh }) {
             }}
           />
           <Action icon={<Copy />} onClick={() => copy(matches)} disabled={loading || !total}>
-            {needle || year ? t('missingDois.copyFiltered') : t('missingDois.copyAll')}
+            {needle || year ? t('missingPdf.copyFiltered') : t('missingPdf.copyAll')}
           </Action>
           <Action
             icon={<Download />}
@@ -146,11 +146,11 @@ export function MissingPdfDoisModal({ journal, onClose, onRefresh }) {
         {loading ? (
           <Progress variant="message" className="h-72" label={t('loading')} />
         ) : error ? (
-          <ErrorState className="h-72" message={t('missingDois.loadFailed')} onRetry={refresh} />
+          <ErrorState className="h-72" message={t('missingPdf.loadFailed')} onRetry={refresh} />
         ) : !total ? (
           <EmptyState
             className="h-72"
-            title={t(needle || year ? 'missingDois.noMatch' : 'missingPdf.empty')}
+            title={t(needle || year ? 'missingPdf.noMatch' : 'missingPdf.empty')}
           />
         ) : (
           <ul className="missing-pdf-list" key={`${year}:${needle}:${page}`}>
@@ -166,7 +166,7 @@ export function MissingPdfDoisModal({ journal, onClose, onRefresh }) {
                   <ArrowUpRight size={14} aria-hidden />
                 </a>
                 <InlineAction
-                  title={t('missingDois.clickCopy')}
+                  title={t('missingPdf.clickCopy')}
                   aria-label={t('missingPdf.copy', { doi: row.doi })}
                   onClick={() => copy([row])}
                 >

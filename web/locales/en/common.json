@@ -105,7 +105,6 @@
     "failed": "Could not switch scope. Please try again.",
     "noPdf": "No PDF",
     "noText": "No full text",
-    "text": "Full text",
-    "noTargets": "No DOI target list configured for this scope"
+    "text": "Full text"
   }
 }

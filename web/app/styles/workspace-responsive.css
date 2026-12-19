@@ -88,14 +88,6 @@
   .timeline-stats .metric dd {
     font-size: 19px;
   }
-  .coverage-summary {
-    grid-template-columns: 1fr;
-    gap: 12px;
-  }
-  .coverage-diagram {
-    grid-area: 2/1;
-    max-width: 230px;
-  }
   .distribution > div {
     gap: 8px;
   }
@@ -151,29 +143,6 @@
     padding: 0;
     gap: 5px;
     flex-wrap: nowrap;
-  }
-  .data-scroll .coverage-table :is(th, td) {
-    padding: 10px 4px;
-    font-size: 12px;
-  }
-  .data-scroll .coverage-table th {
-    white-space: normal;
-  }
-  .coverage-table .journal-disclosure {
-    gap: 2px;
-  }
-  .data-scroll .coverage-table {
-    table-layout: fixed;
-  }
-  .coverage-table th:first-child {
-    width: 23%;
-  }
-  .coverage-table td[colspan] .data-panel {
-    padding: 10px 6px;
-  }
-  .coverage-table td > div {
-    min-width: 0;
-    width: 100%;
   }
   .graph-filters {
     grid-template-columns: repeat(2, minmax(0, 1fr));

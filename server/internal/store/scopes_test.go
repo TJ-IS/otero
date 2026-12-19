@@ -191,21 +191,3 @@ func TestScopeQueries(t *testing.T) {
 		})
 	}
 }
-
-func TestDoiReportSearchAndPagination(t *testing.T) {
-	ctx := WithScope(t.Context(), &Scope{Code: "ais", Journals: []Journal{{Name: "Journal of Information Technology"}}})
-	targets := []string{"10.1234/extra-b", "10.1234/extra-a", "10.1057/jit.2017.1", "10.1234/collected"}
-	report := buildDoiReport(ctx, targets, map[string]libraryDoiMeta{"10.1234/collected": {}, "10.1234/outside": {}})
-	if report.Coverage.TargetOnly != 3 || report.Coverage.CollectedOnly != 1 ||
-		report.Breakdown.CollectedTotal != 1 || report.Breakdown.Unattributed.Missing != 2 {
-		t.Fatalf("coverage = %+v, breakdown = %+v", report.Coverage, report.Breakdown)
-	}
-	page := report.Missing("未识别", "", " Extra ", 1, 1)
-	if page.Total != 2 || !slices.Equal(page.DOIs, []string{"10.1234/extra-b"}) {
-		t.Fatalf("page = %+v", page)
-	}
-	page.DOIs[0] = ""
-	if all := report.Missing("", "", "", 0, 0); !slices.Equal(all.DOIs, []string{"10.1057/jit.2017.1", "10.1234/extra-a", "10.1234/extra-b"}) {
-		t.Fatalf("all DOIs = %+v", all)
-	}
-}

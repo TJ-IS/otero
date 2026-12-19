@@ -6,16 +6,15 @@ Go 从进程环境读取配置，并用仓库根目录的 `.env` 补充缺少的
 
 ## 服务和数据库
 
-| 变量                                                          | 默认值与用途                                                                                   |
-| ------------------------------------------------------------- | ---------------------------------------------------------------------------------------------- |
-| `DATABASE_URL`                                                | PostgreSQL 18 连接串。除帮助和离线目录校验外，Go 命令都需要它。对密码中的特殊字符进行 URL 编码 |
-| `OTERO_HOST`、`OTERO_PORT`                                    | Go 默认 `127.0.0.1:3000`。本地示例使用 8090，`serve --host` 和 `--port` 优先                   |
-| `HOST`、`PORT`                                                | Web 默认 `0.0.0.0:3100`，镜像中为 `0.0.0.0:3000`                                               |
-| `OTERO_GO_ORIGIN`                                             | 开发及生产 Web 的 Go 上游，默认 `http://127.0.0.1:8090`                                        |
-| `PUBLIC_BASE_URL`                                             | 外部访问的站点源，默认 `https://ais-basket.xyz`。配置协议与域名，去掉尾斜杠                    |
-| `OTERO_SEARCH_PIPELINE`                                       | 默认 `staged`，可切换 `legacy`。限定字段查询走分阶段搜索                                       |
-| `OTERO_PG_RANDOM_PAGE_COST`                                   | 会话级随机页成本，默认 `1.1`，须为正数。见 [搜索复测](search-performance.md)                   |
-| `OTERO_TARGET_DOIS_PATH`、`OTERO_TARGET_DOIS_PATH_<范围大写>` | 覆盖率目标清单。AIS 默认使用仓库中的 `target_dois.txt`，其他范围单独配置                       |
+| 变量                        | 默认值与用途                                                                                   |
+| --------------------------- | ---------------------------------------------------------------------------------------------- |
+| `DATABASE_URL`              | PostgreSQL 18 连接串。除帮助和离线目录校验外，Go 命令都需要它。对密码中的特殊字符进行 URL 编码 |
+| `OTERO_HOST`、`OTERO_PORT`  | Go 默认 `127.0.0.1:3000`。本地示例使用 8090，`serve --host` 和 `--port` 优先                   |
+| `HOST`、`PORT`              | Web 默认 `0.0.0.0:3100`，镜像中为 `0.0.0.0:3000`                                               |
+| `OTERO_GO_ORIGIN`           | 开发及生产 Web 的 Go 上游，默认 `http://127.0.0.1:8090`                                        |
+| `PUBLIC_BASE_URL`           | 外部访问的站点源，默认 `https://ais-basket.xyz`。配置协议与域名，去掉尾斜杠                    |
+| `OTERO_SEARCH_PIPELINE`     | 默认 `staged`，可切换 `legacy`。限定字段查询走分阶段搜索                                       |
+| `OTERO_PG_RANDOM_PAGE_COST` | 会话级随机页成本，默认 `1.1`，须为正数。见 [搜索复测](search-performance.md)                   |
 
 ## 账户和下载
 

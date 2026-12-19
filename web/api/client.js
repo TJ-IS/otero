@@ -235,12 +235,6 @@ export const api = {
     });
     return { value, generatedAt };
   },
-  getStatsDoiCoverageMissing({ journal, year, page, pageSize, q, signal } = {}) {
-    const qs = new URLSearchParams();
-    for (const [key, value] of Object.entries({ journal, year, page, pageSize, q }))
-      if (value != null && value !== '') qs.set(key, String(value));
-    return req(`/api/stats/doi-coverage/missing?${qs}`, { signal });
-  },
 
   // Full text
   getFulltext(key, { reuse = false, ...options } = {}) {

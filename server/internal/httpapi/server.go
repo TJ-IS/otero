@@ -33,7 +33,6 @@ type Server struct {
 	editorWhitelist []string
 	trees           sync.Map
 	stats           statsCache[statsKey, []byte]
-	doiStats        statsCache[statsKey, *store.DoiReport]
 	fullText        *fulltext.Service
 	llm             *llm.Client
 	llmCfg          config.LLMConfig

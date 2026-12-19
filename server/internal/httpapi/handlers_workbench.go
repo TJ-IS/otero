@@ -40,9 +40,6 @@ func (s *Server) registerWorkbenchRoutes(r chi.Router) {
 
 	r.Route("/api/stats", func(r chi.Router) {
 		r.Get("/overview", s.getInternalStatsOverview)
-		r.Get("/doi-coverage", s.getDoiCoverage)
-		r.Get("/doi-coverage/breakdown", s.getDoiCoverage)
-		r.Get("/doi-coverage/missing", s.getDoiCoverage)
 		r.Get("/item-types", s.getInternalStatsItemTypes)
 		r.Get("/years", s.getPublicationYears)
 		r.Get("/journals", s.getStatsJournals)

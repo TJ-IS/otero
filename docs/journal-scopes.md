@@ -48,4 +48,4 @@ go -C server build -mod=readonly -o ../artifacts/otero ./cmd/otero
 ./artifacts/otero catalog rollback FT50 current
 ```
 
-第一条将名单固定为 2016 版，第二条解除固定，跟随当前版本。数据库保留版本有效期和历史成员。切换后核查各范围的期刊数、题录总数、交叉期刊去重、零篇期刊和跨范围详情 404。目标 DOI 清单按范围配置，见 [配置](configuration.md)。
+第一条将名单固定为 2016 版，第二条解除固定，跟随当前版本。数据库保留版本有效期和历史成员。切换后核查各范围的期刊数、题录总数、交叉期刊去重、零篇期刊和跨范围详情 404。

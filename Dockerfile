@@ -29,7 +29,6 @@ FROM node:22-alpine
 RUN apk add --no-cache ca-certificates
 WORKDIR /app
 ENV NODE_ENV=production
-COPY target_dois.txt target_dois.txt
 COPY --from=go-build /out/otero /app/otero-go
 COPY --from=web-prod-deps /app/web/node_modules ./web/node_modules
 COPY --from=web-build /app/web/build ./web/build

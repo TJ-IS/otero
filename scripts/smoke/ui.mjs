@@ -259,22 +259,6 @@ async function browserFixtures(cdp, session) {
       },
     ],
     [
-      '/api/stats/doi-coverage/breakdown',
-      {
-        journals: [
-          {
-            name: journals[0].name,
-            target: 10,
-            collected: 9,
-            missing: 1,
-            coveragePct: 90,
-            years: [{ year: 2025, collected: 9, missing: 1 }],
-          },
-        ],
-      },
-    ],
-    ['/api/stats/doi-coverage/missing', { total: 1, dois: [doi] }],
-    [
       '/api/authors/analytics',
       {
         authorTotal: 1,
@@ -288,10 +272,6 @@ async function browserFixtures(cdp, session) {
     [
       '/api/stats/item-types',
       { itemTypes: [{ itemType: 'journalArticle', count: records.length }] },
-    ],
-    [
-      '/api/stats/doi-coverage',
-      { targetOnly: 1, intersection: 8, collectedOnly: 1, targetTotal: 9, coveragePct: 88.9 },
     ],
     ['/api/merkle/root', { root: leafHash, leafCount: 1 }],
     [
@@ -373,8 +353,7 @@ async function browserFixtures(cdp, session) {
     ) {
       return cdp.send('Fetch.continueRequest', { requestId });
     }
-    if (pathname === '/api/stats/journals' || pathname === '/api/stats/doi-coverage/breakdown')
-      await journalGate.promise;
+    if (pathname === '/api/stats/journals') await journalGate.promise;
     let result = await data.get(pathname);
     if (pathname === '/api/items' && url.searchParams.get('search') === 'page-check') {
       const page = Number(url.searchParams.get('page'));
@@ -660,13 +639,15 @@ async function runChecks(cdp, session) {
     assert.equal(await inspect(`document.querySelectorAll('.annual-counts tbody td').length`), 8);
     await click('.journal-index summary');
     await check('app-journal-comparison');
-    await click('.journal-disclosure');
-    await waitFor('.coverage-table [aria-expanded=true]');
-    await click('.coverage-table td:nth-child(4) button');
-    await waitFor('.missing-doi-dialog .list button');
-    await check('app-coverage-missing');
+    await click('.journal-index .missing-pdf-count');
+    await waitFor('.missing-pdf-dialog :is(.missing-pdf-list, .state[role="status"])');
+    assert.equal(
+      await inspect(`${element('.missing-pdf-dialog input[type=search]')}.placeholder`),
+      '筛选 DOI…',
+    );
+    await check('app-journal-missing-pdf');
     await press('Escape', 27);
-    await gone('.missing-doi-dialog');
+    await gone('.missing-pdf-dialog');
 
     await visit('/en/dashboard/timeline?scope=ais', '.timeline-metrics');
     if (await inspect(`Boolean(${element('.year-row')})`)) {

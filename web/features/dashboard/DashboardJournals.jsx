@@ -18,7 +18,6 @@ import { GlassSelect } from '@/components/liquid-glass/glass-select';
 import { Link } from '@/lib/router';
 import { UNFILED } from '@/lib/items';
 import { CATEGORICAL_COLORS } from '@/lib/chartColors';
-import { BasketCoveragePanel } from './BasketCoveragePanel';
 import { MissingPdfDoisModal } from './MissingPdfDoisModal';
 import { useScope } from '@/components/scope-provider';
 import { useStats } from './stats';
@@ -204,16 +203,7 @@ function JournalTrend({ rows, onShow }) {
   );
 }
 
-function JournalCoverage({ query }) {
-  return (
-    <>
-      <QueryStatus query={query} />
-      {query.data && query.data.configured !== false && <BasketCoveragePanel data={query.data} />}
-    </>
-  );
-}
-
-function JournalBrowser({ journals, coverage, onShow }) {
+function JournalBrowser({ journals, onShow }) {
   const { t, i18n } = useTranslation(['dashboard', 'common']);
   const { journals: catalog } = useScope();
   const [params, select] = useAnalysisParams();
@@ -402,7 +392,6 @@ function JournalBrowser({ journals, coverage, onShow }) {
           <JournalTable rows={filtered} onShow={onShow} />
         </Disclosure>
       </section>
-      <JournalCoverage query={coverage} />
     </AnalysisBrowser>
   );
 }
@@ -411,22 +400,17 @@ export function DashboardJournals() {
   const { t } = useTranslation('dashboard');
   const [missingJournal, setMissingJournal] = useState(null);
   const stats = useStats('/api/stats/journals');
-  const coverage = useStats('/api/stats/doi-coverage/breakdown');
   return (
     <>
-      <AnalysisHeader title={t('nav.journals')} queries={[stats, coverage]} />
+      <AnalysisHeader title={t('nav.journals')} queries={[stats]} />
       <QueryStatus query={stats} />
       {stats.data?.journals.length ? (
-        <JournalBrowser
-          journals={stats.data.journals}
-          coverage={coverage}
-          onShow={setMissingJournal}
-        />
+        <JournalBrowser journals={stats.data.journals} onShow={setMissingJournal} />
       ) : (
-        !stats.loading && (
+        !stats.loading &&
+        stats.data && (
           <div className="analysis">
-            {stats.data && <EmptyState title={t('noData')} />}
-            <JournalCoverage query={coverage} />
+            <EmptyState title={t('noData')} />
           </div>
         )
       )}

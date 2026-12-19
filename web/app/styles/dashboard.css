@@ -199,9 +199,6 @@ a.analysis-line {
 .analysis > .hash-link {
   margin-top: 0;
 }
-.analysis .coverage-summary {
-  margin-top: 18px;
-}
 .analysis-controls {
   display: grid;
   gap: 10px;
@@ -407,10 +404,6 @@ a.analysis-line {
 }
 .proof-results .proof-summary {
   margin-bottom: 24px;
-}
-.missing-doi-dialog .dialog-heading {
-  margin-bottom: 0;
-  padding-right: 44px;
 }
 @container (max-width: 640px) {
   .year-chart .year-count {

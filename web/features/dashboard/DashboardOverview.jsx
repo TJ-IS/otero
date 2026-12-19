@@ -1,4 +1,3 @@
-import { lazy, Suspense } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
   FileText,
@@ -13,15 +12,11 @@ import {
 import { Link, useNavigate } from '@/lib/router';
 import { useAsync } from '@/hooks/useAsync';
 import { api } from '@/api/client';
-import { CoverageBar, DataGrid, Metric, Progress, EmptyState } from '@/components/glass/data';
+import { CoverageBar, DataGrid, Metric, EmptyState } from '@/components/glass/data';
 import { GlassTabs } from '@/components/liquid-glass/glass-tabs';
-import { useOverview, useStats, useTimeline } from './stats';
+import { useOverview, useTimeline } from './stats';
 import { AnalysisHeader, Disclosure, QueryStatus, percent, useAnalysisParams } from './workspace';
 import { YearChart } from './YearChart';
-
-const DoiCoverageVenn = lazy(() =>
-  import('./DoiCoverageVenn').then((m) => ({ default: m.DoiCoverageVenn })),
-);
 
 function Distribution({ rows }) {
   const { t, i18n } = useTranslation('dashboard');
@@ -181,12 +176,11 @@ export function DashboardOverview({ initialSummary }) {
   const { t, i18n } = useTranslation('dashboard');
   const summary = useOverview(initialSummary);
   const timeline = useTimeline();
-  const coverage = useStats('/api/stats/doi-coverage');
   const root = useAsync((signal) => api.getMerkleRoot({ signal }), []);
   const overview = summary.data;
   return (
     <div className="analysis analysis-overview">
-      <AnalysisHeader title={t('nav.overview')} queries={[summary, timeline, coverage, root]} />
+      <AnalysisHeader title={t('nav.overview')} queries={[summary, timeline, root]} />
       <QueryStatus query={summary} />
       {overview && (
         <div className="analysis-metrics overview-metrics">
@@ -212,15 +206,6 @@ export function DashboardOverview({ initialSummary }) {
       )}
       <OverviewTrend timeline={timeline} />
       {overview && <Resources overview={overview} />}
-      <QueryStatus query={coverage} />
-      {coverage.data && coverage.data.configured !== false && (
-        <section className="analysis-section">
-          <h2>{t('overview.coverageTitle')}</h2>
-          <Suspense fallback={<Progress />}>
-            <DoiCoverageVenn data={coverage.data} />
-          </Suspense>
-        </section>
-      )}
       <QueryStatus query={root} />
       {root.data?.root && (
         <Link className="hash-link" to="/dashboard/merkle">
