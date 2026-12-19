@@ -1,0 +1,1212 @@
+{
+  "journals": [
+    {
+      "title": "Academy of Management Annals",
+      "abbr": "AMA",
+      "publisher": "Academy of Management",
+      "homepage": null,
+      "status": "active",
+      "serial": true,
+      "aliases": ["academy of management annals"],
+      "issns": [
+        {
+          "issn": "1941-6067",
+          "kind": "unknown"
+        }
+      ]
+    },
+    {
+      "title": "Academy of Management Journal",
+      "abbr": "AMJ",
+      "publisher": "Academy of Management",
+      "homepage": null,
+      "status": "active",
+      "serial": true,
+      "aliases": ["academy of management journal"],
+      "issns": [
+        {
+          "issn": "0001-4273",
+          "kind": "unknown"
+        }
+      ]
+    },
+    {
+      "title": "Academy of Management Perspectives",
+      "abbr": "AMP",
+      "publisher": "Academy of Management",
+      "homepage": null,
+      "status": "active",
+      "serial": true,
+      "aliases": ["academy of management perspectives"],
+      "issns": [
+        {
+          "issn": "1558-9080",
+          "kind": "unknown"
+        }
+      ]
+    },
+    {
+      "title": "Academy of Management Review",
+      "abbr": "AMR",
+      "publisher": "Academy of Management",
+      "homepage": null,
+      "status": "active",
+      "serial": true,
+      "aliases": ["academy of management review"],
+      "issns": [
+        {
+          "issn": "0363-7425",
+          "kind": "unknown"
+        }
+      ]
+    },
+    {
+      "title": "Accounting Review",
+      "abbr": "TAR",
+      "publisher": "American Accounting Association",
+      "homepage": null,
+      "status": "active",
+      "serial": true,
+      "aliases": ["accounting review", "the accounting review"],
+      "issns": [
+        {
+          "issn": "0001-4826",
+          "kind": "unknown"
+        }
+      ]
+    },
+    {
+      "title": "Accounting, Management and Information Technologies",
+      "abbr": "AMIT",
+      "publisher": "Elsevier",
+      "homepage": null,
+      "status": "active",
+      "serial": true,
+      "aliases": ["accounting management and information technologies"],
+      "issns": [
+        {
+          "issn": "0959-8022",
+          "kind": "unknown"
+        }
+      ]
+    },
+    {
+      "title": "Accounting, Organizations and Society",
+      "abbr": "AOS",
+      "publisher": "Elsevier",
+      "homepage": null,
+      "status": "active",
+      "serial": true,
+      "aliases": ["accounting organizations and society"],
+      "issns": [
+        {
+          "issn": "0361-3682",
+          "kind": "unknown"
+        }
+      ]
+    },
+    {
+      "title": "Administrative Science Quarterly",
+      "abbr": "ASQ",
+      "publisher": "Sage Publications",
+      "homepage": null,
+      "status": "active",
+      "serial": true,
+      "aliases": ["administrative science quarterly"],
+      "issns": [
+        {
+          "issn": "0001-8392",
+          "kind": "unknown"
+        },
+        {
+          "issn": "1930-3815",
+          "kind": "unknown"
+        }
+      ]
+    },
+    {
+      "title": "American Economic Review",
+      "abbr": "AER",
+      "publisher": "American Economic Association",
+      "homepage": null,
+      "status": "active",
+      "serial": true,
+      "aliases": ["american economic review"],
+      "issns": [
+        {
+          "issn": "0002-8282",
+          "kind": "unknown"
+        }
+      ]
+    },
+    {
+      "title": "American Sociological Review",
+      "abbr": "ASR",
+      "publisher": "Sage Publications",
+      "homepage": null,
+      "status": "active",
+      "serial": true,
+      "aliases": ["american sociological review"],
+      "issns": [
+        {
+          "issn": "0003-1224",
+          "kind": "unknown"
+        }
+      ]
+    },
+    {
+      "title": "California Management Review",
+      "abbr": "CMR",
+      "publisher": "Sage Publications",
+      "homepage": null,
+      "status": "active",
+      "serial": true,
+      "aliases": ["california management review"],
+      "issns": [
+        {
+          "issn": "0008-1256",
+          "kind": "unknown"
+        }
+      ]
+    },
+    {
+      "title": "Communications of the Association for Information Systems",
+      "abbr": "CAIS",
+      "publisher": "Association for Information Systems",
+      "homepage": null,
+      "status": "active",
+      "serial": true,
+      "aliases": ["communications of the association for information systems"],
+      "issns": [
+        {
+          "issn": "1529-3181",
+          "kind": "unknown"
+        }
+      ]
+    },
+    {
+      "title": "Contemporary Accounting Research",
+      "abbr": "CAR",
+      "publisher": "Wiley",
+      "homepage": null,
+      "status": "active",
+      "serial": true,
+      "aliases": ["contemporary accounting research"],
+      "issns": [
+        {
+          "issn": "0823-9150",
+          "kind": "unknown"
+        }
+      ]
+    },
+    {
+      "title": "Decision Support Systems",
+      "abbr": "DSS",
+      "publisher": "Elsevier",
+      "homepage": "https://www.sciencedirect.com/journal/decision-support-systems",
+      "status": "active",
+      "serial": true,
+      "aliases": ["decision support systems"],
+      "issns": [
+        {
+          "issn": "0167-9236",
+          "kind": "unknown"
+        }
+      ]
+    },
+    {
+      "title": "Econometrica",
+      "abbr": "ECMA",
+      "publisher": "Wiley",
+      "homepage": null,
+      "status": "active",
+      "serial": true,
+      "aliases": ["econometrica"],
+      "issns": [
+        {
+          "issn": "0012-9682",
+          "kind": "unknown"
+        }
+      ]
+    },
+    {
+      "title": "Entrepreneurship Theory and Practice",
+      "abbr": "ETP",
+      "publisher": "Sage Publications",
+      "homepage": null,
+      "status": "active",
+      "serial": true,
+      "aliases": ["entrepreneurship theory and practice"],
+      "issns": [
+        {
+          "issn": "1042-2587",
+          "kind": "unknown"
+        }
+      ]
+    },
+    {
+      "title": "European Journal of Information Systems",
+      "abbr": "EJIS",
+      "publisher": "Taylor & Francis",
+      "homepage": "https://www.tandfonline.com/journals/tjis20",
+      "status": "active",
+      "serial": true,
+      "aliases": ["european journal of information systems"],
+      "issns": [
+        {
+          "issn": "0960-085X",
+          "kind": "unknown"
+        }
+      ]
+    },
+    {
+      "title": "Government Information Quarterly",
+      "abbr": "GIQ",
+      "publisher": "Elsevier",
+      "homepage": null,
+      "status": "active",
+      "serial": true,
+      "aliases": ["government information quarterly"],
+      "issns": [
+        {
+          "issn": "0740-624X",
+          "kind": "unknown"
+        }
+      ]
+    },
+    {
+      "title": "Harvard Business Review",
+      "abbr": "HBR",
+      "publisher": "Harvard Business Publishing",
+      "homepage": null,
+      "status": "active",
+      "serial": true,
+      "aliases": ["harvard business review"],
+      "issns": [
+        {
+          "issn": "0017-8012",
+          "kind": "unknown"
+        }
+      ]
+    },
+    {
+      "title": "Human Relations",
+      "abbr": "HR",
+      "publisher": "Sage Publications",
+      "homepage": null,
+      "status": "active",
+      "serial": true,
+      "aliases": ["human relations"],
+      "issns": [
+        {
+          "issn": "0018-7267",
+          "kind": "unknown"
+        }
+      ]
+    },
+    {
+      "title": "Human Resource Management",
+      "abbr": "HRM",
+      "publisher": "Wiley",
+      "homepage": null,
+      "status": "active",
+      "serial": true,
+      "aliases": ["human resource management"],
+      "issns": [
+        {
+          "issn": "0090-4848",
+          "kind": "unknown"
+        }
+      ]
+    },
+    {
+      "title": "IEEE Internet of Things Journal",
+      "abbr": "IoT-J",
+      "publisher": "IEEE",
+      "homepage": null,
+      "status": "active",
+      "serial": true,
+      "aliases": ["ieee internet of things journal"],
+      "issns": [
+        {
+          "issn": "2327-4662",
+          "kind": "unknown"
+        }
+      ]
+    },
+    {
+      "title": "INFORMS Journal on Computing",
+      "abbr": "IJOC",
+      "publisher": "INFORMS",
+      "homepage": null,
+      "status": "active",
+      "serial": true,
+      "aliases": ["informs journal on computing"],
+      "issns": [
+        {
+          "issn": "1091-9856",
+          "kind": "unknown"
+        },
+        {
+          "issn": "1526-5528",
+          "kind": "unknown"
+        }
+      ]
+    },
+    {
+      "title": "Information & Management",
+      "abbr": "I&M",
+      "publisher": "Elsevier",
+      "homepage": "https://www.sciencedirect.com/journal/information-and-management",
+      "status": "active",
+      "serial": true,
+      "aliases": ["information and management"],
+      "issns": [
+        {
+          "issn": "0378-7206",
+          "kind": "unknown"
+        }
+      ]
+    },
+    {
+      "title": "Information Systems Journal",
+      "abbr": "ISJ",
+      "publisher": "Wiley",
+      "homepage": "https://onlinelibrary.wiley.com/journal/13652575",
+      "status": "active",
+      "serial": true,
+      "aliases": ["information systems journal"],
+      "issns": [
+        {
+          "issn": "1350-1917",
+          "kind": "unknown"
+        }
+      ]
+    },
+    {
+      "title": "Information Systems Research",
+      "abbr": "ISR",
+      "publisher": "INFORMS",
+      "homepage": "https://pubsonline.informs.org/journal/isre",
+      "status": "active",
+      "serial": true,
+      "aliases": ["information systems research"],
+      "issns": [
+        {
+          "issn": "1047-7047",
+          "kind": "unknown"
+        }
+      ]
+    },
+    {
+      "title": "Information and Organization",
+      "abbr": "I&O",
+      "publisher": "Elsevier",
+      "homepage": "https://www.sciencedirect.com/journal/information-and-organization",
+      "status": "active",
+      "serial": true,
+      "aliases": ["information and organization"],
+      "issns": [
+        {
+          "issn": "1471-7727",
+          "kind": "unknown"
+        }
+      ]
+    },
+    {
+      "title": "Integrated Series in Information Systems",
+      "abbr": null,
+      "publisher": null,
+      "homepage": null,
+      "status": "active",
+      "serial": false,
+      "aliases": ["integrated series in information systems"],
+      "issns": [
+        {
+          "issn": "1571-0270",
+          "kind": "unknown"
+        }
+      ]
+    },
+    {
+      "title": "International Journal of Human Resource Management",
+      "abbr": "IJHRM",
+      "publisher": "Taylor & Francis",
+      "homepage": null,
+      "status": "active",
+      "serial": true,
+      "aliases": ["international journal of human resource management"],
+      "issns": [
+        {
+          "issn": "0958-5192",
+          "kind": "unknown"
+        }
+      ]
+    },
+    {
+      "title": "Journal of Accounting Research",
+      "abbr": "JAR",
+      "publisher": "Wiley",
+      "homepage": null,
+      "status": "active",
+      "serial": true,
+      "aliases": ["journal of accounting research"],
+      "issns": [
+        {
+          "issn": "0021-8456",
+          "kind": "unknown"
+        },
+        {
+          "issn": "1475-679X",
+          "kind": "unknown"
+        }
+      ]
+    },
+    {
+      "title": "Journal of Accounting and Economics",
+      "abbr": "JAE",
+      "publisher": "Elsevier",
+      "homepage": null,
+      "status": "active",
+      "serial": true,
+      "aliases": ["journal of accounting and economics"],
+      "issns": [
+        {
+          "issn": "0165-4101",
+          "kind": "unknown"
+        }
+      ]
+    },
+    {
+      "title": "Journal of Applied Psychology",
+      "abbr": "JAP",
+      "publisher": "American Psychological Association",
+      "homepage": null,
+      "status": "active",
+      "serial": true,
+      "aliases": ["journal of applied psychology"],
+      "issns": [
+        {
+          "issn": "0021-9010",
+          "kind": "unknown"
+        }
+      ]
+    },
+    {
+      "title": "Journal of Business Ethics",
+      "abbr": "JBE",
+      "publisher": "Springer",
+      "homepage": null,
+      "status": "active",
+      "serial": true,
+      "aliases": ["journal of business ethics"],
+      "issns": [
+        {
+          "issn": "0167-4544",
+          "kind": "unknown"
+        }
+      ]
+    },
+    {
+      "title": "Journal of Business Venturing",
+      "abbr": "JBV",
+      "publisher": "Elsevier",
+      "homepage": null,
+      "status": "active",
+      "serial": true,
+      "aliases": ["journal of business venturing"],
+      "issns": [
+        {
+          "issn": "0883-9026",
+          "kind": "unknown"
+        }
+      ]
+    },
+    {
+      "title": "Journal of Consumer Psychology",
+      "abbr": "JCP",
+      "publisher": "Wiley",
+      "homepage": null,
+      "status": "active",
+      "serial": true,
+      "aliases": ["journal of consumer psychology"],
+      "issns": [
+        {
+          "issn": "1057-7408",
+          "kind": "unknown"
+        }
+      ]
+    },
+    {
+      "title": "Journal of Consumer Research",
+      "abbr": "JCR",
+      "publisher": "Oxford University Press",
+      "homepage": null,
+      "status": "active",
+      "serial": true,
+      "aliases": ["journal of consumer research"],
+      "issns": [
+        {
+          "issn": "0093-5301",
+          "kind": "unknown"
+        }
+      ]
+    },
+    {
+      "title": "Journal of Finance",
+      "abbr": "JF",
+      "publisher": "American Finance Association",
+      "homepage": null,
+      "status": "active",
+      "serial": true,
+      "aliases": ["journal of finance"],
+      "issns": [
+        {
+          "issn": "0022-1082",
+          "kind": "unknown"
+        },
+        {
+          "issn": "1540-6261",
+          "kind": "unknown"
+        }
+      ]
+    },
+    {
+      "title": "Journal of Financial Economics",
+      "abbr": "JFE",
+      "publisher": "Elsevier",
+      "homepage": null,
+      "status": "active",
+      "serial": true,
+      "aliases": ["journal of financial economics"],
+      "issns": [
+        {
+          "issn": "0304-405X",
+          "kind": "unknown"
+        }
+      ]
+    },
+    {
+      "title": "Journal of Financial and Quantitative Analysis",
+      "abbr": "JFQA",
+      "publisher": "Cambridge University Press",
+      "homepage": null,
+      "status": "active",
+      "serial": true,
+      "aliases": ["journal of financial and quantitative analysis"],
+      "issns": [
+        {
+          "issn": "0022-1090",
+          "kind": "unknown"
+        }
+      ]
+    },
+    {
+      "title": "Journal of Information Technology",
+      "abbr": "JIT",
+      "publisher": "Taylor & Francis",
+      "homepage": "https://journals.sagepub.com/home/jin",
+      "status": "active",
+      "serial": true,
+      "aliases": ["journal of information technology"],
+      "issns": [
+        {
+          "issn": "0268-3962",
+          "kind": "unknown"
+        }
+      ]
+    },
+    {
+      "title": "Journal of International Business Studies",
+      "abbr": "JIBS",
+      "publisher": "Springer",
+      "homepage": null,
+      "status": "active",
+      "serial": true,
+      "aliases": ["journal of international business studies"],
+      "issns": [
+        {
+          "issn": "0047-2506",
+          "kind": "unknown"
+        },
+        {
+          "issn": "1478-6990",
+          "kind": "unknown"
+        }
+      ]
+    },
+    {
+      "title": "Journal of Management",
+      "abbr": "JOMgmt",
+      "publisher": "Sage Publications",
+      "homepage": null,
+      "status": "active",
+      "serial": true,
+      "aliases": ["journal of management"],
+      "issns": [
+        {
+          "issn": "0149-2063",
+          "kind": "unknown"
+        }
+      ]
+    },
+    {
+      "title": "Journal of Management Information Systems",
+      "abbr": "JMIS",
+      "publisher": "Taylor & Francis",
+      "homepage": "https://www.tandfonline.com/journals/mmis20",
+      "status": "active",
+      "serial": true,
+      "aliases": ["journal of management information systems"],
+      "issns": [
+        {
+          "issn": "0742-1222",
+          "kind": "unknown"
+        }
+      ]
+    },
+    {
+      "title": "Journal of Management Studies",
+      "abbr": "JMS",
+      "publisher": "Wiley",
+      "homepage": null,
+      "status": "active",
+      "serial": true,
+      "aliases": ["journal of management studies"],
+      "issns": [
+        {
+          "issn": "0022-2380",
+          "kind": "unknown"
+        }
+      ]
+    },
+    {
+      "title": "Journal of Marketing",
+      "abbr": "JM",
+      "publisher": "Sage Publications",
+      "homepage": null,
+      "status": "active",
+      "serial": true,
+      "aliases": ["journal of marketing"],
+      "issns": [
+        {
+          "issn": "0022-2429",
+          "kind": "unknown"
+        },
+        {
+          "issn": "1547-7185",
+          "kind": "unknown"
+        }
+      ]
+    },
+    {
+      "title": "Journal of Marketing Research",
+      "abbr": "JMR",
+      "publisher": "Sage Publications",
+      "homepage": null,
+      "status": "active",
+      "serial": true,
+      "aliases": ["journal of marketing research"],
+      "issns": [
+        {
+          "issn": "0022-2437",
+          "kind": "unknown"
+        }
+      ]
+    },
+    {
+      "title": "Journal of Operations Management",
+      "abbr": "JOM",
+      "publisher": "Wiley",
+      "homepage": null,
+      "status": "active",
+      "serial": true,
+      "aliases": ["journal of operations management"],
+      "issns": [
+        {
+          "issn": "0272-6963",
+          "kind": "unknown"
+        }
+      ]
+    },
+    {
+      "title": "Journal of Organizational and End User Computing",
+      "abbr": "JOEUC",
+      "publisher": "IGI Global",
+      "homepage": null,
+      "status": "active",
+      "serial": true,
+      "aliases": ["journal of organizational and end user computing"],
+      "issns": [
+        {
+          "issn": "1546-2234",
+          "kind": "unknown"
+        }
+      ]
+    },
+    {
+      "title": "Journal of Political Economy",
+      "abbr": "JPE",
+      "publisher": "University of Chicago Press",
+      "homepage": null,
+      "status": "active",
+      "serial": true,
+      "aliases": ["journal of political economy"],
+      "issns": [
+        {
+          "issn": "0022-3808",
+          "kind": "unknown"
+        }
+      ]
+    },
+    {
+      "title": "Journal of the Academy of Marketing Science",
+      "abbr": "JAMS",
+      "publisher": "Springer",
+      "homepage": null,
+      "status": "active",
+      "serial": true,
+      "aliases": ["journal of the academy of marketing science"],
+      "issns": [
+        {
+          "issn": "0092-0703",
+          "kind": "unknown"
+        }
+      ]
+    },
+    {
+      "title": "Journal of the American Statistical Association",
+      "abbr": "JASA",
+      "publisher": "Taylor & Francis",
+      "homepage": null,
+      "status": "active",
+      "serial": true,
+      "aliases": ["journal of the american statistical association"],
+      "issns": [
+        {
+          "issn": "0162-1459",
+          "kind": "unknown"
+        }
+      ]
+    },
+    {
+      "title": "Journal of the Association for Information Systems",
+      "abbr": "JAIS",
+      "publisher": "Association for Information Systems",
+      "homepage": "https://aisel.aisnet.org/jais/",
+      "status": "active",
+      "serial": true,
+      "aliases": ["journal of the association for information systems"],
+      "issns": [
+        {
+          "issn": "1536-9323",
+          "kind": "unknown"
+        }
+      ]
+    },
+    {
+      "title": "MIS Quarterly",
+      "abbr": "MISQ",
+      "publisher": "MIS Research Center, University of Minnesota",
+      "homepage": "https://misq.umn.edu/",
+      "status": "active",
+      "serial": true,
+      "aliases": ["mis quarterly", "mis quarterly management information systems"],
+      "issns": [
+        {
+          "issn": "0276-7783",
+          "kind": "unknown"
+        },
+        {
+          "issn": "2162-9730",
+          "kind": "unknown"
+        }
+      ]
+    },
+    {
+      "title": "MIT Sloan Management Review",
+      "abbr": "SMR",
+      "publisher": "MIT Press",
+      "homepage": null,
+      "status": "active",
+      "serial": true,
+      "aliases": ["mit sloan management review"],
+      "issns": [
+        {
+          "issn": "1532-8937",
+          "kind": "unknown"
+        }
+      ]
+    },
+    {
+      "title": "Management International Review",
+      "abbr": "MIR",
+      "publisher": "Springer",
+      "homepage": null,
+      "status": "active",
+      "serial": true,
+      "aliases": ["management international review"],
+      "issns": [
+        {
+          "issn": "0938-8249",
+          "kind": "unknown"
+        }
+      ]
+    },
+    {
+      "title": "Management Science",
+      "abbr": "MS",
+      "publisher": "INFORMS",
+      "homepage": null,
+      "status": "active",
+      "serial": true,
+      "aliases": ["management science"],
+      "issns": [
+        {
+          "issn": "0025-1909",
+          "kind": "unknown"
+        },
+        {
+          "issn": "1526-5501",
+          "kind": "unknown"
+        }
+      ]
+    },
+    {
+      "title": "Manufacturing and Service Operations Management",
+      "abbr": "MSOM",
+      "publisher": "INFORMS",
+      "homepage": null,
+      "status": "active",
+      "serial": true,
+      "aliases": ["manufacturing and service operations management"],
+      "issns": [
+        {
+          "issn": "1523-4614",
+          "kind": "unknown"
+        },
+        {
+          "issn": "1526-5498",
+          "kind": "unknown"
+        }
+      ]
+    },
+    {
+      "title": "Marketing Science",
+      "abbr": "MKS",
+      "publisher": "INFORMS",
+      "homepage": null,
+      "status": "active",
+      "serial": true,
+      "aliases": ["marketing science"],
+      "issns": [
+        {
+          "issn": "0732-2399",
+          "kind": "unknown"
+        },
+        {
+          "issn": "1526-548X",
+          "kind": "unknown"
+        }
+      ]
+    },
+    {
+      "title": "Online Information Review",
+      "abbr": "OIR",
+      "publisher": "Emerald",
+      "homepage": null,
+      "status": "active",
+      "serial": true,
+      "aliases": ["online information review"],
+      "issns": [
+        {
+          "issn": "1468-4527",
+          "kind": "unknown"
+        }
+      ]
+    },
+    {
+      "title": "Operations Research",
+      "abbr": "OR",
+      "publisher": "INFORMS",
+      "homepage": null,
+      "status": "active",
+      "serial": true,
+      "aliases": ["operations research"],
+      "issns": [
+        {
+          "issn": "0030-364X",
+          "kind": "unknown"
+        },
+        {
+          "issn": "1526-5463",
+          "kind": "unknown"
+        }
+      ]
+    },
+    {
+      "title": "Organization Science",
+      "abbr": "OrgSci",
+      "publisher": "INFORMS",
+      "homepage": null,
+      "status": "active",
+      "serial": true,
+      "aliases": ["organization science"],
+      "issns": [
+        {
+          "issn": "1047-7039",
+          "kind": "unknown"
+        },
+        {
+          "issn": "1526-5455",
+          "kind": "unknown"
+        }
+      ]
+    },
+    {
+      "title": "Organization Studies",
+      "abbr": "OS",
+      "publisher": "Sage Publications",
+      "homepage": null,
+      "status": "active",
+      "serial": true,
+      "aliases": ["organization studies", "organizational studies"],
+      "issns": [
+        {
+          "issn": "0170-8406",
+          "kind": "unknown"
+        }
+      ]
+    },
+    {
+      "title": "Organizational Behavior and Human Decision Processes",
+      "abbr": "OBHDP",
+      "publisher": "Elsevier",
+      "homepage": null,
+      "status": "active",
+      "serial": true,
+      "aliases": ["organizational behavior and human decision processes"],
+      "issns": [
+        {
+          "issn": "0749-5978",
+          "kind": "unknown"
+        }
+      ]
+    },
+    {
+      "title": "Production and Operations Management",
+      "abbr": "POM",
+      "publisher": "Sage Publications",
+      "homepage": null,
+      "status": "active",
+      "serial": true,
+      "aliases": ["production and operations management"],
+      "issns": [
+        {
+          "issn": "1059-1478",
+          "kind": "unknown"
+        },
+        {
+          "issn": "1937-5956",
+          "kind": "unknown"
+        }
+      ]
+    },
+    {
+      "title": "Psychological Science",
+      "abbr": "PS",
+      "publisher": "Sage Publications",
+      "homepage": null,
+      "status": "active",
+      "serial": true,
+      "aliases": ["psychological science"],
+      "issns": [
+        {
+          "issn": "0956-7976",
+          "kind": "unknown"
+        }
+      ]
+    },
+    {
+      "title": "Quarterly Journal of Economics",
+      "abbr": "QJE",
+      "publisher": "Oxford University Press",
+      "homepage": null,
+      "status": "active",
+      "serial": true,
+      "aliases": ["quarterly journal of economics"],
+      "issns": [
+        {
+          "issn": "0033-5533",
+          "kind": "unknown"
+        }
+      ]
+    },
+    {
+      "title": "RAND Journal of Economics",
+      "abbr": "RAND",
+      "publisher": "Wiley",
+      "homepage": null,
+      "status": "active",
+      "serial": true,
+      "aliases": ["rand journal of economics"],
+      "issns": [
+        {
+          "issn": "0741-6261",
+          "kind": "unknown"
+        }
+      ]
+    },
+    {
+      "title": "Research Policy",
+      "abbr": "RP",
+      "publisher": "Elsevier",
+      "homepage": null,
+      "status": "active",
+      "serial": true,
+      "aliases": ["research policy"],
+      "issns": [
+        {
+          "issn": "0048-7333",
+          "kind": "unknown"
+        }
+      ]
+    },
+    {
+      "title": "Review of Accounting Studies",
+      "abbr": "RAST",
+      "publisher": "Springer",
+      "homepage": null,
+      "status": "active",
+      "serial": true,
+      "aliases": ["review of accounting studies"],
+      "issns": [
+        {
+          "issn": "1380-6653",
+          "kind": "unknown"
+        }
+      ]
+    },
+    {
+      "title": "Review of Economic Studies",
+      "abbr": "RES",
+      "publisher": "Oxford University Press",
+      "homepage": null,
+      "status": "active",
+      "serial": true,
+      "aliases": ["review of economic studies"],
+      "issns": [
+        {
+          "issn": "0034-6527",
+          "kind": "unknown"
+        }
+      ]
+    },
+    {
+      "title": "Review of Finance",
+      "abbr": "RoF",
+      "publisher": "Oxford University Press",
+      "homepage": null,
+      "status": "active",
+      "serial": true,
+      "aliases": ["review of finance"],
+      "issns": [
+        {
+          "issn": "1572-3097",
+          "kind": "unknown"
+        }
+      ]
+    },
+    {
+      "title": "Review of Financial Studies",
+      "abbr": "RFS",
+      "publisher": "Oxford University Press",
+      "homepage": null,
+      "status": "active",
+      "serial": true,
+      "aliases": ["review of financial studies"],
+      "issns": [
+        {
+          "issn": "0893-9454",
+          "kind": "unknown"
+        },
+        {
+          "issn": "1465-7368",
+          "kind": "unknown"
+        }
+      ]
+    },
+    {
+      "title": "SSRN Electronic Journal",
+      "abbr": null,
+      "publisher": null,
+      "homepage": null,
+      "status": "active",
+      "serial": false,
+      "aliases": ["ssrn electronic journal"],
+      "issns": [
+        {
+          "issn": "1556-5068",
+          "kind": "unknown"
+        }
+      ]
+    },
+    {
+      "title": "Strategic Entrepreneurship Journal",
+      "abbr": "SEJ",
+      "publisher": "Wiley",
+      "homepage": null,
+      "status": "active",
+      "serial": true,
+      "aliases": ["strategic entrepreneurship journal"],
+      "issns": [
+        {
+          "issn": "1932-4391",
+          "kind": "unknown"
+        }
+      ]
+    },
+    {
+      "title": "Strategic Management Journal",
+      "abbr": "SMJ",
+      "publisher": "Wiley",
+      "homepage": null,
+      "status": "active",
+      "serial": true,
+      "aliases": ["strategic management journal"],
+      "issns": [
+        {
+          "issn": "0143-2095",
+          "kind": "unknown"
+        },
+        {
+          "issn": "1097-0266",
+          "kind": "unknown"
+        }
+      ]
+    },
+    {
+      "title": "The Journal of Strategic Information Systems",
+      "abbr": "JSIS",
+      "publisher": "Elsevier",
+      "homepage": "https://www.sciencedirect.com/journal/the-journal-of-strategic-information-systems",
+      "status": "active",
+      "serial": true,
+      "aliases": ["the journal of strategic information systems"],
+      "issns": [
+        {
+          "issn": "0963-8687",
+          "kind": "unknown"
+        }
+      ]
+    }
+  ],
+  "lineage": [
+    {
+      "from": "Accounting, Management and Information Technologies",
+      "to": "Information and Organization",
+      "relation": "continued_as",
+      "year": 2001
+    }
+  ]
+}

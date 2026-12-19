@@ -13,6 +13,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/TJ-IS/otero-go/internal/cli"
 	"github.com/TJ-IS/otero-go/internal/config"
 	"github.com/TJ-IS/otero-go/internal/fulltext"
 	"github.com/TJ-IS/otero-go/internal/httpapi"
@@ -31,44 +32,25 @@ func main() {
 }
 
 func run(log *slog.Logger) error {
-	cfg, err := config.Load()
-	if err != nil {
-		return err
-	}
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	return cli.Run(ctx, os.Args[1:], func(ctx context.Context, cfg *config.Config, st *store.Store) error {
+		return serve(ctx, log, cfg, st)
+	})
+}
+func serve(ctx context.Context, log *slog.Logger, cfg *config.Config, st *store.Store) error {
 	metadata.CrossrefBaseURL = cfg.Recognizers.CrossrefURL
 	metadata.ArxivURL = cfg.Recognizers.ArxivURL
 	metadata.OpenLibraryURL = cfg.Recognizers.OpenLibraryURL
 	metadata.UserAgent = cfg.Recognizers.UserAgent
 	metadata.RecognizerTimeout = cfg.Recognizers.Timeout
 
-	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
-	defer stop()
-
-	st, err := store.New(ctx, cfg.DatabaseURL)
-	if err != nil {
-		return fmt.Errorf("connect store: %w", err)
-	}
-	defer st.Close()
-
-	objects, err := storage.New(storage.Config{
-		Type:      cfg.StorageType,
-		Root:      cfg.StorageRoot,
-		Overlay:   cfg.StorageOverlay,
-		Endpoint:  cfg.S3Endpoint,
-		AccessKey: cfg.S3AccessKey,
-		SecretKey: cfg.S3SecretKey,
-		Bucket:    cfg.S3Bucket,
-		Region:    cfg.S3Region,
-		UseSSL:    cfg.S3UseSSL,
-	})
+	objects, err := cli.OpenStorage(cfg)
 	if err != nil {
 		return fmt.Errorf("init storage: %w", err)
 	}
 	log.Info("storage ready", "kind", objects.Kind())
 
-	if len(os.Args) > 1 && os.Args[1] == "archive" {
-		return fulltext.RunArchive(ctx, st, objects, os.Args[2:])
-	}
 	cache := func(kind string) *storage.Cache {
 		if objects.Kind() != "s3" {
 			return nil
