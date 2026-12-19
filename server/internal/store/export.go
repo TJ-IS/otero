@@ -8,7 +8,7 @@ import (
 
 var (
 	yearExportRe = regexp.MustCompile(`\b(19|20)[0-9]{2}\b`)
-	// escapeLatexTargets mirrors the character class in exportService.js.
+	// Characters requiring escaping in BibTeX values.
 	latexEscapeRe  = regexp.MustCompile("[{}_^~#&$%]")
 	latexSlashRe   = regexp.MustCompile(`\\`)
 	latexStripRe   = regexp.MustCompile(`[<>"]`)

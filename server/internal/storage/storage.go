@@ -1,6 +1,6 @@
 // Package storage abstracts the object store behind PDFs and full-text assets.
 //
-// Two backends exist, matching the Node implementation: a local filesystem
+// Otero supports a local filesystem
 // rooted at data/storage, and any S3-compatible API (Cloudflare R2, MinIO).
 // Object names are identical in both, so a database row is portable between
 // them: "<key[:2]>/<key>.<ext>" for files, "<key[:2]>/<key>/fulltext/…" for
@@ -61,7 +61,7 @@ func ObjectPathForKey(key, ext string) string {
 	return path.Join(key[:2], key+"."+ext)
 }
 
-// FullTextMarkdownPath mirrors the MinerU layout used by the Node service.
+// FullTextMarkdownPath returns the canonical MinerU Markdown path.
 func FullTextMarkdownPath(key string) string {
 	return path.Join(AssetDirForKey(key), "full.md")
 }

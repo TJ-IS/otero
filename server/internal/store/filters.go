@@ -81,7 +81,7 @@ func parsePositiveInt(raw string) (int, bool) {
 	return n, true
 }
 
-// ParseFilters reproduces parseOpenFilters() from openApiService.js.
+// ParseFilters validates the common Open API query parameters.
 //
 // query is the already-decoded query string map.
 func (scope *Scope) ParseFilters(query map[string]string) (Filters, error) {

@@ -1,4 +1,4 @@
-// Package httpapi exposes the read-only Open API.
+// Package httpapi serves the read-only Open API and authenticated workbench.
 package httpapi
 
 import (
@@ -10,15 +10,14 @@ import (
 	"sync"
 	"time"
 
-	"github.com/go-chi/chi/v5"
-	"github.com/go-chi/chi/v5/middleware"
-
 	"github.com/TJ-IS/otero-go/internal/auth"
 	"github.com/TJ-IS/otero-go/internal/config"
 	"github.com/TJ-IS/otero-go/internal/fulltext"
 	"github.com/TJ-IS/otero-go/internal/llm"
 	"github.com/TJ-IS/otero-go/internal/storage"
 	"github.com/TJ-IS/otero-go/internal/store"
+	"github.com/go-chi/chi/v5"
+	"github.com/go-chi/chi/v5/middleware"
 )
 
 // Server wires routes to the store.
@@ -94,7 +93,7 @@ func New(st *store.Store, log *slog.Logger, opts Options) http.Handler {
 	r.Use(middleware.RealIP)
 	r.Use(s.accessLog)
 	// optionalAuth never rejects; it only attaches an identity when a valid
-	// Bearer token is present, matching the Node middleware order.
+	// Bearer token is present.
 	r.Use(s.optionalAuth)
 	r.Use(s.editorWriteGate)
 	r.Use(s.activityLog)
@@ -137,7 +136,7 @@ func New(st *store.Store, log *slog.Logger, opts Options) http.Handler {
 		r.Get("/authors/{id}/items", s.getAuthorItems)
 		r.Get("/SKILL.md", s.getSkillMarkdown)
 	})
-	// Agent-skills discovery documents (see wellKnownSkills.js).
+	// Agent skill discovery documents.
 	r.Get("/.well-known/agent-skills/otero-open-api/SKILL.md", s.getSkillMarkdown)
 	r.Get("/.well-known/skills/otero-open-api/SKILL.md", s.getSkillMarkdown)
 	r.Get("/.well-known/agent-skills/index.json", s.getAgentSkillsIndex)

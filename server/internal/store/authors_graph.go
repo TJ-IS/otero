@@ -7,9 +7,8 @@ import (
 	"math"
 	"strings"
 
-	"github.com/jackc/pgx/v5"
-
 	"github.com/TJ-IS/otero-go/internal/graph"
+	"github.com/jackc/pgx/v5"
 )
 
 // CoauthorGraphOptions mirrors the filters accepted by /api/authors/graph.
@@ -42,7 +41,7 @@ type CoauthorEdge struct {
 	Cosine  float64 `json:"cosine"`
 }
 
-// FullGraphMeta is the non-empty graph metadata shape used by the Node API.
+// FullGraphMeta describes a non-empty author graph.
 type FullGraphMeta struct {
 	graph.Stats
 	EligibleNodeCount int             `json:"eligibleNodeCount"`

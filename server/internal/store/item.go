@@ -23,8 +23,7 @@ SELECT i.*, it."typeName" AS "itemTypeName",
 FROM items i
 ` + hydrateJoins
 
-// itemBaseSelect mirrors the Node detail loader: Item.loadByKey()/loadById()
-// read the items row first, then item fields and creators in separate queries.
+// Item detail queries read the base row before loading fields and creators.
 // Fields and creators carry explicit ORDER BY clauses so the wire order does
 // not depend on PostgreSQL's join plan.
 const itemBaseSelect = `
@@ -32,8 +31,7 @@ SELECT i.*, it."typeName" AS "itemTypeName"
 FROM items i
 JOIN "itemTypes" it ON it."itemTypeID" = i."itemTypeID"`
 
-// loadNodeCompatibleItem ports Item.loadByKey()/loadById() column for column.
-func (s *Store) loadNodeCompatibleItem(ctx context.Context, where string, arg any) (*ItemJSON, error) {
+func (s *Store) loadItemDetail(ctx context.Context, where string, arg any) (*ItemJSON, error) {
 	rows, err := s.pool.Query(ctx, itemBaseSelect+` WHERE `+where, arg)
 	if err != nil {
 		return nil, err
@@ -114,7 +112,7 @@ func (s *Store) GetItemByKey(ctx context.Context, key string) (*ItemJSON, error)
 		return nil, fmt.Errorf("item key is required")
 	}
 
-	item, err := s.loadNodeCompatibleItem(ctx, "i.key = $1", key)
+	item, err := s.loadItemDetail(ctx, "i.key = $1", key)
 	if err != nil {
 		return nil, err
 	}

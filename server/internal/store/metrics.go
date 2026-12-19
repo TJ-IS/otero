@@ -7,7 +7,7 @@ import (
 	"strings"
 )
 
-// Shared with the Node reference server. Only SQL fragments built by the
+// Only SQL fragments built by the
 // repository are inserted here. User values stay in positional parameters.
 //
 //go:embed sql/overview.sql

@@ -131,7 +131,7 @@ func ExtractISBN(text string) string {
 	return ""
 }
 
-// ArxivEntry is the parsed Atom entry shape from recognizers/arxiv.js.
+// ArxivEntry represents one parsed Atom entry.
 type ArxivEntry struct {
 	ID              string
 	Title           string

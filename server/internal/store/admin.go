@@ -625,7 +625,7 @@ func (s *Store) GetTrash(ctx context.Context, page, pageSize int) (TrashPage, er
 	}
 	return TrashPage{
 		Items: items, Total: total, ChildItems: childItems, Page: page,
-		PageSize: pageSize, TotalPages: totalPages, Timestamp: NodeTimestamp(),
+		PageSize: pageSize, TotalPages: totalPages, Timestamp: ISOTimestamp(),
 	}, nil
 }
 
@@ -655,7 +655,7 @@ func (s *Store) EmptyTrash(ctx context.Context) (EmptyTrashResult, error) {
     FROM trash_tree`).Scan(&rootItems, &ids); err != nil {
 		return EmptyTrashResult{}, err
 	}
-	out := EmptyTrashResult{RootItems: rootItems, Timestamp: NodeTimestamp()}
+	out := EmptyTrashResult{RootItems: rootItems, Timestamp: ISOTimestamp()}
 	if len(ids) == 0 {
 		return out, tx.Commit(ctx)
 	}
@@ -696,7 +696,7 @@ func (s *Store) EmptyTrash(ctx context.Context) (EmptyTrashResult, error) {
 	return out, tx.Commit(ctx)
 }
 
-// NodeTimestamp formats a timestamp like new Date().toISOString().
-func NodeTimestamp() string {
+// ISOTimestamp formats a timestamp like new Date().toISOString().
+func ISOTimestamp() string {
 	return time.Now().UTC().Format("2006-01-02T15:04:05.000Z")
 }

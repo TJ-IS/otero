@@ -25,7 +25,6 @@ type AuthorPage struct {
 	TotalPages int            `json:"totalPages"`
 }
 
-// creatorDisplayName ports creatorDisplayName() from authorRepo.js.
 func creatorDisplayName(firstName, lastName string, fieldMode int) string {
 	if fieldMode == 1 || firstName == "" {
 		return lastName

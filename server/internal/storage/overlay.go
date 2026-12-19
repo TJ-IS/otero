@@ -12,7 +12,7 @@ import (
 	"strings"
 )
 
-// overlay reads the same local copy and deletion markers as the Node storage
+// overlay reads local copies and deletion markers from the legacy storage
 // service this backend replaced.
 type overlay struct {
 	remote  Store

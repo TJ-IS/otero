@@ -5,7 +5,7 @@ import (
 	"strings"
 )
 
-// The Node reference implementation loads these same templates. Only SQL
+// Only SQL
 // fragments and parameter positions are substituted, never input values.
 //
 //go:embed sql/search_hits.sql

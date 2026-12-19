@@ -113,7 +113,7 @@ func (s *Store) DeleteFullTextRow(ctx context.Context, itemID int) error {
 	return err
 }
 
-// ListFullTextRowsByState returns rows in the same order as the Node repo.
+// ListFullTextRowsByState returns queued documents in processing order.
 func (s *Store) ListFullTextRowsByState(ctx context.Context, states ...string) ([]FullTextRow, error) {
 	if len(states) == 0 {
 		return []FullTextRow{}, nil

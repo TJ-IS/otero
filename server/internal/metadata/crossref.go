@@ -1,4 +1,4 @@
-// Package metadata ports the Node recognizer and metadata-mapper helpers used
+// Package metadata recognizes identifiers and maps metadata for PDFs used
 // by import, Crossref enrichment, extraction and calibration.
 package metadata
 
@@ -101,7 +101,7 @@ func FetchCrossref(ctx context.Context, doi string) (*CrossrefMessage, error) {
 	return body.Message, nil
 }
 
-// entityValues only decodes the same named entities as metadataMapper.js.
+// Decode only the entities allowed in imported publication titles.
 var entityPattern = regexp.MustCompile(`&(#39|amp|lt|gt|quot|apos);`)
 
 func decodeEntities(value string) string {

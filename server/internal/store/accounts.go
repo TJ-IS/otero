@@ -9,7 +9,7 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
-// Account mirrors rowToAccount() in accountRepo.js.
+// Account stores the authenticated address and access role.
 type Account struct {
 	AccountID   int     `json:"accountID"`
 	Address     string  `json:"address"`

@@ -46,7 +46,7 @@ type Config struct {
 	Recognizers RecognizerConfig
 }
 
-// MinerUConfig mirrors the Node MinerU client and worker settings.
+// MinerUConfig configures the MinerU client and worker.
 type MinerUConfig struct {
 	Endpoint string
 	Tokens   []string

@@ -5,7 +5,7 @@ import (
 	"strings"
 )
 
-// Single-line frontmatter is shared with the Node reference and discovery indexes.
+// Discovery indexes and the skill share a single-line frontmatter description.
 //
 //go:embed otero-open-api/SKILL.md
 var skillMarkdownTemplate string
