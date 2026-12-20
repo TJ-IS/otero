@@ -23,10 +23,11 @@ type database interface {
 }
 
 type Store struct {
-	pool         database
-	connections  *pgxpool.Pool
-	legacySearch bool
-	revision     atomic.Uint64
+	pool             database
+	connections      *pgxpool.Pool
+	legacySearch     bool
+	revision         atomic.Uint64
+	resourceRevision atomic.Uint64
 }
 
 // New opens a pool and verifies connectivity.
@@ -71,5 +72,11 @@ func (s *Store) Close() { s.connections.Close() }
 // Pool exposes the underlying pool for generated query code.
 func (s *Store) Pool() *pgxpool.Pool { return s.connections }
 
-func (s *Store) InvalidateStatistics() { s.revision.Add(1) }
-func (s *Store) StatsRevision() uint64 { return s.revision.Load() }
+func (s *Store) InvalidateStatistics() {
+	s.revision.Add(1)
+	s.resourceRevision.Add(1)
+}
+
+func (s *Store) InvalidateResourceStatistics() { s.resourceRevision.Add(1) }
+func (s *Store) StatsRevision() uint64         { return s.revision.Load() }
+func (s *Store) ResourceStatsRevision() uint64 { return s.resourceRevision.Load() }

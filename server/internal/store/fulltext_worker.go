@@ -46,7 +46,7 @@ func (s *Store) UpsertFullTextSubmission(
       "submittedAt" = EXCLUDED."submittedAt",
       "completedAt" = NULL,
       "dateModified" = EXCLUDED."dateModified"`
-	defer s.InvalidateStatistics()
+	defer s.InvalidateResourceStatistics()
 	_, err := s.pool.Exec(ctx, q, itemID, state, batchID, modelVersion, submittedAt, nowUTC())
 	return err
 }
@@ -73,7 +73,7 @@ func (s *Store) MarkFullTextRetry(ctx context.Context, itemID int, message strin
 
 // MarkFullTextFailed records a terminal submission or parse failure.
 func (s *Store) MarkFullTextFailed(ctx context.Context, itemID int, batch, code, message *string) error {
-	defer s.InvalidateStatistics()
+	defer s.InvalidateResourceStatistics()
 	_, err := s.pool.Exec(ctx, `
       UPDATE "itemFullText"
       SET state='failed', "errCode"=$2, "errMsg"=$3, "dateModified"=$4
@@ -108,7 +108,7 @@ func (s *Store) TouchFullTextSubmittedAt(ctx context.Context, itemID int, submit
 
 // DeleteFullTextRow removes one row; a missing row is not an error.
 func (s *Store) DeleteFullTextRow(ctx context.Context, itemID int) error {
-	defer s.InvalidateStatistics()
+	defer s.InvalidateResourceStatistics()
 	_, err := s.pool.Exec(ctx, `DELETE FROM "itemFullText" WHERE "itemID"=$1`, itemID)
 	return err
 }

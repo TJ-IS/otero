@@ -72,3 +72,28 @@ func TestStatisticsConcurrentExpiry(t *testing.T) {
 		t.Fatalf("computed %d snapshots", calls.Load())
 	}
 }
+
+func TestResourceInvalidationKeepsAuthorStatistics(t *testing.T) {
+	s := &Server{store: &store.Store{}}
+	calls := 0
+	handler := s.serveStatistics(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		calls++
+		writeJSON(w, http.StatusOK, calls)
+	}))
+	scope := &store.Scope{Code: "ais", Version: "1"}
+	get := func(path, want string) {
+		t.Helper()
+		req := httptest.NewRequestWithContext(store.WithScope(t.Context(), scope), "GET", path, nil)
+		w := httptest.NewRecorder()
+		handler.ServeHTTP(w, req)
+		if w.Body.String() != want {
+			t.Fatalf("%s: got %q, want %q", path, w.Body.String(), want)
+		}
+	}
+
+	get("/api/authors/analytics", "1")
+	get("/api/stats/overview", "2")
+	s.store.InvalidateResourceStatistics()
+	get("/api/authors/analytics", "1")
+	get("/api/stats/overview", "3")
+}

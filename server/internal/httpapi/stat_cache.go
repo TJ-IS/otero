@@ -95,6 +95,15 @@ func cacheStatistics(path string) bool {
 	return strings.HasPrefix(path, "/api/stats/") && path != "/api/stats/ingestion"
 }
 
+func resourceStatistics(path string) bool {
+	switch path {
+	case "/api/open/v1/stats/overview", "/api/open/v1/facets", "/api/stats/overview", "/api/stats/journals", "/api/stats/fulltext":
+		return true
+	default:
+		return false
+	}
+}
+
 // The handlers here use writeJSON, which writes one complete response. Bound
 // both the number of retained entries and the size of each payload.
 type statsWriter struct {
@@ -133,7 +142,11 @@ func (s *Server) serveStatistics(next http.Handler) http.Handler {
 		query := r.URL.Query()
 		force := query.Get("refresh") == "1"
 		query.Del("refresh")
-		key := statsKey{path, query.Encode(), scope.Code + ":" + scope.Version, scope.Editor, s.store.StatsRevision()}
+		revision := s.store.StatsRevision()
+		if resourceStatistics(path) {
+			revision = s.store.ResourceStatsRevision()
+		}
+		key := statsKey{path, query.Encode(), scope.Code + ":" + scope.Version, scope.Editor, revision}
 		sent := false
 		entry := s.stats.get(r.Context(), key, 96, force, func(generated time.Time) ([]byte, bool) {
 			w.Header().Set("X-Stats-Generated-At", generated.Format(time.RFC3339Nano))

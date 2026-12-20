@@ -119,9 +119,37 @@ a.analysis-line {
   font-size: clamp(16px, 2.6cqi, 25px);
 }
 .analysis .year-chart {
+  position: relative;
   height: clamp(246px, 36dvh, 420px);
   margin: 18px 0 12px;
   min-width: 0;
+}
+.year-chart > svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.year-chart [role='button']:focus-visible rect {
+  stroke: var(--accent);
+  stroke-width: 2;
+}
+.year-chart-readout {
+  position: absolute;
+  transform: translate(-50%, calc(-100% - 10px));
+  display: grid;
+  gap: 3px;
+  max-width: 85%;
+  padding: 8px 11px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface);
+  box-shadow: var(--shadow);
+  pointer-events: none;
+  font-size: 12px;
+  z-index: 2;
+}
+.year-chart-readout span {
+  color: var(--subtle);
 }
 .year-chart .recharts-tooltip-wrapper {
   max-width: 85%;
